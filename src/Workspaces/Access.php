@@ -34,7 +34,8 @@ final class Access
         if (! Saas::multiTenant() || ! $user instanceof $model || ! $user->exists) {
             return null;
         }
-        // state(), not isLocked(): that one is cached.
+        // state(), not isLocked(): that one is cached. Unlike the rest, a lock is read when a query
+        // is built, not when it runs: Sunrice Admin has no public query for it.
         if (app(AccountGuard::class)->state($user)?->locked_at !== null) {
             return null;
         }
