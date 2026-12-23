@@ -426,6 +426,9 @@ describe('a place that comes free', function () {
     })->with([
         'deleted' => [fn (Site $site) => $site->delete()],
         'deleted for good' => [fn (Site $site) => $site->forceDelete()],
+        'deleted quietly' => [fn (Site $site) => $site->deleteQuietly()],
+        'deleted for good quietly' => [fn (Site $site) => $site->forceDeleteQuietly()],
+        'moved quietly' => [fn (Site $site, Workspace $bakery) => $site->updateQuietly(['workspace_id' => workspaces()->create($bakery->owner, 'Garage')->id])],
         'moved' => [fn (Site $site, Workspace $bakery) => $site->update(['workspace_id' => workspaces()->create($bakery->owner, 'Garage')->id])],
     ]);
 
@@ -437,6 +440,11 @@ describe('a place that comes free', function () {
         expect(states()['S2'])->toBe('limit'); // left alone in the trash
 
         $two->restore();
+        expect(states()['S2'])->toBe('on');
+
+        inactive($two, 'limit');
+        $two->refresh()->deleteQuietly();
+        $two->restoreQuietly();
         expect(states()['S2'])->toBe('on');
 
         inactive($two, 'limit');

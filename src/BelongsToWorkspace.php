@@ -36,9 +36,9 @@ use Sunrice\Saas\Workspaces\Workspace;
  * then writes nothing, and reports success.
  *
  * Whoever saves the model can't go around that, not even quietly. Writes that
- * go past the model can: insert(), upsert(), and update() on a query. Don't
- * use those for new rows, or for `workspace_id`, `deleted_at` and
- * `inactive_reason`. That last one is changed with Limits\Activation only.
+ * go past the model can: insert(), upsert(), update() on a query, and the
+ * extra columns of increment(). Don't use those for new rows, or for
+ * `workspace_id`, `deleted_at` and `inactive_reason`. That last one is changed with Limits\Activation only.
  *
  * @phpstan-require-extends Model
  *
@@ -48,23 +48,6 @@ trait BelongsToWorkspace
 {
     /** The workspace it was in before it was moved or deleted, as the database had it. */
     private mixed $leftWorkspace = null;
-
-    protected static function bootBelongsToWorkspace(): void
-    {
-        // A place that comes free is for what waits for one, and so is one that this took while waiting itself.
-        $changed = function (self $entity): void {
-            if (Saas::multiTenant()) {
-                Reconcile::afterCommit(Saas::entityOf($entity), [$entity->leftWorkspace, $entity->getAttributes()['workspace_id'] ?? null]);
-            }
-        };
-        static::deleting(fn (self $entity) => $entity->rememberWorkspace());
-        static::deleted($changed);
-        static::saved(function (self $entity) use ($changed): void {
-            if ($entity->wasChanged(['workspace_id', (string) Entity::trashColumn($entity)]) || ($entity->getAttributes()['inactive_reason'] ?? null) !== null) {
-                $changed($entity);
-            }
-        });
-    }
 
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo
@@ -161,6 +144,39 @@ trait BelongsToWorkspace
         }
 
         return $values;
+    }
+
+    /**
+     * Called by Eloquent after every save, also a quiet one.
+     *
+     * @param  array<mixed>  $options
+     */
+    protected function finishSave(array $options): void
+    {
+        if ($this->wasChanged(['workspace_id', (string) Entity::trashColumn($this)]) || ($this->getAttributes()['inactive_reason'] ?? null) !== null) {
+            $this->giveFreePlaces();
+        }
+        parent::finishSave($options);
+    }
+
+    /** Not with an event: deleteQuietly() has none. */
+    public function delete(): ?bool
+    {
+        $this->rememberWorkspace();
+        $deleted = parent::delete();
+        if ($deleted) {
+            $this->giveFreePlaces();
+        }
+
+        return $deleted;
+    }
+
+    /** A place that comes free is for what waits for one, and so is one that this took while waiting itself. */
+    private function giveFreePlaces(): void
+    {
+        if (Saas::multiTenant()) {
+            Reconcile::afterCommit(Saas::entityOf($this), [$this->leftWorkspace, $this->getAttributes()['workspace_id'] ?? null]);
+        }
     }
 
     /** Locked, as the write that follows does, and past the snapshot of a transaction that began earlier. */
