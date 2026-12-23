@@ -59,6 +59,15 @@ final class Reconcile
         }, 3);
     }
 
+    /** @param  list<mixed>  $owners  whose rows are locked in one transaction, so always in the same order */
+    public static function owners(array $owners): void
+    {
+        sort($owners);
+        foreach ($owners as $owner) {
+            self::owner($owner);
+        }
+    }
+
     /**
      * After the commit: a place of this type may have come free with the
      * owners of these workspaces.

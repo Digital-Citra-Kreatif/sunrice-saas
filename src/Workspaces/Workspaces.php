@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -139,19 +138,15 @@ final class Workspaces
             ->whereKey(Member::query()->whereKey($member)->where('workspace_id', $workspace->id)->value('user_id'))->first();
 
         $this->change($owner, $workspace, Ability::Transfer, function (Workspace $workspace) use ($member, $user): void {
-            $row = $workspace->members()->where('user_id', $user?->getKey())->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
+            $workspace->members()->where('user_id', $user?->getKey())->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
             if (! $user instanceof Authenticatable || Access::role($user, $workspace, lock: true) === null) {
                 throw ValidationException::withMessages(['member' => __('This person cannot take over the workspace now.')]);
             }
             $this->requireRoomFor($workspace, new Allowance($user->getKey(), locked: true));
 
             $before = $workspace->owner_id;
-            $row->delete();
-            $workspace->forceFill(['owner_id' => $user->getKey()])->save();
-            $workspace->members()->forceCreate(['user_id' => $before, 'role' => Role::Admin]);
-            foreach (Arr::sort([$before, $user->getKey()]) as $person) {
-                Reconcile::owner($person);
-            }
+            $workspace->handOver($user->getKey());
+            Reconcile::owners([$before, $user->getKey()]);
         }, $user?->getKey());
     }
 

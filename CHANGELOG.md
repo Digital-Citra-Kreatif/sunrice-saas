@@ -5,7 +5,7 @@
 - The package, with the tenancy mode: `SUNRICE_MULTI_TENANT`, off by default, read by
   `Saas::multiTenant()`. In single tenant nothing in the app changes.
 - `Saas::staff($panel)` adds the staff plugin to the panel, in multi-tenant only. Its permissions, and
-  the roles that hold them, stay when the mode is turned off and on. There are no staff screens yet.
+  the roles that hold them, stay when the mode is turned off and on.
 - Workspaces and their people: `saas_workspaces` and `saas_members`, empty in single tenant. The
   `Workspaces` class creates a workspace, invites, accepts, changes roles, removes, leaves and
   transfers; `Ability` says who may do what.
@@ -34,4 +34,13 @@
   new limit are shown.
 - `Http\EnsureReady` for pages of customers: 503 while multi-tenant is on and not set up. Staff see a notice then,
   and when entities have no workspace.
+- Staff screens, in multi-tenant only: Customers, Workspaces and Settings → Access. Staff give one customer a limit or
+  feature of their own, a number or unlimited, with an end date or without, switch a workspace or what is in it
+  off and on, give a workspace to someone else, and set the free limits, closed types and features of everyone. Each
+  change has its own permission and needs a reason. The activity log shows who, the old and new value, and why.
+  What goes out of use is shown before saving. Nobody can change what they may have themselves.
+- The new permissions go to no role by themselves, "administrator" included. Super admins have them.
+- New free limits are applied to everyone by queued jobs, so an app needs a queue worker.
+- Whoever owns a workspace cannot be deleted from any screen or by code that deletes the model.
+- The pages are in `dist/`: `php artisan sunrice:assets` publishes them.
 - The MIT licence is included as a file.

@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Limits\AccessSettings;
+use Sunrice\Saas\Staff\AccessForm;
 use Sunrice\Saas\Tests\Concurrency\ConcurrencyTestCase;
 use Sunrice\Saas\Tests\MultiTenantTestCase;
 use Sunrice\Saas\Tests\TestCase;
@@ -19,6 +21,7 @@ pest()->extend(TestCase::class)->in('Feature');
 // Who may do what, whatever the limits: tests/Limits is about those.
 pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]))->in('Workspaces');
 pest()->extend(MultiTenantTestCase::class)->in('Limits');
+pest()->extend(MultiTenantTestCase::class)->in('Staff');
 pest()->extend(ConcurrencyTestCase::class)->in('Concurrency');
 
 /** Someone with a verified address: ana@example.com for "Ana". */
@@ -56,6 +59,28 @@ function settings(array $values): void
 function override(User $user, string $key, mixed $value, ?DateTimeInterface $until = null): void
 {
     DB::table('saas_overrides')->updateOrInsert(['user_id' => $user->id, 'key' => $key], ['value' => $value, 'expires_at' => $until, 'reason' => 'A test']);
+}
+
+/** Someone who can open the panel, with these permissions and no others. */
+function staff(string $name, string ...$permissions): User
+{
+    foreach (['sunrice.access', ...$permissions] as $permission) {
+        Permission::findOrCreate($permission);
+    }
+
+    return user($name)->givePermissionTo('sunrice.access', ...$permissions);
+}
+
+/** Settings → Access as the page would send it, with these answers instead. */
+function accessForm(array $instead = []): array
+{
+    return array_replace_recursive([
+        'version' => AccessForm::version(new AccessSettings),
+        'limits' => ['workspaces' => ['to' => 'number', 'value' => 3], 'sites' => ['to' => 'number', 'value' => 3]],
+        'open' => ['sites' => true],
+        'features' => ['custom_domain' => 'own'],
+        'reason' => 'New prices',
+    ], $instead);
 }
 
 /** A row as a bulk import leaves it: past the model. */

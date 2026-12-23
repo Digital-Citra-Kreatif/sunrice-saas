@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Illuminate\Support\Facades\Route;
+use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Dashboard\Widget;
+use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
-use Sunrice\Admin\Permissions\Permission;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Http\EnsureTables;
+use Sunrice\Saas\Http\Staff\AccessController;
+use Sunrice\Saas\Http\Staff\CustomersController;
+use Sunrice\Saas\Http\Staff\WorkspacesController;
+use Sunrice\Saas\Staff\StaffPermission;
+use Sunrice\Saas\Workspaces\OwnerStays;
 
 /**
  * The staff screens. Apps add them with Saas::staff($panel), which looks at
@@ -26,8 +34,41 @@ final class SaasPlugin extends BasePlugin
 
     public function register(Panel $panel): void
     {
-        $panel->permissions(Permission::make('saas.workspaces.view', 'View workspaces', 'SaaS'));
-        $panel->widgets(Widget::notice('saas.setup')->title('Customer area')->permission('saas.workspaces.view')->data(self::notice(...)));
+        $panel->permissions(...StaffPermission::all());
+        // Admin's "administrator" gets every permission there is. These wait until someone gives them.
+        $panel->defaultRole('administrator', ['!saas.*']);
+        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.settings.*');
+
+        $hasTables = fn (): bool => Readiness::missing() === [];
+        $panel->navigation(
+            NavigationItem::make('saas.customers')->label('Customers')->url('saas/customers')->icon('users')->group('SaaS')->permission(StaffPermission::ViewCustomers->value)->visible($hasTables),
+            NavigationItem::make('saas.workspaces')->label('Workspaces')->url('saas/workspaces')->icon('briefcase')->group('SaaS')->permission(StaffPermission::ViewWorkspaces->value)->visible($hasTables),
+        );
+        // Without `fields`, or an AI agent could change them without a reason.
+        $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
+        $panel->routes(self::routes(...));
+        $panel->userContent('saas.workspaces', 'workspaces', OwnerStays::count(...), OwnerStays::refuse(...));
+        $panel->bundle(PluginBundle::make('saas')->named('Sunrice SaaS')
+            ->publishedFrom(dirname(__DIR__).'/dist', public_path('vendor/sunrice-saas'))->module('admin.js')->style('admin.css')->pages('Saas/'));
+
+        $panel->widgets(Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)));
+    }
+
+    private static function routes(): void
+    {
+        Route::prefix('saas')->name('saas.')->middleware(EnsureTables::class)->group(function (): void {
+            Route::get('customers', [CustomersController::class, 'index'])->name('customers.index');
+            Route::get('customers/{customer}', [CustomersController::class, 'show'])->whereNumber('customer')->name('customers.show');
+            Route::post('customers/{customer}/limits', [CustomersController::class, 'override'])->whereNumber('customer')->name('customers.override');
+            Route::post('customers/{customer}/limits/impact', [CustomersController::class, 'impact'])->whereNumber('customer')->name('customers.impact');
+            Route::get('workspaces', [WorkspacesController::class, 'index'])->name('workspaces.index');
+            Route::get('workspaces/{workspace}', [WorkspacesController::class, 'show'])->whereNumber('workspace')->name('workspaces.show');
+            Route::post('workspaces/{workspace}/switch', [WorkspacesController::class, 'switch'])->whereNumber('workspace')->name('workspaces.switch');
+            Route::post('workspaces/{workspace}/transfer', [WorkspacesController::class, 'transfer'])->whereNumber('workspace')->name('workspaces.transfer');
+            Route::post('workspaces/{workspace}/transfer/impact', [WorkspacesController::class, 'transferImpact'])->whereNumber('workspace')->name('workspaces.impact');
+            Route::post('workspaces/{workspace}/{entity}/{item}/switch', [WorkspacesController::class, 'switchItem'])->whereNumber('workspace')->name('workspaces.switch-item');
+            Route::post('access/impact', [AccessController::class, 'impact'])->name('access.impact');
+        });
     }
 
     /** @return array{text: string, tone: string}|null */

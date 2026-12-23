@@ -44,9 +44,15 @@ final readonly class Allowance
             return 0;
         }
 
-        return $this->value($key, function (AccessSettings $settings) use ($key): mixed {
-            return array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1;
-        });
+        return $this->value($key, fn (): ?int => self::free($key));
+    }
+
+    /** @internal how many someone may have who has nothing of their own */
+    public static function free(string $key): ?int
+    {
+        $limits = app(AccessSettings::class)->freeLimits;
+
+        return self::whole(array_key_exists($key, $limits) ? $limits[$key] : 1);
     }
 
     /** How many they have in all the workspaces they own: active or not, but not in the trash. */
@@ -168,9 +174,12 @@ final readonly class Allowance
             ->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
 
         // The snapshot of the subscription answers here, once there are plans (phase 2).
-        $value = $override === null ? $default(app(AccessSettings::class)) : $override->value;
+        return self::whole($override === null ? $default(app(AccessSettings::class)) : $override->value);
+    }
 
-        // Whatever can't be read as a limit is none at all, never unlimited.
+    /** Whatever can't be read as a limit is none at all, never unlimited. */
+    private static function whole(mixed $value): ?int
+    {
         return $value === null ? null : max(0, (int) filter_var($value, FILTER_VALIDATE_INT));
     }
 }
