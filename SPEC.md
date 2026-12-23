@@ -753,6 +753,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Model that is not an entity | Its resource must define `scope()` and `allowed()`. Otherwise boot fails. A `scope()` that narrows nothing is an error when it is asked |
 | Entity type | Its model must use the trait. Otherwise registering fails |
 | Relation field without `query()` | The isolation test fails |
+| Column, filter or plain field that reads a related record, and a `unique` or `exists` rule | Sunrice Admin refuses it in a named panel. `state()`, `query()` and `requireUnique()` check what the person may see |
 | Action without an ability | Is Sunrice Admin's `update`, which a member has by default. The isolation test tries it as that, and cannot see that another was meant. An action given to the test by hand, with `action()`, does fail without one |
 | Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
 | Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |

@@ -13,7 +13,7 @@
     "require": {
         "php": "^8.4",
         "illuminate/support": "^13.0",
-        "sunrice/admin": "^0.8.25"
+        "sunrice/admin": "^0.8.26"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",

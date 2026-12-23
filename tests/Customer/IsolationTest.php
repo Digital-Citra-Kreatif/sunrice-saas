@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\AssertionFailedError;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
@@ -59,9 +59,12 @@ final class SitesWithAMessage extends PlainSites
 }
 final class SitesWithAUniqueName extends PlainSites
 {
-    public static function form(Form $form): Form
+    public static function validateRecord(Model $record, array $input, string $operation): void
     {
-        return $form->schema([self::workspaceField(), TextInput::make('name')->required()->rules([Rule::unique('sites', 'name')])]);
+        parent::validateRecord($record, $input, $operation);
+        if (Site::query()->whereKeyNot($record->getKey())->where('name', $input['name'])->exists()) {
+            throw ValidationException::withMessages(['name' => 'Taken.']);
+        }
     }
 }
 final class PanelWithSites extends CustomerPanelProvider
@@ -106,7 +109,7 @@ describe('a leak in an app', function () {
         'on the page of an own one' => [SitesWithACard::class, "about an own one, shows a workspace they don't belong to"],
         'among the choices of a field' => [SitesWithAChoice::class, "about an own one, shows a workspace they don't belong to"],
         'in what an action says' => [SitesWithAMessage::class, "about an own one, shows a workspace they don't belong to"],
-        'in a rule about every record there is' => [SitesWithAUniqueName::class, 'tells what another workspace has from what nobody has'],
+        'in a check among every record there is' => [SitesWithAUniqueName::class, 'tells what another workspace has from what nobody has'],
     ]);
 
     it('is not found where there is none', fn () => ($this->isolate)(PlainSites::class));
