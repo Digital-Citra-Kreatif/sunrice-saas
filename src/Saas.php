@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 use Sunrice\Admin\Panel;
 
 /** What apps call, through the Facades\Saas facade. */
 final class Saas
 {
+    /** @var array<string, class-string<Model>> */
+    private array $entities = [];
+
     /**
      * Whether customers exist in this app. The only place that reads the
      * mode. Anything but a clear yes (true, 1, on, yes) is single tenant.
@@ -30,5 +35,27 @@ final class Saas
     public function staff(Panel $panel): Panel
     {
         return $this->multiTenant() ? $panel->plugin(SaasPlugin::make()) : $panel;
+    }
+
+    /**
+     * Something the app keeps in workspaces, declared in a service provider:
+     *
+     *     Saas::entity('sites', Site::class);
+     */
+    public function entity(string $key, string $model): void
+    {
+        if (! is_a($model, Model::class, true) || ! in_array(BelongsToWorkspace::class, class_uses_recursive($model), true)) {
+            throw new InvalidArgumentException("The entity \"{$key}\" needs a model that uses ".BelongsToWorkspace::class.", which {$model} isn't.");
+        }
+        if ($key === 'workspaces' || isset($this->entities[$key])) {
+            throw new InvalidArgumentException("The entity key \"{$key}\" is taken.");
+        }
+        $this->entities[$key] = $model;
+    }
+
+    /** @return array<string, class-string<Model>> the entity models by key */
+    public function entities(): array
+    {
+        return $this->entities;
     }
 }

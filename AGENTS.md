@@ -18,7 +18,7 @@ This repository is public. Never name clients, private repositories or live site
 - Customer screens extend `CustomerResource`, customer tools extend `CustomerTool`. Their scope and rule are final.
 - Members never see plans, invoices, payments, staff notes, or anything of another workspace. "Not found" is the same for missing and forbidden.
 - `workspace_id`, `owner_id`, `role`, `inactive_reason` and every id from a request are checked on the server.
-- Limits are checked for the workspace's owner, in a transaction, after locking the owner's row. Lock order: users by id, subscription, invoice, payment.
+- Limits are checked for the workspace's owner, in a transaction, after locking the owner's row. Lock order: users by id, workspace, subscription, invoice, payment.
 - An issued invoice is never edited. Money is a whole number.
 - Manual approval and gateways end in the same `SettlePayment` step, which is safe to repeat.
 - Every change staff make to a customer needs its permission, a reason, and the old and new values in the log.

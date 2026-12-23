@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Facade;
 /**
  * @method static bool multiTenant()
  * @method static \Sunrice\Admin\Panel staff(\Sunrice\Admin\Panel $panel)
+ * @method static void entity(string $key, string $model)
+ * @method static array<string, class-string<\Illuminate\Database\Eloquent\Model>> entities()
  *
  * @see \Sunrice\Saas\Saas
  *

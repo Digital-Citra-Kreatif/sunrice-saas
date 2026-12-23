@@ -17,4 +17,9 @@ final class SaasServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/sunrice-saas.php', 'sunrice-saas');
         $this->app->singleton(Saas::class);
     }
+
+    public function boot(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+    }
 }

@@ -460,7 +460,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 3. Refuse or save.
 
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
-- Locks are always taken in this order: users (lowest id first), subscription, invoice, payment.
+- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it.
 - Bulk inserts skip model events and are not checked. This is documented, and import code must use the API.
 
 **What counts.** Creating counts everything that exists, active or not, but not what is in the trash. Otherwise someone could switch items off and keep adding. Activating counts active items only.
@@ -629,7 +629,7 @@ A workspace admin manages only people below them. So they cannot raise themselve
 | Reasons and notes written by staff | no | no | no |
 | The text of a rejected proof | no | no | own |
 
-**Inactive.** In an inactive workspace the same people can see, export and delete by the rows above. Nobody can create, edit or invite. An inactive entity can be seen, exported and deleted, not edited. What staff switched off, only staff can switch on.
+**Inactive.** In an inactive workspace the same people can see, export and delete by the rows above. Nobody can create, edit, invite or give the admin role; it can still be taken away. An inactive entity can be seen, exported and deleted, not edited. What staff switched off, only staff can switch on.
 
 **Everywhere else**
 
@@ -701,7 +701,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
 
-`accessibleTo($user)` is written where it is used. There is no hidden global scope, because those disappear silently in jobs and joins, and no stored "current workspace", because two open tabs would then disagree. Lists show the person's records with a workspace column and filter.
+`accessibleTo($user)` is written where it is used. It narrows the table itself, so an `orWhere()` added later cannot let other rows back in. It gives nothing to a guest, an unverified or locked account, or in single tenant. It is for reading: a mass update or delete on it is an error. There is no hidden global scope, because those disappear silently in jobs and joins, and no stored "current workspace", because two open tabs would then disagree. Lists show the person's records with a workspace column and filter.
 
 ### 8.5 What an answer gives away
 
