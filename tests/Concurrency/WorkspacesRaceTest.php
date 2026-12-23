@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
+use Workbench\App\Models\Site;
 
 beforeEach(function () {
     $this->person = fn (string $name) => user($name, ['email' => $name.'@race.example.com']);
@@ -91,6 +92,23 @@ it('decides on what is true now, inside a transaction that read before the chang
         $db->table('saas_workspaces')->where('id', $this->bakery->id)->update(['owner_id' => $this->mira->id]);
     }, fn () => $this->olga],
     'an address no longer verified' => [fn ($db) => $db->table('users')->where('id', $this->mira->id)->update(['email_verified_at' => null]), fn () => $this->mira],
+]);
+
+it('lets nobody add something with a role that ends while they do', function (Closure $change, int $status) {
+    override($this->olga, 'sites', null);
+    $row = admit($this->mira, $this->bakery, Role::Admin);
+    Site::saving(function () use ($change, $row): void {
+        // MySQL shows the request what was true at its first read, and this is after it.
+        expect($this->bakery->roleOf($this->mira))->toBe(Role::Admin);
+        config(['database.connections.second' => config('database.connections.'.config('database.default'))]);
+        $change(DB::connection('second')->table('saas_members')->where('id', $row));
+    });
+
+    $this->actingAs($this->mira, 'account')->post('/app/sites', ['name' => 'Late'])->assertStatus($status);
+    expect(DB::table('sites')->where('workspace_id', $this->bakery->id)->count())->toBe(0);
+})->with([
+    'removed' => [fn ($row) => $row->delete(), 404],
+    'lowered' => [fn ($row) => $row->update(['role' => 'member']), 403],
 ]);
 
 it('never deletes a workspace that somebody adds something to at the same moment', function () {
