@@ -34,9 +34,12 @@ final readonly class Allowance
     /** How many "workspaces", or of an entity type, they may have. Null is unlimited. */
     public function limit(string $key): ?int
     {
-        if (! Saas::multiTenant()) {
-            return null;
-        }
+        return Saas::multiTenant() ? $this->limitOnceOn($key) : null;
+    }
+
+    /** @internal their limit in multi-tenant, also while it is off */
+    public function limitOnceOn(string $key): ?int
+    {
         if ($this->owner === null || ($key !== 'workspaces' && ! isset(Saas::entities()[$key]))) {
             return 0;
         }

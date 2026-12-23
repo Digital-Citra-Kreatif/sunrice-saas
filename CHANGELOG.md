@@ -27,4 +27,11 @@
   back when there is room. Nothing is deleted. `Activation` lets customers switch workspaces and entities off
   and on, `isActive()` and `active()` say what is in use, and `ActivationChanged` is sent after the commit.
 - Corrected: a transaction that tries again needs a model made or loaded inside it.
+- `saas:on` prepares an app for multi-tenant and finishes after it is turned on, `saas:off` shows what turning it
+  off means and tells the app what is in use again. Both have `--dry-run` and can be run again. They never
+  guess an owner, and nothing in use becomes inactive unless `--apply-limits` says so. The owner who gets what has no
+  workspace is unlimited for it only in a first preparation; later their limit goes up just far enough. The old and
+  new limit are shown.
+- `Http\EnsureReady` for pages of customers: 503 while multi-tenant is on and not set up. Staff see a notice then,
+  and when entities have no workspace.
 - The MIT licence is included as a file.

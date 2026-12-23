@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
@@ -66,6 +67,11 @@ final class Reconcile
      */
     public static function afterCommit(Entity $entity, array $workspaces): void
     {
+        $workspaces = array_filter($workspaces, fn (mixed $id): bool => $id !== null);
+        if ($workspaces === []) {
+            return;
+        }
+
         DB::afterCommit(fn () => rescue(function () use ($entity, $workspaces): void {
             foreach (Workspace::query()->whereKey($workspaces)->distinct()->orderBy('owner_id')->pluck('owner_id') as $owner) {
                 $waiting = $entity->existing((new Allowance($owner))->workspaces())->whereIn('inactive_reason', InactiveReason::automatic());
@@ -105,6 +111,26 @@ final class Reconcile
     }
 
     /**
+     * Tells the app again about everything that limits have made inactive:
+     * out of use in multi-tenant, in use in single tenant. Turning the mode
+     * on or off changes that without changing a row.
+     */
+    public static function announce(): void
+    {
+        if (! Event::hasListeners(ActivationChanged::class)) {
+            return;
+        }
+        $on = Saas::multiTenant();
+        foreach ([Workspace::class, ...array_values(array_map(fn (Entity $entity): string => $entity->model, Saas::entities()))] as $class) {
+            $waiting = (new $class)->newQueryWithoutScopes()->whereIn('inactive_reason', InactiveReason::automatic());
+            foreach ($waiting->lazyById(self::CHUNK) as $model) {
+                $reason = $model->getAttributes()['inactive_reason'];
+                rescue(fn () => event(new ActivationChanged($model, ! $on, $on && is_string($reason) ? $reason : null)));
+            }
+        }
+    }
+
+    /**
      * Keeps what is active, oldest first, up to the limit. If there is room
      * left, brings back what the system took: first what went with its
      * workspace, then what was over the limit, oldest first.
@@ -120,12 +146,22 @@ final class Reconcile
             $room = max(0, $limit - $items()->whereNull('inactive_reason')->lockForUpdate()->count());
         }
 
-        $waiting = $items()->whereIn('inactive_reason', InactiveReason::automatic())
-            ->orderByRaw('case inactive_reason when ? then 0 else 1 end', [InactiveReason::Workspace->value]);
-        self::set($class, self::ids(self::oldest($waiting)->when($room !== null, fn (Builder $query) => $query->take((int) $room))), null);
+        self::set($class, self::ids(self::waiting($items())->when($room !== null, fn (Builder $query) => $query->take((int) $room))), null);
 
         // Its workspace is in use, and it still didn't fit.
         $items()->where('inactive_reason', InactiveReason::Workspace->value)->toBase()->update(['inactive_reason' => InactiveReason::Limit->value]);
+    }
+
+    /**
+     * Those that come back when there is room, in that order.
+     *
+     * @param  Builder<covariant Model>  $items
+     * @return Builder<covariant Model>
+     */
+    public static function waiting(Builder $items): Builder
+    {
+        return self::oldest($items->whereIn('inactive_reason', InactiveReason::automatic())
+            ->orderByRaw('case inactive_reason when ? then 0 else 1 end', [InactiveReason::Workspace->value]));
     }
 
     /**
@@ -134,7 +170,7 @@ final class Reconcile
      * @param  Builder<covariant Model>  $query
      * @return Builder<covariant Model>
      */
-    private static function oldest(Builder $query): Builder
+    public static function oldest(Builder $query): Builder
     {
         $model = $query->getModel();
 
