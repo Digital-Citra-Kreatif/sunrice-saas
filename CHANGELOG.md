@@ -21,4 +21,8 @@
 - `EntityAbility`: who may do what with an entity. `Saas::entity()` takes a label and what members may
   do, seeing and editing unless the app says otherwise.
 - `Testing\Isolation` tests actions on entities.
+- Inactive: when an owner has more than their limit, the oldest stay in use and the rest waits, and comes
+  back when there is room. Nothing is deleted. `Activation` lets customers switch workspaces and entities off
+  and on, `isActive()` and `active()` say what is in use, and `ActivationChanged` is sent after the commit.
+- Corrected: a transaction that tries again needs a model made or loaded inside it.
 - The MIT licence is included as a file.

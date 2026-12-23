@@ -9,6 +9,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -17,6 +18,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\LimitReached;
+use Sunrice\Saas\Limits\Reconcile;
 
 /**
  * Everything that changes who belongs to a workspace. Each change runs in a
@@ -156,6 +158,9 @@ final class Workspaces
             $row->delete();
             $workspace->forceFill(['owner_id' => $user->getKey()])->save();
             $workspace->members()->forceCreate(['user_id' => $before, 'role' => Role::Admin]);
+            foreach (Arr::sort([$before, $user->getKey()]) as $person) {
+                Reconcile::owner($person);
+            }
         }, $user?->getKey());
     }
 
@@ -169,11 +174,7 @@ final class Workspaces
     private function change(?Authenticatable $actor, Workspace $workspace, Ability $ability, Closure $change, mixed $other = null): mixed
     {
         return DB::transaction(function () use ($actor, $workspace, $ability, $change, $other): mixed {
-            $people = app(Panel::class)->getUserModel()::query();
-            $people->whereKey(array_filter([Access::id($actor), $other]))->orderBy($people->getModel()->getKeyName())->lockForUpdate()->get();
-
-            $locked = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->first();
-            $role = Access::role($actor, $locked, lock: true);
+            [$locked, $role] = Access::lock($actor, $workspace->id, $other);
             if ($locked === null || $role === null) {
                 throw (new ModelNotFoundException)->setModel(Workspace::class, [$workspace->id]);
             }

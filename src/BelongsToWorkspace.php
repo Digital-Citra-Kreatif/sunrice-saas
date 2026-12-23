@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder as Query;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Places;
+use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -21,13 +23,22 @@ use Sunrice\Saas\Workspaces\Workspace;
  * `workspace_id` and `inactive_reason`, with an index on both.
  *
  * In multi-tenant, creating, restoring and moving one to another owner need
- * room for it, and a transaction. Let that one try again,
- * DB::transaction(..., 3): when two new customers add their first at the same
- * moment, MySQL may end one of the two.
+ * room for it, and a transaction. MySQL may end one of two that come at the
+ * same moment, also of different customers. To try again by itself, make or
+ * load the model inside the closure:
+ *
+ *     DB::transaction(function () use ($values) {
+ *         $site = new Site($values);
+ *         $site->save();
+ *     }, 3);
+ *
+ * One from outside believes after the first try that it was saved: the second
+ * then writes nothing, and reports success.
  *
  * Whoever saves the model can't go around that, not even quietly. Writes that
  * go past the model can: insert(), upsert(), and update() on a query. Don't
- * use those for new rows, or for `workspace_id` and `deleted_at`.
+ * use those for new rows, or for `workspace_id`, `deleted_at` and
+ * `inactive_reason`. That last one is changed with Limits\Activation only.
  *
  * @phpstan-require-extends Model
  *
@@ -35,6 +46,22 @@ use Sunrice\Saas\Workspaces\Workspace;
  */
 trait BelongsToWorkspace
 {
+    protected static function bootBelongsToWorkspace(): void
+    {
+        // A place that comes free is for what waits for one, and so is one that this took while waiting itself.
+        $changed = function (Model $entity): void {
+            if (Saas::multiTenant()) {
+                Reconcile::afterCommit(Saas::entityOf($entity), [$entity->getRawOriginal('workspace_id'), $entity->getAttributes()['workspace_id'] ?? null]);
+            }
+        };
+        static::deleted($changed);
+        static::saved(function (Model $entity) use ($changed): void {
+            if ($entity->wasChanged(['workspace_id', (string) Entity::trashColumn($entity)]) || ($entity->getAttributes()['inactive_reason'] ?? null) !== null) {
+                $changed($entity);
+            }
+        });
+    }
+
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo
     {
@@ -69,7 +96,32 @@ trait BelongsToWorkspace
 
         return $workspace !== null
             && $workspace->allowsEntity($user, Saas::entityOf($this)->key, $ability)
-            && ($entity->getAttribute('inactive_reason') === null || ! $ability->needsActiveEntity());
+            && ($entity->isActive() || ! $ability->needsActiveEntity());
+    }
+
+    /**
+     * Whether it is in use. In single tenant there are no limits, and only
+     * what someone switched off is not.
+     */
+    public function isActive(): bool
+    {
+        $reason = $this->getAttributes()['inactive_reason'] ?? null;
+
+        return $reason === null || (! Saas::multiTenant() && in_array($reason, InactiveReason::automatic(), true));
+    }
+
+    /**
+     * Those that are in use, as isActive() says.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        $reason = $query->getModel()->qualifyColumn('inactive_reason');
+
+        return $query->where(fn (Builder $query) => $query->whereNull($reason)
+            ->when(! Saas::multiTenant(), fn (Builder $query) => $query->orWhereIn($reason, InactiveReason::automatic())));
     }
 
     /** What the owner of its workspace may have, whoever is signed in. No limits in single tenant. */

@@ -43,11 +43,11 @@ it('allows and refuses every cell', function (string $ability, array $who, bool 
 
     $check(true, true);
 
-    $this->site->update(['inactive_reason' => 'choice']);
+    inactive($this->site, 'choice');
     $check(true, $whenInactive);
 
-    $this->site->update(['inactive_reason' => null]);
-    $this->bakery->forceFill(['inactive_reason' => 'choice'])->save();
+    inactive($this->site, null);
+    inactive($this->bakery, 'choice');
     $check($inInactiveWorkspace, true);
 })->with(array_map(fn (string $ability, array $row): array => [$ability, ...$row], array_keys($matrix), $matrix));
 

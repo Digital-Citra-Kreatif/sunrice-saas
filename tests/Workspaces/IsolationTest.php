@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\AssertionFailedError;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\Activation;
 use Sunrice\Saas\Testing\Isolation;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\EntityAbility;
@@ -57,6 +58,8 @@ function siteActions(): array
         'copy' => [EntityAbility::Create, false, fn (?User $user, int $id) => $sites->copy($user, $id)->name],
         'delete' => [EntityAbility::Delete, false, fn (?User $user, int $id) => $sites->delete($user, $id)],
         'restore' => [EntityAbility::Create, true, fn (?User $user, int $id) => $sites->restore($user, $id)],
+        'switchOff' => [EntityAbility::Delete, false, fn (?User $user, int $id) => $sites->switchOff($user, $id)],
+        'switchOn' => [EntityAbility::Create, false, fn (?User $user, int $id) => $sites->switchOn($user, $id)],
         'deleteForGood' => [EntityAbility::ForceDelete, true, fn (?User $user, int $id) => $sites->deleteForGood($user, $id)],
         // To a second workspace of their own, which whoever has a verified account can make.
         'move' => [EntityAbility::Move, false, function (?User $user, int $id) use ($sites) {
@@ -78,6 +81,12 @@ it('keeps workspaces, people, entities and every action apart', function () {
             ->firstWhere('slug', Workspace::query()->find($id)?->slug ?? 'none') ?? throw new ModelNotFoundException('No such workspace.'));
     foreach (membershipActions() as $name => [$ability, $action]) {
         $isolation->action($name, $ability, $action);
+    }
+    foreach (['switchOff', 'switchOn'] as $switch) {
+        $isolation->action($switch, Ability::Activate, fn (?User $user, Workspace $w) => app(Activation::class)->{$switch}($user, $w));
+        // Without looking for it in their scope first: this must refuse by itself.
+        $isolation->entityAction("{$switch} by id", 'sites', $switch === 'switchOn' ? EntityAbility::Create : EntityAbility::Delete,
+            fn (?User $user, int $id) => app(Activation::class)->{$switch}($user, (new Site)->forceFill(['id' => $id])));
     }
     foreach (siteActions() as $name => [$ability, $trashed, $action]) {
         $trashed === null ? $isolation->action("{$name} site", $ability, $action, of: 'sites') : $isolation->entityAction("{$name} site", 'sites', $ability, $action, $trashed);

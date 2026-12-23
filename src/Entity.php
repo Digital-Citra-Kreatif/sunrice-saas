@@ -37,11 +37,16 @@ final readonly class Entity
         };
     }
 
+    public function isFor(Role $role, EntityAbility $ability, bool $inActiveWorkspace): bool
+    {
+        return in_array($role, $this->roles($ability), true) && ($inActiveWorkspace || ! $ability->needsActiveWorkspace());
+    }
+
     /**
      * All that count in these workspaces: active or not, but not in the
      * trash. A global scope of the app would hide some.
      *
-     * @param  list<int>  $workspaces
+     * @param  list<mixed>  $workspaces  their ids
      * @return Builder<Model>
      */
     public function existing(array $workspaces): Builder

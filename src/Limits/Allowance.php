@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Limits;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -51,10 +52,11 @@ final readonly class Allowance
         if ($this->owner === null) {
             return 0;
         }
-        $workspaces = $this->workspaces();
+        if ($key !== 'workspaces' && ! isset(Saas::entities()[$key])) {
+            return 0;
+        }
 
-        return $key === 'workspaces' ? count($workspaces) : (Saas::entities()[$key] ?? null)
-            ?->existing($workspaces)->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->count() ?? 0;
+        return $this->owned($key)->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->count();
     }
 
     /** How many more they can add now. Null is unlimited. */
@@ -101,7 +103,7 @@ final readonly class Allowance
      */
     public function requireRoom(string $key, string $field, ?Authenticatable $asker, bool $written = false): void
     {
-        $things = Str::lower(__(Saas::entities()[$key]->label ?? 'Workspaces'));
+        $things = Str::lower(self::label($key));
         if ($this->isClosed($key)) {
             throw LimitReached::withMessages([$field => __('No new :things can be added at the moment.', ['things' => $things])]);
         }
@@ -110,8 +112,25 @@ final readonly class Allowance
         $used = $limit === null ? 0 : $this->used($key) - (int) $written;
         if ($limit !== null && $used >= $limit) {
             throw LimitReached::withMessages([$field => $this->owner === Access::id($asker)
-                ? __('You have :used :things and your limit is :limit.', ['used' => $used, 'things' => $things, 'limit' => $limit])
+                ? __('There is no room for more. :things: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit])
                 : __('This workspace cannot take more :things. Ask its owner.', ['things' => $things])]);
+        }
+    }
+
+    /**
+     * Refuses to switch one on when as many are in use as the limit. A closed
+     * type is no reason: nothing is added.
+     *
+     * @internal
+     */
+    public function requireRoomInUse(string $key, bool $isOwner): void
+    {
+        $limit = $this->limit($key);
+        $used = $limit === null ? 0 : $this->owned($key)->whereNull('inactive_reason')->lockForUpdate()->count();
+        if ($limit !== null && $used >= $limit) {
+            throw LimitReached::withMessages(['active' => $isOwner
+                ? __('There is no room to switch this on. :things in use: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit])
+                : __('There is no room to switch this on. Ask the owner.')]);
         }
     }
 
@@ -119,6 +138,19 @@ final readonly class Allowance
     private function isClosed(string $key): bool
     {
         return in_array($key, app(AccessSettings::class)->closedEntities, true);
+    }
+
+    /** @return Builder<covariant Model> */
+    private function owned(string $key): Builder
+    {
+        return $key === 'workspaces'
+            ? Workspace::query()->where('owner_id', $this->owner)
+            : Saas::entities()[$key]->existing($this->workspaces());
+    }
+
+    private static function label(string $key): string
+    {
+        return __(Saas::entities()[$key]->label ?? 'Workspaces');
     }
 
     /**

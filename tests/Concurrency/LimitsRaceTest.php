@@ -142,6 +142,19 @@ it('refuses when the workspace changed hands since the transaction began', funct
     });
 });
 
+it('refuses to move what was restored since the transaction began, and was still in the trash then', function () {
+    override($this->olga, 'sites', 0);
+    [$id] = import($this->hers->id, 1, trashed: true);
+
+    DB::transaction(function () use ($id): void {
+        $site = Site::query()->withTrashed()->findOrFail($id);
+        config(['database.connections.second' => config('database.connections.'.config('database.default'))]);
+        DB::connection('second')->table('sites')->where('id', $id)->update(['deleted_at' => null]);
+
+        expect(fn () => $site->update(['workspace_id' => $this->bakery->id]))->toThrow(ValidationException::class, 'This has just been changed.');
+    });
+});
+
 it('lets twenty new customers make their workspace at the same moment', function () {
     $requests = array_map(function (int $i): Closure {
         $person = ($this->person)("owner{$i}");
