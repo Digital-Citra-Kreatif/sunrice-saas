@@ -20,7 +20,7 @@ use Sunrice\Saas\Limits\Allowance;
 final class AccessForm
 {
     /** What customers can do themselves: the settings by the names of the page. */
-    private const CUSTOMERS = ['create' => 'createWorkspaces'];
+    private const CUSTOMERS = ['create' => 'createWorkspaces', 'invite' => 'invite', 'transfer' => 'transfer'];
 
     /** @return array<string, mixed> */
     public static function props(): array

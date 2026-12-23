@@ -11,6 +11,7 @@ use Sunrice\Saas\Staff\AccessForm;
 use Sunrice\Saas\Tests\Concurrency\ConcurrencyTestCase;
 use Sunrice\Saas\Tests\MultiTenantTestCase;
 use Sunrice\Saas\Tests\TestCase;
+use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
 use Sunrice\Saas\Workspaces\Workspaces;
@@ -39,10 +40,17 @@ function workspaces(): Workspaces
 /** Lets someone in the way they get in: invited by the owner, and accepted. Gives the id of their row. */
 function admit(User $user, Workspace $workspace, Role $role = Role::Member): int
 {
-    $id = workspaces()->invite($workspace->owner, $workspace, $user->email, $role)->id;
-    workspaces()->accept($user, $id);
+    $invitation = workspaces()->invite($workspace->owner, $workspace, $user->email, $role);
+    workspaces()->accept($user, $invitation->plainToken);
 
-    return $id;
+    return $invitation->id;
+}
+
+/** Hands a workspace over the way it is done: offered to a member, by the id of their row, and taken over by them. */
+function transfer(User $owner, Workspace $workspace, int $row): void
+{
+    workspaces()->offer($owner, $workspace, $row);
+    workspaces()->takeOver(User::query()->findOrFail(Member::query()->findOrFail($row)->user_id), $workspace);
 }
 
 function site(string $name, Workspace $workspace): Site
@@ -80,7 +88,7 @@ function accessForm(array $instead = []): array
         'limits' => ['workspaces' => ['to' => 'number', 'value' => 3], 'sites' => ['to' => 'number', 'value' => 3]],
         'open' => ['sites' => true],
         'features' => ['custom_domain' => 'own'],
-        'customers' => ['create' => true],
+        'customers' => ['create' => true, 'invite' => true, 'transfer' => true],
         'reason' => 'New prices',
     ], $instead);
 }

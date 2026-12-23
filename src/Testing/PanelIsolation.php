@@ -53,6 +53,9 @@ final class PanelIsolation
     /** Sunrice Admin's own, about nothing but the person themselves, and its "not found". */
     private const HARMLESS = ['language.update', 'preferences.show', 'preferences.update', 'missing', 'missing.other'];
 
+    /** Found by a token and not by an id: this package tests them by themselves. */
+    private const INVITATIONS = 'invitations.*';
+
     /** In the names of everything in both workspaces, and not enough to tell which. */
     private const SEARCH = 's-';
 
@@ -77,7 +80,7 @@ final class PanelIsolation
      */
     public function assert(array $actors, array $ours, array $theirs): void
     {
-        [$reads, $asks, $resources] = $this->questions($theirs);
+        [$reads, $asks, $resources] = $this->questions($ours, $theirs);
         $this->assertNothingForgotten();
 
         foreach ($actors as $who => [$user, $role]) {
@@ -212,10 +215,11 @@ final class PanelIsolation
     /**
      * What there is to ask, by going through the router.
      *
+     * @param  Side  $ours
      * @param  Side  $theirs
      * @return array{array<string, string>, list<Ask>, array<string, class-string<CustomerResource>>}
      */
-    private function questions(array $theirs): array
+    private function questions(array $ours, array $theirs): array
     {
         $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage']);
         $asks = [
@@ -223,6 +227,14 @@ final class PanelIsolation
             $this->ask('workspaces.update', 'PUT', 'workspaces', Ability::Rename, ['name' => 'Another name']),
             $this->ask('workspaces.switch', 'POST', 'workspaces', Ability::Activate, ['on' => false]),
             $this->ask('workspaces.destroy', 'DELETE', 'workspaces', Ability::Delete),
+            $this->ask('workspaces.invite', 'POST', 'workspaces', Ability::Invite, ['email' => 'someone-new@example.com', 'role' => Role::Member->value]),
+            $this->ask('workspaces.leave', 'POST', 'workspaces', Ability::Leave),
+            $this->ask('workspaces.withdraw', 'DELETE', 'workspaces', Ability::Transfer),
+            [...$this->ask('workspaces.take-over', 'POST', 'workspaces', Ability::View), 'always' => false], // Only for whom it is offered to.
+            [...$this->ask('workspaces.offer', 'POST', 'workspaces', Ability::Transfer), 'data' => fn (int|string $id): array => ['member' => ($id === $theirs['workspace']->id ? $theirs : $ours)['ids']['members'][0]]],
+            // Someone of another workspace: at that one's address, and at our own.
+            ...$this->people('workspaces.people.update', 'PUT', Ability::GiveAdmin, ['role' => Role::Admin->value], $ours, $theirs),
+            ...$this->people('workspaces.people.destroy', 'DELETE', Ability::RemoveMember, [], $ours, $theirs),
         ];
         $this->url('workspaces.store'); // About nobody's workspace: what it makes is their own.
 
@@ -316,6 +328,26 @@ final class PanelIsolation
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  Side  $ours
+     * @param  Side  $theirs
+     * @return list<Ask>
+     */
+    private function people(string $route, string $method, Ability $ability, array $data, array $ours, array $theirs): array
+    {
+        $of = fn (int|string $member): int => match ($member) {
+            $ours['ids']['members'][0] => $ours['workspace']->id,
+            $theirs['ids']['members'][0] => $theirs['workspace']->id,
+            default => $ours['ghost']->id,
+        };
+        $ask = $this->ask($route, $method, 'members', $ability, $data, ['workspace' => '0', 'member' => '0']);
+
+        return array_map(fn (string $where, Closure $workspace): array => [
+            ...$ask, 'name' => $route.$where, 'url' => fn (int|string $id): string => $this->url($route, ['workspace' => $workspace($id), 'member' => $id]),
+        ], ['', ' in a workspace they belong to'], [$of, fn (): int => $ours['workspace']->id]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
      * @param  array<string, string>  $parameters
      * @return Ask
      */
@@ -359,7 +391,7 @@ final class PanelIsolation
         foreach (Router::getRoutes()->getRoutes() as $route) {
             /** @var Route $route */
             $name = (string) $route->getName();
-            if (str_starts_with($name, self::NAME) && ! isset($this->seen[$name]) && ! Str::is([...self::HARMLESS, ...$this->covered], substr($name, strlen(self::NAME)))) {
+            if (str_starts_with($name, self::NAME) && ! isset($this->seen[$name]) && ! Str::is([...self::HARMLESS, self::INVITATIONS, ...$this->covered], substr($name, strlen(self::NAME)))) {
                 $forgotten[] = substr($name, strlen(self::NAME));
             }
         }
@@ -420,9 +452,10 @@ final class PanelIsolation
         DB::beginTransaction();
         try {
             $before = ($this->rows)($watched);
-            [$outcome, $text] = $this->send($user, $ask['method'], $ask['url']($id), $ask['data']($id));
+            [$outcome, $text] = $this->send($user, $ask['method'], $url = $ask['url']($id), $ask['data']($id));
+            preg_match_all('#(?<=/)\d+\b#', $url, $ids); // What was asked for can be in the answer.
 
-            return ['outcome' => $outcome, 'text' => (string) preg_replace('#(?<=/)'.preg_quote((string) $id, '#').'\b#', '{id}', $text), 'changed' => ($this->rows)($watched) !== $before];
+            return ['outcome' => $outcome, 'text' => (string) preg_replace('#(?<=/)('.implode('|', array_map(preg_quote(...), [(string) $id, ...$ids[0]])).')\b#', '{id}', $text), 'changed' => ($this->rows)($watched) !== $before];
         } finally {
             DB::rollBack();
         }

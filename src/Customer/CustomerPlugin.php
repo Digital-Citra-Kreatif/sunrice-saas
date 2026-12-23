@@ -13,6 +13,8 @@ use Sunrice\Admin\Panel;
 use Sunrice\Saas\BelongsToWorkspace;
 use Sunrice\Saas\CustomerResource;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Http\Customer\InvitationController;
+use Sunrice\Saas\Http\Customer\PeopleController;
 use Sunrice\Saas\Http\Customer\UsageController;
 use Sunrice\Saas\Http\Customer\WorkspacesController;
 use Sunrice\Saas\SaasPlugin;
@@ -59,6 +61,19 @@ final class CustomerPlugin extends BasePlugin
             Route::put('{workspace}', 'update')->name('update');
             Route::delete('{workspace}', 'destroy')->name('destroy');
             Route::post('{workspace}/switch', 'switch')->name('switch');
+        });
+        Route::controller(PeopleController::class)->prefix('workspaces/{workspace}')->name('workspaces.')->whereNumber(['workspace', 'member'])->group(function (): void {
+            Route::post('invitations', 'invite')->name('invite');
+            Route::put('people/{member}', 'update')->name('people.update');
+            Route::delete('people/{member}', 'destroy')->name('people.destroy');
+            Route::post('leave', 'leave')->name('leave');
+            Route::post('offer', 'offer')->name('offer');
+            Route::delete('offer', 'withdraw')->name('withdraw');
+            Route::post('take-over', 'takeOver')->name('take-over');
+        });
+        Route::controller(InvitationController::class)->prefix('invitations/{token}')->name('invitations.')->where(['token' => '[A-Za-z0-9]+'])->middleware('throttle:30,1')->group(function (): void {
+            Route::get('/', 'show')->name('show');
+            Route::post('/', 'accept')->name('accept');
         });
         Route::get('usage', UsageController::class)->name('usage');
     }

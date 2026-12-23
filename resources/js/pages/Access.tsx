@@ -36,6 +36,8 @@ const answers = ({ limits, features, customers }: Props): Answers => ({
 
 const switches = () => [
     { key: 'create', label: t('Make workspaces'), help: t('Off: customers work in the workspaces they have now.') },
+    { key: 'invite', label: t('Invite people'), help: t('Off: open invitations stop working. Who is in a workspace stays in it.') },
+    { key: 'transfer', label: t('Transfer a workspace'), help: t('Off: owners cannot offer a workspace to a member, and open offers stop working.') },
 ];
 
 /** Starts afresh with what was saved: the version is another one then. */
@@ -44,7 +46,7 @@ export default function Access(props: Props) {
 }
 
 function AccessForm(props: Props) {
-    const { version, limits, features, customers, settingsNav } = props;
+    const { version, limits, features, settingsNav } = props;
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Access') }]);
     const form = useForm<Answers>(answers(props));
     const errors = form.errors as Record<string, string | undefined>;
@@ -108,10 +110,10 @@ function AccessForm(props: Props) {
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('What customers can do themselves')}</CardTitle>
-                        <CardDescription>{t('Off stops new ones only. Nothing that is there goes away, and staff can still do it.')}</CardDescription>
+                        <CardDescription>{t('What is there stays, and staff can still make changes.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
-                        {switches().filter(({ key }) => key in customers).map(({ key, label, help }) => (
+                        {switches().map(({ key, label, help }) => (
                             <Choice key={key} id={`customers-${key}`} label={label} help={help}
                                 checked={form.data.customers[key] === true} onChange={(checked) => form.setData('customers', { ...form.data.customers, [key]: checked })} />
                         ))}

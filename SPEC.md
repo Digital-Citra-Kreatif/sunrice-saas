@@ -350,9 +350,14 @@ Eight tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in 
 | `user_id` | FK, null while invited, cascade |
 | `email` | set while invited, cleared when accepted |
 | `role` | `admin` or `member` |
+| `token` | SHA-256 of the token in the link of an invitation, unique, cleared when accepted. Never the token |
+| `invited_by` | FK users, null when that user is deleted |
+| `offered_at` | when the owner offered them the workspace, or null |
 | timestamps | unique (`workspace_id`, `user_id`), unique (`workspace_id`, `email`), index `user_id` |
 
-An invitation is a member row without a user. Its signed link is valid for seven days and needs a signed-in account with that verified email. Deleting the row revokes it.
+An invitation is a member row without a user. The link in the mail ends with a random token of 64 characters, works once within seven days, and needs a signed-in account with that verified email. The table has only a hash of it, so whoever reads the table cannot use it; the token and the address are encrypted in the queue. Deleting the row revokes it, and inviting the address again replaces it. A workspace has at most 50 open invitations.
+
+An offer to take a workspace over is `offered_at` on the member's own row: at most one, gone when they leave, and it says who it is for without a link that could be passed on.
 
 **`saas_overrides`**: what staff changed for one user
 
@@ -422,7 +427,7 @@ An issued invoice is never edited. To correct one, void it and issue another.
 
 **The app's entity table** gains `workspace_id` (nullable, FK restrict) and `inactive_reason`, with an index on both. The app adds them in its own migration. Why the first may be empty: section 2.3.
 
-**Tables considered and cut:** invitations (a member row is enough), plan features (JSON is enough, nothing queries it), subscription history (invoices and the activity log have it), invoice lines, webhook log (idempotent without one), transfer requests (a signed link).
+**Tables considered and cut:** invitations (a member row is enough), plan features (JSON is enough, nothing queries it), subscription history (invoices and the activity log have it), invoice lines, webhook log (idempotent without one), transfer requests (a column on the member's row).
 
 ## 5. Limits and features
 
@@ -707,15 +712,15 @@ Someone's role is that of the workspace of the record, never the best one they h
 
 A token follows the person through all their workspaces. Limiting one to a single workspace is left out of version 1 (section 14).
 
-**Signed links**
+**Links and offers**
 
-| Link | Works for | Stops when |
+| What | Works for | Stops when |
 |---|---|---|
-| Invitation | Signed-in account with that verified address | 7 days, revoked, accepted, inviter's workspace inactive |
-| Transfer offer | The member it was made to | 7 days, withdrawn, they left, owner changed |
+| Invitation | Signed-in account with that verified address | 7 days, revoked, replaced, accepted, workspace inactive, inviting switched off |
+| Transfer offer, on the page of the workspace | The member it was made to | 7 days, withdrawn, made to someone else, they left, owner changed, transfer switched off |
 | App links, such as upload and download | The person it was made for, **checked again when used** | Its time is over, they lose the right, the entity becomes inactive |
 
-To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace.
+To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace. One that does not work any more says so in the same words whatever the reason.
 
 **A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. In single tenant the package leaves this alone.
 
@@ -774,7 +779,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Over the limit | Numbers for the owner only (section 5.2) |
 | Workspace address already in use | No message: a number is added |
 | Public name already in use (subdomain) | "Taken". This cannot be hidden: anyone can open the address |
-| Inviting an address | Same answer whether or not it has an account |
+| Inviting an address | Same answer whether or not it has an account. One person sends at most 20 an hour, and 3 a day to one address |
 | Errors | Never contain ids, names or SQL from outside the scope |
 
 Two things are visible and accepted: entity ids and invoice numbers go up by one, so a customer can guess how many exist in total. Gap-free invoice numbers are required, and ids give no access.
@@ -800,7 +805,7 @@ Nothing about access is stored in a session, so it ends with the next request.
 |---|---|
 | Open pages, a second browser | Next click: not found |
 | AI tokens | Keep working for their other workspaces, find nothing here |
-| Invitation and transfer links | Refused |
+| Invitations they got, an offer to them | Refused |
 | Upload tokens and download links | Refused: the person's right is checked at use |
 | Queued jobs started by them | A job that acts *for* the person checks again and stops. A job that belongs to the entity, such as publishing, goes on |
 | Export being downloaded | The one already streaming finishes. No new one starts |
@@ -817,7 +822,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way.
 
 ### 8.9 Transfer, leaving, deleting
 
-**Transfer.** The owner offers the workspace to an existing member. The member accepts through a signed link and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
+**Transfer.** The owner offers the workspace to an existing member. The member gets an email, takes it over on the page of the workspace, and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
 
 **Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included. That makes room, so one that waited comes back.
 
@@ -917,7 +922,7 @@ Trial length belongs to each product.
 
 | Staff settings | Developer config or code |
 |---|---|
-| **Access** page (`saas.settings.access`): entity types, features, free limits and features. creating workspaces. Inviting and transfer join with their pages (PLAN 1.6b) | The mode, `SUNRICE_MULTI_TENANT` |
+| **Access** page (`saas.settings.access`): entity types, features, free limits and features. Creating workspaces, inviting and transfer | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |

@@ -85,9 +85,9 @@ it('gives the last place for a workspace to one of twenty transfers to the same 
     $requests = array_map(function (int $i) use ($adi): Closure {
         $owner = ($this->person)("owner{$i}");
         $workspace = workspaces()->create($owner, "Race {$i}");
-        $row = admit($adi, $workspace);
+        workspaces()->offer($owner, $workspace, admit($adi, $workspace));
 
-        return ($this->request)(fn () => workspaces()->transfer($owner, $workspace, $row));
+        return ($this->request)(fn () => workspaces()->takeOver($adi, $workspace));
     }, range(1, 20));
 
     $results = $this->race('users', $adi->id, $requests);
@@ -104,7 +104,7 @@ it('keeps to the limit of whoever owns the workspace when it changes hands while
 
     $results = $this->race('users', $this->olga->id, [
         ...array_fill(0, 10, ($this->request)(fn () => site('New', $this->bakery))),
-        fn () => workspaces()->transfer($this->olga, $this->bakery, $row),
+        fn () => transfer($this->olga, $this->bakery, $row),
         ...array_fill(0, 9, ($this->request)(fn () => site('New', $this->bakery))),
     ]);
 

@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Saas\Customer\Contents;
 use Sunrice\Saas\Customer\Reach;
 use Sunrice\Saas\Customer\State;
 use Sunrice\Saas\Customer\Things;
@@ -66,18 +67,39 @@ final class WorkspacesController
             'name' => self::name($who, $contacts), 'email' => $contacts ? Words::person($who)['email'] : null, 'role' => $role->value, 'you' => $who?->getKey() === Access::id($user),
         ];
         $members = $found->members()->whereNotNull('user_id')->with('user')->getQuery()->orderBy('id');
+        $settings = app(AccessSettings::class);
+        $invited = $contacts ? $found->members()->open()->whereNotNull('invited_by')->get() : new Collection;
+        $offer = $found->members()->offered()->first();
+        $mine = $offer !== null && $offer->user_id === Access::id($user);
 
         return Inertia::render('Saas/MyWorkspaces/Show', [
             'workspace' => ['id' => $found->id, 'name' => $found->name, ...State::of($found->inactive_reason, $role)],
             'role' => $role->value,
             'owner' => $person($found->owner, Role::Owner),
-            'people' => Listing::of($members, fn (Collection $page): array => $page->map(fn (Member $member): array => ['id' => $member->id, ...$person($member->user, $member->role)])->all(), 'people'),
+            'people' => Listing::of($members, fn (Collection $page): array => $page->map(fn (Member $member): array => [
+                'id' => $member->id, ...$person($member->user, $member->role),
+                'promote' => $member->role === Role::Member && $may(Ability::GiveAdmin),
+                'demote' => $member->role === Role::Admin && $may(Ability::RemoveAdmin),
+                'remove' => $may($member->role === Role::Member ? Ability::RemoveMember : Ability::RemoveAdmin),
+                'offered' => $may(Ability::Transfer) && $offer?->id === $member->id,
+                'invited' => $invited->where('invited_by', $member->user_id)->pluck('email')->all(),
+            ])->all(), 'people'),
+            'invitations' => ! $contacts ? null : Listing::of($found->members()->whereNull('user_id')->with('inviter')->getQuery()->orderByDesc('id'), fn (Collection $page): array => $page->map(fn (Member $member): array => [
+                'id' => $member->id, 'email' => $member->email, 'role' => $member->role->value, 'by' => Words::person($member->inviter)['name'],
+                'until' => Words::day($until = $member->created_at?->addDays(Workspaces::INVITATION_DAYS) ?? now()), 'expired' => $until->isPast(),
+                'remove' => $may($member->role === Role::Member ? Ability::RemoveMember : Ability::RemoveAdmin),
+            ])->all(), 'invitations'),
+            'offer' => ! $mine ? null : ['by' => self::name($found->owner, $contacts), 'contents' => Contents::of($found), 'until' => Words::day($offer->offered_at?->addDays(Workspaces::OFFER_DAYS) ?? now())],
             'things' => Things::of($user, $found->id),
             'may' => [
                 'rename' => $may(Ability::Rename),
                 'switchOff' => $may(Ability::Activate) && $found->isActive(),
                 'switchOn' => $may(Ability::Activate) && in_array($found->inactive_reason, [InactiveReason::Choice->value, InactiveReason::Limit->value], true),
                 'delete' => $may(Ability::Delete),
+                'invite' => $settings->invite && $may(Ability::Invite),
+                'inviteAdmin' => $may(Ability::GiveAdmin),
+                'offer' => $settings->transfer && $may(Ability::Transfer),
+                'leave' => $may(Ability::Leave),
             ],
         ]);
     }

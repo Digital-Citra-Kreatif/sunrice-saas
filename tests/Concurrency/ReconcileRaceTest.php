@@ -80,7 +80,7 @@ it('keeps to the limit beside creating, moving, deleting, switching and a transf
         fn () => $switch->switchOn($this->olga, Site::query()->findOrFail($ids[11])),
         fn () => $switch->switchOff($this->olga, $garage),
         fn () => $switch->switchOn($this->olga, $garage),
-        fn () => workspaces()->transfer($this->olga, $this->bakery, $row),
+        fn () => transfer($this->olga, $this->bakery, $row),
     ]);
 
     $refusals = ['ok', LimitReached::class, ValidationException::class, AuthorizationException::class, ModelNotFoundException::class];

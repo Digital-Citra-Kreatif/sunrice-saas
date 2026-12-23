@@ -93,9 +93,9 @@ describe('a workspace', function () {
     it('shows members names and roles, and addresses to who may invite', function () {
         workspaces()->invite($this->olga, $this->bakery, 'later@example.com');
         ($this->as)($this->mia)->get($this->url)->assertOk()->assertDontSee(['olga@example.com', 'adi@example.com', 'later@example.com'])
-            ->assertInertia(fn (Page $page) => $page->where('owner.name', 'Olga')->where('people.total', 2)->where('people.rows.0.email', null)->where('may', ['rename' => false, 'switchOff' => false, 'switchOn' => false, 'delete' => false]));
+            ->assertInertia(fn (Page $page) => $page->where('owner.name', 'Olga')->where('people.total', 2)->where('people.rows.0.email', null)->where('people.rows.1.remove', false)->where('invitations', null)->where('may', fn ($may) => $may->filter()->keys()->all() === ['leave']));
         ($this->as)($this->adi)->get($this->url)
-            ->assertInertia(fn (Page $page) => $page->where('owner.email', 'olga@example.com')->where('may', ['rename' => true, 'switchOff' => false, 'switchOn' => false, 'delete' => false]));
+            ->assertInertia(fn (Page $page) => $page->where('owner.email', 'olga@example.com')->where('invitations.rows.0.email', 'later@example.com')->where('may', fn ($may) => $may->filter()->keys()->all() === ['rename', 'invite', 'leave']));
     });
 
     it('never shows the address of someone without a name to who may not see it', function () {

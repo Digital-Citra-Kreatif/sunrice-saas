@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Mail;
+
+use Illuminate\Notifications\Messages\MailMessage;
+use Sunrice\Saas\Workspaces\Member;
+use Sunrice\Saas\Workspaces\Workspaces;
+
+/** @internal */
+final class InvitationMail extends CustomerMail
+{
+    private readonly string $token;
+
+    private readonly string $workspace;
+
+    private readonly string $inviter;
+
+    public function __construct(Member $invitation, string $workspace, string $inviter)
+    {
+        parent::__construct();
+        [$this->workspace, $this->inviter] = [self::plain($workspace), self::plain($inviter)];
+        $this->token = (string) $invitation->plainToken;
+    }
+
+    public function shouldSend(): bool
+    {
+        return Workspaces::invitation($this->token)->exists();
+    }
+
+    public function toMail(): MailMessage
+    {
+        return $this->message(__('You are invited to :workspace', ['workspace' => $this->workspace]))
+            ->line(__(':name invites you to work together in :workspace.', ['name' => $this->inviter, 'workspace' => $this->workspace]))
+            ->action(__('See the invitation'), $this->url('invitations.show', ['token' => $this->token]))
+            ->line(__('Sign in with this email address, or make an account with it. The link works once, for :days days.', ['days' => Workspaces::INVITATION_DAYS]))
+            ->line(__('If you do not know this person, you can ignore this email.'));
+    }
+}

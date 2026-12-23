@@ -204,13 +204,14 @@ final class Isolation
             'member' => $this->user("Member {$marker}", "{$marker}-member@example.com"),
         ];
         $workspace = $workspaces->create($people['owner'], $marker);
-        $workspaces->accept($people['admin'], $workspaces->invite($people['owner'], $workspace, "private-{$marker}-admin@example.com", Role::Admin)->id);
-        $workspaces->accept($people['member'], $workspaces->invite($people['owner'], $workspace, "{$marker}-member@example.com")->id);
-        $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com");
+        $workspaces->accept($people['admin'], $workspaces->invite($people['owner'], $workspace, "private-{$marker}-admin@example.com", Role::Admin)->plainToken ?? '');
+        $workspaces->accept($people['member'], $workspaces->invite($people['owner'], $workspace, "{$marker}-member@example.com")->plainToken ?? '');
+        $revoked = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com");
+        $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com"); // Instead of the one before.
 
         $ghost = $workspaces->create($people['owner'], "Gone {$marker}");
-        $ids = ['workspaces' => [$workspace->id]];
-        $gone = ['workspaces' => $ghost->id];
+        $ids = ['workspaces' => [$workspace->id], 'members' => [$this->rowOf($people['member'], $workspace)]];
+        $gone = ['workspaces' => $ghost->id, 'members' => $revoked->id];
         foreach ($this->entities as $key => $create) {
             $ids[$key] = [$this->key($create($workspace, "{$marker}-{$key}"))];
             $extra = $create($workspace, "{$marker}-{$key}");
@@ -243,7 +244,7 @@ final class Isolation
             $email = Str::slug($name).Str::lower(Str::random(8)).'@example.com';
             $user = $this->user($name, $email);
             $member = $workspaces->invite($people['owner'], $workspace, $email);
-            $workspaces->accept($user, $member->id);
+            $workspaces->accept($user, $member->plainToken ?? '');
 
             return [$user, $member->id];
         };
@@ -253,8 +254,10 @@ final class Isolation
 
         // Hands the workspace over and is removed by the new owner, who gives it back.
         [$formerOwner, $row] = $join('Former owner');
-        $workspaces->transfer($people['owner'], $workspace, $row);
-        $workspaces->transfer($formerOwner, $workspace, $this->rowOf($people['owner'], $workspace));
+        $workspaces->offer($people['owner'], $workspace, $row);
+        $workspaces->takeOver($formerOwner, $workspace);
+        $workspaces->offer($formerOwner, $workspace, $this->rowOf($people['owner'], $workspace));
+        $workspaces->takeOver($people['owner'], $workspace);
         $workspaces->remove($people['owner'], $workspace, $this->rowOf($formerOwner, $workspace));
 
         [$unverified] = $join('Unverified');

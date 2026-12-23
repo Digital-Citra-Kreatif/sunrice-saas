@@ -60,7 +60,7 @@ final class Workspace extends Model
 
     /**
      * Makes this person the owner, and the one until now a workspace admin.
-     * It asks nobody: apps use Workspaces::transfer(). It needs the people
+     * It asks nobody: apps use Workspaces::offer() and takeOver(). It needs the people
      * and the workspace locked, and Reconcile for both after it.
      *
      * @internal
@@ -68,6 +68,7 @@ final class Workspace extends Model
     public function handOver(mixed $to): void
     {
         $this->members()->where('user_id', $to)->delete();
+        $this->members()->update(['offered_at' => null]); // It was the owner until now who offered it.
         $this->members()->forceCreate(['user_id' => $this->owner_id, 'role' => Role::Admin]);
         $this->forceFill(['owner_id' => $to])->save();
     }

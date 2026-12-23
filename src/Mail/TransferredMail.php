@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Mail;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Notifications\Messages\MailMessage;
+use Sunrice\Saas\Customer\Contents;
+use Sunrice\Saas\Staff\Words;
+use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Workspace;
+
+/**
+ * To the owner until now, and to the new one.
+ *
+ * @internal
+ */
+final class TransferredMail extends CustomerMail
+{
+    private readonly string $workspace;
+
+    private readonly string $contents;
+
+    private readonly string $name;
+
+    private readonly mixed $owner;
+
+    public function __construct(Workspace $workspace, Model&Authenticatable $owner)
+    {
+        parent::__construct();
+        [$this->workspace, $this->contents] = [self::plain($workspace->name), self::plain(Contents::of($workspace))];
+        [$this->name, $this->owner] = [self::plain(Words::person($owner)['name']), Access::id($owner)];
+    }
+
+    public function toMail(Authenticatable $person): MailMessage
+    {
+        $words = ['workspace' => $this->workspace, 'contents' => $this->contents, 'name' => $this->name];
+
+        return Access::id($person) === $this->owner
+            ? $this->message(__('You now own :workspace', $words))->line(__(':workspace is yours now, with everything in it: :contents. It counts for your account.', $words))
+            : $this->message(__(':name now owns :workspace', $words))->line(__(':name took over :workspace, with everything in it: :contents. It no longer counts for your account. You are a workspace admin there.', $words));
+    }
+}

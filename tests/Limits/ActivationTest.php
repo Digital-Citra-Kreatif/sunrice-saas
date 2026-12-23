@@ -470,7 +470,7 @@ it('follows a workspace to its new owner, and gives the old one room', function 
     expect(states())->toBe(['S1' => 'on', 'S2' => 'limit', 'G1' => 'workspace', 'G2' => 'staff']);
     ($this->events)();
 
-    workspaces()->transfer($this->olga, $this->bakery, $row);
+    transfer($this->olga, $this->bakery, $row);
 
     expect(states())->toBe(['S1' => 'on', 'S2' => 'on', 'G1' => 'on', 'G2' => 'staff'])
         ->and(states(Workspace::class))->toBe(['Bakery' => 'on', 'Garage' => 'on'])

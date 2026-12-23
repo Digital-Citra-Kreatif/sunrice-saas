@@ -4,6 +4,7 @@ import Access from './pages/Access';
 import CustomersIndex from './pages/Customers/Index';
 import CustomersShow from './pages/Customers/Show';
 import Home from './pages/Home';
+import Invitation from './pages/Invitation';
 import MyWorkspacesIndex from './pages/MyWorkspaces/Index';
 import MyWorkspacesShow from './pages/MyWorkspaces/Show';
 import Usage from './pages/Usage';
@@ -23,5 +24,6 @@ definePlugin({
         'Saas/MyWorkspaces/Index': MyWorkspacesIndex,
         'Saas/MyWorkspaces/Show': MyWorkspacesShow,
         'Saas/Usage': Usage,
+        'Saas/Invitation': Invitation,
     },
 });

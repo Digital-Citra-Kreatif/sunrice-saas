@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
+use Sunrice\Saas\Workspaces\Workspaces;
 use Workbench\App\Models\Site;
 
 beforeEach(function () {
@@ -18,9 +19,9 @@ beforeEach(function () {
 });
 
 it('accepts an invitation once, though it is sent four times', function () {
-    $id = workspaces()->invite($this->olga, $this->bakery, $this->mira->email)->id;
+    $token = workspaces()->invite($this->olga, $this->bakery, $this->mira->email)->plainToken;
 
-    $results = $this->race('saas_workspaces', $this->bakery->id, array_fill(0, 4, fn () => workspaces()->accept($this->mira, $id)));
+    $results = $this->race('saas_workspaces', $this->bakery->id, array_fill(0, 4, fn () => workspaces()->accept($this->mira, $token)));
 
     expect(array_count_values($results))->toEqual(['ok' => 1, ModelNotFoundException::class => 3])
         ->and($this->bakery->members()->where('user_id', $this->mira->id)->count())->toBe(1);
@@ -37,19 +38,20 @@ it('keeps one invitation for an address that four people invite', function () {
     expect($results)->toBe(['ok', 'ok', 'ok', 'ok'])->and($this->bakery->members()->whereNull('user_id')->count())->toBe(1);
 });
 
-it('keeps one owner when the workspace is handed to two people', function () {
+it('keeps one owner when the workspace is taken over while it is offered to someone else', function () {
     $adi = ($this->person)('adi');
     [$first, $second] = [admit($this->mira, $this->bakery), admit($adi, $this->bakery)];
+    workspaces()->offer($this->olga, $this->bakery, $first);
 
     $results = $this->race('saas_workspaces', $this->bakery->id, [
-        fn () => workspaces()->transfer($this->olga, $this->bakery, $first),
-        fn () => workspaces()->transfer($this->olga, $this->bakery, $second),
+        fn () => workspaces()->takeOver($this->mira, $this->bakery),
+        fn () => workspaces()->offer($this->olga, $this->bakery, $second),
     ]);
 
-    expect(array_count_values($results))->toEqual(['ok' => 1, AuthorizationException::class => 1])
-        ->and($this->bakery->refresh()->members()->where('user_id', $this->bakery->owner_id)->count())->toBe(0)
-        ->and($this->bakery->members()->count())->toBe(2)
-        ->and($this->bakery->roleOf($this->olga))->toBe(Role::Admin);
+    expect($results)->toBeIn([['ok', AuthorizationException::class], [ModelNotFoundException::class, 'ok']])
+        ->and($this->bakery->refresh()->owner_id)->toBe($results[0] === 'ok' ? $this->mira->id : $this->olga->id)
+        ->and($this->bakery->members()->where('user_id', $this->bakery->owner_id)->count())->toBe(0)
+        ->and($this->bakery->members()->count())->toBe(2);
 });
 
 it('stops an admin who is removed at the same moment, or lets them finish first', function () {
@@ -126,4 +128,48 @@ it('never deletes a workspace that somebody adds something to at the same moment
         DB::table('sites')->where('workspace_id', $bakery->id)->delete();
         Workspace::query()->whereKey($bakery->id)->delete();
     }
+});
+
+it('has fifty open invitations at most, though more are sent at once', function () {
+    DB::table('saas_members')->insert(array_map(fn (int $i): array => ['workspace_id' => $this->bakery->id, 'email' => "open{$i}@race.example.com", 'role' => 'member', 'created_at' => now()], range(1, Workspaces::OPEN_INVITATIONS - 1)));
+
+    $results = $this->race('saas_workspaces', $this->bakery->id, array_map(fn (int $i) => fn () => workspaces()->invite($this->olga, $this->bakery, "new{$i}@race.example.com"), range(1, 4)));
+
+    expect(array_count_values($results))->toEqual(['ok' => 1, ValidationException::class => 3])
+        ->and($this->bakery->members()->whereNull('user_id')->count())->toBe(Workspaces::OPEN_INVITATIONS);
+});
+
+it('either hands the workspace over or lets the member go, never both', function (Closure $go) {
+    override($this->olga, 'workspaces', 9);
+    override($this->mira, 'workspaces', 9);
+    foreach (range(1, 4) as $round) {
+        $bakery = workspaces()->create($this->olga, "Race bakery {$round}");
+        $row = admit($this->mira, $bakery);
+        workspaces()->offer($this->olga, $bakery, $row);
+
+        $requests = [fn () => workspaces()->takeOver($this->mira, $bakery), fn () => $go->call($this, $bakery, $row)];
+        [$taken, $gone] = $this->race('saas_workspaces', $bakery->id, $requests);
+
+        // Exactly one owner, who isn't a member too, and the other in the place that belongs to it.
+        expect([$taken === 'ok', $gone === 'ok'])->toBeIn([[true, false], [false, true]])
+            ->and($bakery->refresh()->owner_id)->toBe($taken === 'ok' ? $this->mira->id : $this->olga->id)
+            ->and($bakery->members()->where('user_id', $bakery->owner_id)->exists())->toBeFalse()
+            ->and($bakery->roleOf($taken === 'ok' ? $this->olga : $this->mira))->toBe($taken === 'ok' ? Role::Admin : null);
+    }
+})->with([
+    'they leave' => [fn ($bakery) => workspaces()->leave($this->mira, $bakery)],
+    'they are removed' => [fn ($bakery, $row) => workspaces()->remove($this->olga, $bakery, $row)],
+]);
+
+it('takes a workspace over once, and not when the offer is withdrawn first', function () {
+    override($this->mira, 'workspaces', 5);
+    $row = admit($this->mira, $this->bakery);
+    workspaces()->offer($this->olga, $this->bakery, $row);
+    $take = fn () => workspaces()->takeOver($this->mira, $this->bakery);
+
+    $results = $this->race('saas_workspaces', $this->bakery->id, [$take, $take, fn () => workspaces()->withdrawOffer($this->olga, $this->bakery)]);
+
+    $taken = count(array_filter(array_slice($results, 0, 2), fn (string $result): bool => $result === 'ok'));
+    expect($taken)->toBe($results[2] === 'ok' ? 0 : 1)
+        ->and($this->bakery->refresh()->owner_id)->toBe($taken === 1 ? $this->mira->id : $this->olga->id);
 });

@@ -114,7 +114,7 @@ describe('roles', function () {
 
         expect(fn () => workspaces()->remove($this->mira, $garage, $this->adiRow))->toThrow(ModelNotFoundException::class)
             ->and(fn () => workspaces()->changeRole($this->mira, $garage, $this->miraRow, Role::Admin))->toThrow(ModelNotFoundException::class)
-            ->and(fn () => workspaces()->transfer($this->mira, $garage, $this->adiRow))->toThrow(ModelNotFoundException::class)
+            ->and(fn () => transfer($this->mira, $garage, $this->adiRow))->toThrow(ModelNotFoundException::class)
             ->and(($this->roles)())->toBe($this->people);
     });
 
@@ -141,7 +141,7 @@ describe('invitations', function () {
 
         expect($second->email)->toBe('new@example.com')
             ->and($this->bakery->members()->whereNull('user_id')->pluck('id')->all())->toBe([$second->id])
-            ->and(fn () => workspaces()->accept(user('New'), $first->id))->toThrow(ModelNotFoundException::class);
+            ->and(fn () => workspaces()->accept(user('New'), $first->plainToken))->toThrow(ModelNotFoundException::class);
     });
 
     it('are refused for people already in, and for what is no address', function () {
@@ -162,30 +162,30 @@ describe('invitations', function () {
         $new = user('New', ['email' => 'New@Example.com']);
         $invitation = workspaces()->invite($this->adi, $this->bakery, 'new@example.com');
 
-        expect(workspaces()->accept($new, $invitation->id)->id)->toBe($this->bakery->id)
+        expect(workspaces()->accept($new, $invitation->plainToken)->id)->toBe($this->bakery->id)
             ->and($this->bakery->roleOf($new))->toBe(Role::Member)
-            ->and($invitation->refresh()->email)->toBeNull()
-            ->and(fn () => workspaces()->accept($new, $invitation->id))->toThrow(ModelNotFoundException::class);
+            ->and($invitation->refresh())->email->toBeNull()->token->toBeNull()
+            ->and(fn () => workspaces()->accept($new, $invitation->plainToken))->toThrow(ModelNotFoundException::class);
 
         // Used, then removed: the old link doesn't let them back in.
         workspaces()->remove($this->adi, $this->bakery, $invitation->id);
-        expect(fn () => workspaces()->accept($new, $invitation->id))->toThrow(ModelNotFoundException::class)
+        expect(fn () => workspaces()->accept($new, $invitation->plainToken))->toThrow(ModelNotFoundException::class)
             ->and($this->bakery->roleOf($new))->toBeNull();
     });
 
     it('answer everyone else as if they did not exist', function (Closure $spoil) {
         $new = user('New');
         $invitation = workspaces()->invite($this->olga, $this->bakery, 'new@example.com', Role::Admin);
-        $message = function (?User $user, int $id): string {
+        $message = function (?User $user, string $token): string {
             try {
-                workspaces()->accept($user, $id);
+                workspaces()->accept($user, $token);
             } catch (ModelNotFoundException $e) {
-                return str_replace((string) $id, '{id}', $e->getMessage());
+                return $e->getMessage();
             }
         };
         $who = $spoil->call($this, $new, $invitation);
 
-        expect($message($who, $invitation->id))->toBe($message($new, 999_999))
+        expect($message($who, $invitation->plainToken))->toBe($message($new, 'no-such-token'))
             ->and($this->bakery->members()->where('user_id', $new->id)->exists())->toBeFalse();
     })->with([
         'a guest' => [fn () => null],
@@ -221,7 +221,7 @@ describe('invitations', function () {
         $invitation = workspaces()->invite($this->olga, $this->bakery, 'later@example.com', Role::Admin);
         $this->mira->update(['email' => 'later@example.com', 'email_verified_at' => now()->addSecond()]); // And proven.
 
-        workspaces()->accept($this->mira, $invitation->id);
+        workspaces()->accept($this->mira, $invitation->plainToken);
 
         expect($this->bakery->roleOf($this->mira))->toBe(Role::Member)
             ->and($invitation->fresh())->toBeNull();
@@ -231,7 +231,7 @@ describe('invitations', function () {
         $invitation = workspaces()->invite($this->adi, $this->bakery, 'later@example.com');
         $this->olga->update(['email' => 'later@example.com', 'email_verified_at' => now()->addSecond()]); // And proven.
 
-        workspaces()->accept($this->olga, $invitation->id);
+        workspaces()->accept($this->olga, $invitation->plainToken);
 
         expect($this->bakery->roleOf($this->olga))->toBe(Role::Owner);
     });
@@ -248,24 +248,24 @@ describe('leaving and handing over', function () {
     });
 
     it('swaps the owner and the member', function () {
-        workspaces()->transfer($this->olga, $this->bakery, $this->miraRow);
+        transfer($this->olga, $this->bakery, $this->miraRow);
 
         expect($this->bakery->roleOf($this->mira))->toBe(Role::Owner)
             ->and(($this->roles)())->toBe([['Adi', 'admin'], ['Olga', 'admin']])
-            ->and(fn () => workspaces()->transfer($this->olga, $this->bakery, $this->adiRow))->toThrow(AuthorizationException::class);
+            ->and(fn () => transfer($this->olga, $this->bakery, $this->adiRow))->toThrow(AuthorizationException::class);
     });
 
     it('is refused by anyone but the owner, and to anyone but a member who can use it', function () {
         $invitation = workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
         user('New');
 
-        expect(fn () => workspaces()->transfer($this->adi, $this->bakery, $this->adiRow))->toThrow(AuthorizationException::class)
-            ->and(fn () => workspaces()->transfer($this->mira, $this->bakery, $this->miraRow))->toThrow(AuthorizationException::class)
-            ->and(fn () => workspaces()->transfer($this->olga, $this->bakery, $invitation->id))->toThrow(ModelNotFoundException::class)
-            ->and(fn () => workspaces()->transfer($this->olga, $this->bakery, 999_999))->toThrow(ModelNotFoundException::class);
+        expect(fn () => transfer($this->adi, $this->bakery, $this->adiRow))->toThrow(AuthorizationException::class)
+            ->and(fn () => transfer($this->mira, $this->bakery, $this->miraRow))->toThrow(AuthorizationException::class)
+            ->and(fn () => transfer($this->olga, $this->bakery, $invitation->id))->toThrow(ModelNotFoundException::class)
+            ->and(fn () => transfer($this->olga, $this->bakery, 999_999))->toThrow(ModelNotFoundException::class);
 
         $this->mira->update(['email_verified_at' => null]);
-        expect(fn () => workspaces()->transfer($this->olga, $this->bakery, $this->miraRow))->toThrow(ValidationException::class)
+        expect(fn () => transfer($this->olga, $this->bakery, $this->miraRow))->toThrow(ModelNotFoundException::class)
             ->and($this->bakery->refresh()->owner_id)->toBe($this->olga->id);
     });
 
