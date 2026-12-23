@@ -18,6 +18,8 @@
 - Creating, restoring and moving an entity, creating a workspace and a transfer are refused with
   `LimitReached` when the owner has no room, also when many try at once. In multi-tenant the first
   three need a transaction.
+- An entity is written first and counted after, so many first-time customers at the same moment no longer meet
+  a deadlock. One that is refused leaves no row, and its `created` and `saved` events are not sent.
 - `EntityAbility`: who may do what with an entity. `Saas::entity()` takes a label and what members may
   do, seeing and editing unless the app says otherwise.
 - `Testing\Isolation` tests actions on entities.
