@@ -13,6 +13,7 @@ use Sunrice\Admin\AdminServiceProvider;
 use Sunrice\Saas\SaasServiceProvider;
 use Workbench\App\Models\User;
 use Workbench\App\Providers\AdminPanelProvider;
+use Workbench\App\Providers\AppServiceProvider;
 use Workbench\App\Providers\PlainPanelProvider;
 
 /**
@@ -53,7 +54,7 @@ abstract class TestCase extends Orchestra
     protected function getPackageProviders($app): array
     {
         return $this->installed
-            ? [AdminServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class]
+            ? [AdminServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, AppServiceProvider::class]
             : [AdminServiceProvider::class, PlainPanelProvider::class];
     }
 
@@ -61,6 +62,9 @@ abstract class TestCase extends Orchestra
     {
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('inertia.testing.ensure_pages_exist', false);
+        $app['config']->set('hashing.bcrypt.rounds', 4);
+        // As in an app; Testbench's own SQLite connection doesn't.
+        $app['config']->set('database.connections.testing.foreign_key_constraints', true);
         // No calls to Have I Been Pwned from the tests.
         $app['config']->set('sunrice-admin.auth.password_uncompromised', false);
 

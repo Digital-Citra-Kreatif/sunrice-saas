@@ -41,6 +41,8 @@ It builds two workspaces with two owners. In each: a workspace admin, a member, 
 5. **Removal.** With a page open, a token, an upload link and a queued job ready, the member is removed. All four are refused at the next use.
 6. **Complete.** Routes, actions, relation fields and tools are listed from the running app. One without a case, a scope or an ability **fails the test**. A new page cannot be forgotten.
 
+In code it is `Sunrice\Saas\Testing\Isolation`. 1.2 has the workspaces, all actors, `read()`, `find()` and `action()`, and fails for an entity type without a case and an action without an ability. It also reads everything before and after the second workspace exists: the answers must be the same, which catches a count that shows no text. Fields, routes, files and tools are added by the PR that brings them.
+
 ### Security review
 
 Before each release that customers can reach, someone who did not write the code reviews it against SPEC section 8 and tries to break it: other people's ids, changed requests, reused and forwarded links, a removed member, two tabs, tokens at the wrong endpoint, and what error messages say. Findings are fixed and get a test before the release. This applies to 1.6, 1.8, 2.4, 3.4, 4.2, tickets, and to each app that adopts the package.

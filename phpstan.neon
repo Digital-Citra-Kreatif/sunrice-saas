@@ -9,3 +9,6 @@ parameters:
     paths:
         - src/
         - config/
+        - database/
+        # Uses the BelongsToWorkspace trait, which is analysed only where it is used.
+        - workbench/app/Models/Site.php

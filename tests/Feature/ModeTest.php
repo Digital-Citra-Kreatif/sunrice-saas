@@ -8,9 +8,12 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as Routes;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Workspaces\Member;
+use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\User;
 
 /** What staff, visitors and the server can notice of the running app. */
@@ -42,7 +45,7 @@ function grants(): array
 
 function superAdmin(): User
 {
-    return User::query()->create(['name' => 'Sari', 'email' => 'sari@example.com', 'password' => 'secret-pass'])->assignRole('super-admin');
+    return user('Sari')->assignRole('super-admin');
 }
 
 it('changes nothing in an app in single tenant', function () {
@@ -53,11 +56,19 @@ it('changes nothing in an app in single tenant', function () {
 
     $this->deploy(multiTenant: false);
 
+    $with = appearance($sari);
+
+    // The two empty tables are the only difference.
+    expect(array_values(array_diff($with['migrations'], $without['migrations'])))->toHaveCount(1)
+        ->and(array_values(array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_workspaces'])
+        ->and(Workspace::query()->count() + Member::query()->count())->toBe(0);
+    unset($with['migrations'], $without['migrations']);
+
     expect($without['routes'])->not->toBeEmpty()
         ->and($without['permissions'])->not->toBeEmpty()
         ->and($without['navigation'])->not->toBeEmpty()
         ->and($without['schedule'])->not->toBeEmpty()
-        ->and(appearance($sari))->toBe($without);
+        ->and($with)->toBe($without);
 });
 
 it('adds the staff permissions in multi-tenant only', function () {
@@ -74,7 +85,7 @@ it('keeps permissions and the roles that hold them when the mode goes off and on
     $this->artisan('migrate')->assertSuccessful(); // every deploy migrates, and Sunrice Admin then syncs the permissions
     superAdmin();
     Role::create(['name' => 'support'])->givePermissionTo('saas.workspaces.view');
-    User::query()->create(['name' => 'Ana', 'email' => 'ana@example.com', 'password' => 'secret-pass'])->assignRole('support');
+    user('Ana')->assignRole('support');
     $before = grants();
 
     foreach ([false, true, false, true] as $multiTenant) {

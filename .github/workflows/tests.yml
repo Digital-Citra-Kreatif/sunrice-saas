@@ -43,7 +43,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, gd, intl
+          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, pcntl, posix, gd, intl
           coverage: none
 
       # Real environment variables win over the ones in phpunit.xml.

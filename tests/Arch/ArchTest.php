@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Session;
 use Symfony\Component\Finder\Finder;
 
 arch('every file declares strict types')
@@ -11,6 +14,10 @@ arch('every file declares strict types')
 arch('works without the packages that are optional')
     ->expect('Sunrice\Saas')
     ->not->toUse(['Sunrice\Account', 'Sunrice\Cms', 'Sunrice\Commerce']);
+
+arch('access is read from the database every time, and never from the Gate, where super admins may do everything')
+    ->expect('Sunrice\Saas\Workspaces')
+    ->not->toUse([Cache::class, Session::class, Gate::class, 'cache', 'session']);
 
 arch('no debugging left behind')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
