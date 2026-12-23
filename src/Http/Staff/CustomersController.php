@@ -39,7 +39,7 @@ final class CustomersController
         $own = ($query['own'] ?? null) === '1';
 
         $customers = Customers::query()
-            ->when($search !== '', fn (Builder $users) => $users->where(fn (Builder $either) => Customers::search($either, $search)))
+            ->when($search !== '', fn (Builder $users) => Customers::search($users, $search))
             ->when($own, fn (Builder $users) => $users->whereIn($users->getModel()->getQualifiedKeyName(), Override::query()->current()->select('user_id')));
         $customers->orderBy('name')->orderBy($customers->getModel()->getKeyName());
 

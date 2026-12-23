@@ -36,19 +36,23 @@ final class Customers
     }
 
     /**
-     * Those whose name or address has this in it.
+     * Those with this text in one of the columns: as it was typed, not a
+     * pattern. SQLite has no escape character of its own, so it is named.
      *
-     * @param  Builder<covariant Model>  $users
-     * @return Builder<covariant Model>
+     * @template TModel of Model
+     *
+     * @param  Builder<covariant TModel>  $query
+     * @param  list<'name'|'email'|'slug'>  $columns
+     * @return Builder<covariant TModel>
      */
-    public static function search(Builder $users, string $text): Builder
+    public static function search(Builder $query, string $text, array $columns = ['name', 'email']): Builder
     {
-        return $users->whereAny(['name', 'email'], 'like', self::like($text));
-    }
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $text).'%';
 
-    /** What was typed, not a pattern. */
-    public static function like(string $text): string
-    {
-        return '%'.addcslashes($text, '\\%_').'%';
+        return $query->where(function (Builder $any) use ($columns, $like): void {
+            foreach ($columns as $column) {
+                $any->orWhereRaw("{$column} like ? escape '!'", [$like]);
+            }
+        });
     }
 }

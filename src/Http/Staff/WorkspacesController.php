@@ -36,8 +36,7 @@ final class WorkspacesController
         $state = $query['state'] ?? null;
 
         $workspaces = Workspace::query()->with('owner')->withCount(['members as others' => fn (Builder $members) => $members->whereNotNull('user_id')])
-            ->when($search !== '', fn (Builder $all) => $all->where(fn (Builder $either) => $either
-                ->whereAny(['name', 'slug'], 'like', Customers::like($search))
+            ->when($search !== '', fn (Builder $all) => $all->where(fn (Builder $either) => Customers::search($either, $search, ['name', 'slug'])
                 ->orWhereHas('owner', fn (Builder $owner) => Customers::search($owner, $search))))
             ->when($state !== null, fn (Builder $all) => $all->whereNull('inactive_reason', not: $state === 'off'))
             ->orderBy('name')->orderBy('id');

@@ -36,6 +36,18 @@ it('lists customers: owners, members, people with a limit of their own and new a
         ->and(($this->names)('/admin/saas/customers?search=%25', 'customers'))->toBe([]);
 });
 
+it('searches for what was typed, signs of the database included', function () {
+    foreach (['a_b', 'a%b', 'a!b', 'a\\b', "a'b", 'axb'] as $i => $name) {
+        workspaces()->create(user("Person {$i}", ['name' => $name]), $name);
+    }
+
+    foreach (['a_b', 'a%b', 'a!b', 'a\\b', "a'b"] as $name) {
+        foreach (['customers', 'workspaces'] as $page) {
+            expect(($this->names)("/admin/saas/{$page}?".http_build_query(['search' => $name]), $page))->toBe([$name]);
+        }
+    }
+});
+
 it('counts what each has, without the trash', function () {
     $bakery = workspaces()->create(user('Olga'), 'Bakery');
     site('One', $bakery)->delete();
