@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Limits;
 
+use ArrayObject;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,9 @@ final class Reconcile
 {
     /** Ids per update, and models in memory at once while their events are sent. */
     private const CHUNK = 500;
+
+    /** @var ArrayObject<string, true>|null what has been looked at after the commit of the transaction that is open now */
+    private static ?ArrayObject $seen = null;
 
     /**
      * @param  mixed  $owner  the key of a user
@@ -80,12 +84,18 @@ final class Reconcile
      */
     public static function set(string $class, array $ids, ?InactiveReason $reason): void
     {
+        $seen = self::$seen ??= new ArrayObject;
         foreach (array_chunk($ids, self::CHUNK) as $chunk) {
             self::rows($class, $chunk)->toBase()->update(['inactive_reason' => $reason?->value]);
 
-            DB::afterCommit(function () use ($class, $chunk, $reason): void {
-                // Not those that a later change turned back: that one is announced itself.
-                $models = self::rows($class, $chunk)->whereNull('inactive_reason', not: $reason !== null)->get();
+            DB::afterCommit(function () use ($class, $chunk, $reason, $seen): void {
+                self::$seen = null; // What comes now is another transaction.
+                // The first change of each in this transaction decides: if it was turned back since, nothing changed.
+                $new = array_filter($chunk, fn (mixed $id): bool => ! isset($seen[$class.serialize($id)]));
+                foreach ($new as $id) {
+                    $seen[$class.serialize($id)] = true;
+                }
+                $models = self::rows($class, array_values($new))->whereNull('inactive_reason', not: $reason !== null)->get();
                 foreach ($models as $model) {
                     $now = $model->getAttributes()['inactive_reason'] ?? null;
                     rescue(fn () => event(new ActivationChanged($model, $now === null, is_string($now) ? $now : null)));

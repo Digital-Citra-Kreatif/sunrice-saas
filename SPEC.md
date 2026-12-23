@@ -590,7 +590,7 @@ A **closed** type is not a limit: nothing in it becomes inactive, and what is th
 - `staff` cannot be switched on by a customer, nor turned into `choice`.
 - `inactive_reason` is not saved with the model: the trait refuses that.
 
-**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed, and not when only the reason did. A hosting app listens and takes the site offline or publishes it again. A listener that fails is reported: it undoes nothing, and the others are still sent. Events of two changes shortly after each other can arrive in the other order, so a listener does what `isActive()` says of the model as it is by then. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
+**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed, however often it did in one transaction. Not when only the reason changed, nor when it ended as it began. A hosting app listens and takes the site offline or publishes it again. A listener that fails is reported: it undoes nothing, and the others are still sent. Events of two changes shortly after each other can arrive in the other order, so a listener does what `isActive()` says of the model as it is by then. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
 
 In single tenant `isActive()` and `active()` ignore `limit` and `workspace`.
 

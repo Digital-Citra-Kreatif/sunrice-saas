@@ -483,7 +483,48 @@ describe('the event', function () {
             activation()->switchOn($this->olga, $two);
             ($this->limit)('sites', 1);
         });
-        expect(($this->events)())->toBe(['S2 off, limit']);
+        expect(states()['S2'])->toBe('limit')->and(($this->events)())->toBe([]); // off before, and off after
+    });
+
+    it('comes once for each, however often it goes to and fro, also when part is rolled back', function () {
+        [$one, $two] = ($this->sites)(2);
+        $off = fn (Site $site) => activation()->switchOff($this->olga, $site);
+        $on = fn (Site $site) => activation()->switchOn($this->olga, $site);
+
+        DB::transaction(function () use ($one, $two, $off, $on): void {
+            $off($one);
+            $on($one);
+            $off($one);
+            $off($two);
+            $on($two);
+        });
+        expect(($this->events)())->toBe(['S1 off, choice']);
+
+        DB::transaction(function () use ($one, $two, $off, $on): void {
+            $on($one);
+            foreach ([fn () => $off($one), fn () => $off($two)] as $undone) {
+                try {
+                    DB::transaction(function () use ($undone): void {
+                        $undone();
+                        throw new DomainException;
+                    });
+                } catch (DomainException) {
+                }
+            }
+        });
+        expect(($this->events)())->toBe(['S1 on']);
+
+        $off($one); // the next transaction is heard again
+        $on($one);
+        expect(($this->events)())->toBe(['S1 off, choice', 'S1 on']);
+    });
+
+    it('is heard for a change that a listener makes itself', function () {
+        [$one, $two] = ($this->sites)(2);
+        Event::listen(fn (ActivationChanged $event) => $event->reason === 'choice' && $event->model->is($one) ? activation()->switchOn($this->olga, $one) : null);
+        activation()->switchOff($this->olga, $one);
+
+        expect(($this->events)())->toBe(['S1 off, choice', 'S1 on']);
     });
 
     it('isn\'t sent when only the reason changes', function () {
