@@ -1,0 +1,998 @@
+# Sunrice SaaS: specification
+
+Status: approved on 23 December 2026, with the recommendations in section 15. Being built. The build order is in [PLAN.md](PLAN.md).
+
+## 1. Summary
+
+`sunrice/saas` gives an app the parts every SaaS product needs: workspaces with members, plans with limits, invoices, payments and subscriptions. The app brings only its own thing (a site, for a hosting product).
+
+**Single tenant is the default.** Installed and left alone, the package changes nothing: no customer area, no limits, no scheduled work, no new screens. Multi-tenant is turned on on purpose, with one config value and one command, and can be turned off again without losing anything (sections 2.2 and 2.3).
+
+**How it works for a customer.** They register, create a workspace, invite people and create things in it. A plan says how many workspaces and things they may have (**capacity**) and which features they get (**capability**). They choose a plan, get an invoice, pay by bank transfer or Midtrans, and the plan starts. The plan belongs to the person who owns the workspaces. Members use the owner's capacity and pay nothing.
+
+**What a member can reach.** Only the workspaces they belong to, and there only what their role allows. By default a member may see and edit things but not create, delete or export them. They never see the plan, invoices, payments or anything about other workspaces. Whatever has no declared rule is refused, not shown (section 8).
+
+**What happens when they stop paying.** They get reminders, then a grace period with nothing taken away. After that the free limits apply, and whatever no longer fits becomes **inactive**: still there, readable and exportable, but not in use. Nothing is deleted. Paying again brings it back.
+
+**How it works for staff.** They manage products, review transfer proofs and see every invoice and payment. For any customer they can change the plan, dates, status, limits, features and grace period by hand. Every such change needs a permission and a reason, and is logged with the old and new values.
+
+**Where people work.** One app has two panels built from the same Sunrice Admin code:
+
+| | Staff panel | Customer panel |
+|---|---|---|
+| Address (example) | `/admin` | `/app` |
+| Sign-in | the panel's own login | Sunrice Account's sign-in page |
+| Session guard | `web` | `account` |
+| Who may enter | people with `sunrice.access` | verified accounts |
+| Built-in screens | all, as today | none, until opted in |
+| Look | Settings → Branding, as today | its own brand, theme and layout |
+
+Sunrice Admin allows one panel per app today, so **named panels** must be added to it first (section 3). An app with one panel must not notice.
+
+**Size.** Eight tables, one mode, a short page of switches, two commands and one scheduled task. The app talks to one small API: *how many, how many left, is this allowed*.
+
+**Packages.** Requires `sunrice/admin`. The customer panel also needs `sunrice/account`, but Composer only suggests it: Account's public pages go live as soon as it is installed, and installing this package must change nothing. `sunrice/cms` is optional. `sunrice/commerce` is not involved.
+
+**Tested, not only read.** The panel design was built as a throwaway prototype and run against the existing test suites (section 3.7).
+
+### Sources
+
+Existing code was read at these commits and is cited as `repo:path`.
+
+| Short name | Repository | Commit |
+|---|---|---|
+| `admin:` | sunrice, folder `packages/admin/` | 57234af (0.8.23) |
+| `account:` | sunrice-account | ef3f949 (0.3.13) |
+| `commerce:` | sunrice-commerce | c497e36 (0.6.152) |
+| `midtrans:` | sunrice-commerce-midtrans | 8883d9d (0.3.2) |
+
+## 2. Words and tenancy mode
+
+### 2.1 Words
+
+| Word | Meaning |
+|---|---|
+| Owner | The user a workspace belongs to. Their plan pays for it. |
+| Member | A user invited into a workspace, with the role `admin` or `member`. |
+| Entity | Something the app keeps in a workspace and wants counted: a site. |
+| Capacity key | A quantity limit: `workspaces`, or an entity type such as `sites`. |
+| Feature key | A yes/no capability, such as `custom_domain`. |
+| Product | A plan for sale: prices, limits, features. |
+| Subscription | What one user has now. One row per user, kept for life. |
+| Inactive | Kept but not in use. Never means deleted. |
+| Mode | Single tenant or multi-tenant, for the whole app. |
+| Orphan | An entity without a workspace. Normal in single tenant. |
+
+### 2.2 Tenancy mode
+
+One value decides: `sunrice-saas.multi_tenant`, from `SUNRICE_MULTI_TENANT`, default `false`. Only `Saas::multiTenant()` reads it.
+
+**Single tenant, with the package installed**
+
+| Part | What it does |
+|---|---|
+| Customer panel | Its provider registers nothing. Admin then has one panel and never loads the code for a second |
+| Staff panel | The SaaS plugin is **not added**, so there are no screens, permissions, settings or widgets. An app adds it with `Saas::staff($panel)`, which looks at the mode |
+| Limits and features | Everything is unlimited and allowed. The trait's checks do nothing |
+| Entities | Work as before. `workspace_id` is ignored and new rows leave it empty |
+| Scheduled work | None |
+| Routes | None |
+| Tables | `migrate` creates the eight tables, empty. This is the only visible difference |
+
+One exception: when Midtrans keys are configured, the webhook route and the check for pending payments stay in both modes, so late money is never lost. An app that never sold anything has no keys, so it has neither.
+
+Leaving the plugin out, instead of adding an empty one, matters. Admin deletes the permissions of a plugin that is on the panel but no longer declares them (`admin:src/Actions/Permissions/SyncPermissions.php`). Left out, `saas.*` permissions and the roles that hold them stay as they are, also when someone edits a role (`admin:src/Users/RoleResource.php`).
+
+### 2.3 Two commands
+
+`saas:on` and `saas:off`. Both have `--dry-run`, can be repeated, print what they did and what comes next, and exit with an error when something is missing. The dry run is the readiness check, so there is no third command.
+
+**They never write the environment value.** With several servers, containers or `config:cache`, a command cannot know where the value lives or whether all servers have it. It prints the exact line and steps instead.
+
+**Turning on**
+
+| Step | Who | What happens |
+|---|---|---|
+| 1 | Deploy | Install, `migrate`. Still single tenant |
+| 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables, entity columns, package versions, scheduler, log retention and the customer panel. Counts orphans |
+| 3 | Same, without `--dry-run` | Creates a workspace for that owner (or uses `--workspace=slug`) and puts the orphans in it, trash included. The owner gets an unlimited override for them, so nothing they already had is switched off |
+| 4 | Operator, every server | Set the value, `config:cache`, restart queue workers |
+| 5 | `saas:on` again | Picks up what was created meanwhile, brings back paused subscriptions, applies limits, says "ready" |
+
+An app that already has workspaces, copies them with its own migration first. `saas:on` then finds no orphans.
+
+**Mode on, but not ready.** Not ready means the package's tables or the entity columns are missing, or the app has entities but not one workspace: `saas:on` was skipped. A new app with neither is ready, so its first customer can start. This is looked up in the data, so no marker can be wrong.
+
+**An orphan never closes the panel.** One row from a bulk import must not lock out every customer. No customer query can match an orphan, so it is hidden, not dangerous. Staff see a notice with the number of orphans, and `saas:on` assigns them.
+
+| | Not ready |
+|---|---|
+| Customer panel and its MCP endpoint | A 503 page: "We are still setting this up." No data |
+| Staff panel | Works. A notice says to run `saas:on`. SaaS screens stay hidden while their tables are missing |
+| Public site | Works. An entity without a workspace counts as active, in this state and after |
+| Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
+
+**Turning off**
+
+| Step | Who | What happens |
+|---|---|---|
+| 1 | `saas:off --dry-run` | Lists customers who lose access, paid subscriptions with their end dates, open invoices, pending payments, proofs waiting, and entities switched off by hand |
+| 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while proofs wait for review. Marks subscriptions as paused |
+| 3 | Operator, every server | Set the value to false, `config:cache`, restart workers |
+| 4 | `saas:off` again | Confirms, and tells the app about entities that are in use again |
+
+**What happens to what exists**
+
+| | While off | When turned on again |
+|---|---|---|
+| Workspaces, members, roles, overrides, products, settings | Kept, not used | As they were |
+| Customers | The panel is gone. They can still sign in to Account. Their AI tokens and signed links are refused | Access as before |
+| Entities | All managed by staff as in any single-tenant app. New ones get no workspace | `saas:on` asks where orphans go. The others are still in their workspace |
+| Inactive entities | `limit` and `workspace` no longer count, so they are in use. `choice` and `staff` stay off: someone decided that | Limits apply again |
+| Subscriptions | Paused. No expiry, no reminders | End and grace dates move forward by the time spent off. Nobody pays for days they could not use |
+| Open invoices | Kept, cannot be paid by customers | Get a new due date |
+| Pending gateway payments, late webhooks | **Recorded.** The payment goes to `review`, the seller's address gets an email, and `saas:off` lists it | Staff apply or refund it |
+
+If someone changes the value without the commands, nothing is lost. Dates are then not moved, and the usual rule protects customers: grace starts when the scheduler notices, never in the past.
+
+**Why `workspace_id` may be empty.** A single-tenant app has no workspaces, so an invented default one would be a row every staff query has to know about and explain. Empty is honest, and it is safe: no customer query can match it. When multi-tenant is on and ready, the trait requires a value.
+
+**The mode is not a switch.** The mode says whether customers exist in this app at all. It belongs to the developer and needs a deploy. The switches in section 10 say what customers may do while they exist. They belong to staff. To stop selling, turn off Billing. Never use the mode for that.
+
+## 3. Two panels in one app
+
+### 3.1 Recommendation
+
+Add named panels to `sunrice/admin` and build the customer area as a second panel.
+
+| | Second panel in Admin (**recommended**) | Separate customer frontend |
+|---|---|---|
+| Forms, tables, filters, actions, dialogs, dark mode, languages | Reused | Built and maintained again |
+| Entity screens | A resource class, as the app's staff screens are now | New controllers and React pages for each |
+| Cost before the first customer screen | Five PRs in Admin (PLAN phase 0) | None in Admin, but a new frontend, build and component set |
+| Main risk | A leak between panels, or a change to existing apps. Handled by an empty-by-default panel and the tests in PLAN | Two interfaces drifting apart, and access rules written twice |
+| Design freedom | Tokens, layout and whole pages. Small components stay shared | Complete |
+| When it is the better choice | | The customer product must look nothing like a panel |
+
+A separate frontend remains possible later: limits, billing and workspace rules do not depend on the panel.
+
+### 3.2 What is there today
+
+- `admin:src/PanelProvider.php` binds `Panel::class` as a singleton and throws when a second provider registers.
+- `admin:src/PanelRoutes.php` fixes the route prefix `sunrice.admin.` and always loads the login, account, settings, activity and help routes.
+- `app(Panel::class)` appears in 35 files of Admin, 23 of CMS, 11 of Account and 6 of Commerce. `sunrice.admin.` route names appear 126 times in Commerce alone. Changing those calls is not an option.
+- `admin:src/Panel.php` already keeps path, guard, navigation, resources, plugins, dashboard and bundles **per object**. That is what makes a second panel affordable.
+- The Sunrice repository's `AGENTS.md` lists multiple panels as out of scope. Phase 0 must change that rule.
+
+### 3.3 The design
+
+```php
+// The existing provider needs no change. Its id is "admin".
+final class AdminPanelProvider extends PanelProvider { /* as today */ }
+
+// The base class is Sunrice SaaS's: id "customer", and it registers nothing in single tenant.
+final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return $panel->path('app')
+            ->guard('account')
+            ->access(fn (User $user): bool => $user->hasVerifiedEmail())
+            ->signIn(fn () => Account::redirectToSignIn())   // remembers the way back
+            ->accountUrls(profile: ..., signOut: ...)
+            ->brand('Acme')->logo('images/logo.svg')->theme('css/customer.css')
+            ->resources(SiteResource::class);
+    }
+}
+```
+
+**Two pieces are added:** an internal registry, `Panels`, holding the panels by id, and an id on `Panel`. There is no new config file, table or setting.
+
+**Which panel is current**
+
+| Situation | `app(Panel::class)` gives |
+|---|---|
+| Request to a panel's route (web or MCP) | That panel. Its routes carry the id, read on Laravel's `RouteMatched` event, before middleware and controllers are built |
+| Any other request (site, Account pages, webhooks) | The default panel, `admin`, as today |
+| Queued jobs, on every queue driver | The default panel, also when a customer's request runs the job inline. The request then gets its panel back |
+| Console, scheduler, mail | The default panel, as today |
+| Code that addresses the other panel | `Panels::get('customer')` for a URL or mail brand, or `Panels::run('customer', $callback)` |
+| A 404 with no matching route | The panel whose path the address is under. `admin:src/Http/ErrorPages.php` already decides by path |
+
+**How.** The default panel stays the singleton it is today. When a route of a named panel is matched, that panel's object takes its place in the container (`app()->instance()`), and the next request puts the right one back. `Panels::run()` does the same around a callback. The registry and its listeners are created by the first named panel, so an app with one panel never has them. An app's own route outside a panel can carry a panel's id too: a REST API beside the panel needs that.
+
+**Rules the prototype confirmed**
+
+- The switch happens on `RouteMatched`. That is early enough for `Panel` in the constructor of middleware and of controllers, also the controllers Laravel builds before any middleware.
+- Account defines its guard in an `afterResolving(Panel::class)` callback (`account:src/AccountServiceProvider.php`). It runs once. A named panel resolves the default one before it boots, so the guard is there in either provider order.
+- `Impersonation` is the only shared service in Admin, CMS, Account and Commerce that keeps a `Panel` from its constructor. It is always given the default panel.
+- Jobs do not inherit the panel. A job started by staff that mails a customer would pick the wrong one. Code that speaks to customers names the panel.
+
+**Per panel**
+
+| Concern | Default panel | Named panel |
+|---|---|---|
+| Route names | `sunrice.admin.*` | `sunrice.{id}.*` (the same formula) |
+| Path | as today | Required. Panels may not share or nest paths |
+| Guard | as today | Required, and must differ from the default panel's |
+| Access | `sunrice.access` | `access()` closure. Boot fails without one |
+| Permissions | spatie permissions, synced as today | None. Registering one fails at boot |
+| May a user do this? | Policy or permission, then `Resource::can()` | `Resource::can()` only. Boot fails if a resource does not define it |
+| Super admin | May do everything (`Gate::before`) | No bypass: the rule applies to the default panel only |
+| Navigation, resources, plugins, dashboard, bundles | own | own |
+| Brand | Settings → Branding | `brand()`, `logo()` in code. Branding settings do not affect it |
+| Theme stylesheet | `sunrice-admin.theme.stylesheet` | `theme()` |
+| Table preferences | as today | stored under the panel's id |
+
+The last word on *which records* is always the query. The gate is a second check. In the customer panel both come from one base class that cannot be left out (section 8.4).
+
+A plugin meant for both panels uses `$panel->route('sites.index')` instead of a literal name. Existing plugins stay on the default panel and change nothing.
+
+### 3.4 Isolation
+
+A named panel starts **empty**. It has the dashboard, its resources, a 404 page and two small helpers that touch only the signed-in user's own rows: table preferences and language.
+
+| Built-in screen or tool | Customer panel | Why |
+|---|---|---|
+| Login, password, two-factor | Never | Account owns sign-in |
+| Users, roles, impersonation, settings, developer docs, error log, commands, code backups | Never | Staff only. Their routes are not registered |
+| Command search | Only its own pages and resources | Sources are per panel already |
+| Media library | Not in version 1 | It is app-wide. It needs a workspace column and scoped queries first |
+| Activity log | Not in version 1 | Same. Staff do see what customers did |
+| AI access and MCP | Opt-in, own endpoint | See below |
+
+- **Sessions.** Both guards share one browser session but have separate sign-ins. Signing in as a customer never opens the staff panel. Signing out of the staff panel empties the whole session (`admin:src/Http/Controllers/Auth/LoginController.php`), which also ends the customer sign-in. That is the safe direction.
+- **Staff who are also customers** use two sign-ins. Super admin rights do nothing in the customer panel.
+- **Locked accounts** are refused in both panels: the existing check (`admin:src/Http/Middleware/EnsureAccountActive.php`) also runs here and signs them out to Account's page.
+- **Impersonation** stays a staff-panel feature and always uses the default panel, even when its middleware runs on a customer page (it is in the `web` group: `admin:src/AdminServiceProvider.php`).
+- **Activity.** Changes made in a named panel are recorded, with the panel's id in the line's `via`.
+- **MCP.** Today a token needs `sunrice.access` (`admin:src/Http/Middleware/AuthenticateAiToken.php`) and the server always offers media, activity, error log and command tools (`admin:src/Ai/PanelServer.php`). An opted-in named panel gets its own endpoint (`{path}/mcp`, or an address the app gives) with only the tools it lists plus its own resources. Tokens gain a `panel` column (default `admin`) and work only at that panel's endpoint. The local stdio server stays staff only.
+
+### 3.5 What a panel can replace
+
+| Part | Today | Missing, and proposed |
+|---|---|---|
+| Colours, radius, fonts | CSS tokens in one app-wide stylesheet (`admin:docs/frontend.md`) | One stylesheet per panel |
+| Own pages | Plugin and app bundles add pages, each with its own `layout` or `bare` | Nothing |
+| Dashboard | `Panel::dashboard()` | Nothing |
+| Layout | `AppLayout` is hard-wired in `admin:resources/js/app.tsx` | `$panel->layout('customer/Layout')`: a bundle component used as the panel's frame. Toasts, form errors and the leave dialog stay outside it, so a custom layout cannot lose them |
+| Built-in pages (resource list, form) | Core pages always win over a bundle's | `$panel->replacePages(['resources/Index' => 'customer/List'])` |
+| User menu | "Your account" and "Log out" are fixed panel addresses (`admin:resources/js/components/app/nav-user.tsx`) | Uses `accountUrls()` when set. Sign-out becomes a normal form post, because Account answers with a Blade page |
+| Small shared components (button, table, date picker) | Not replaceable | **Still not replaceable.** Restyle with tokens, or write a page |
+
+The limit is real: a customer panel can look quite different, but it is the same component set. Going further means a separate frontend, not a fork of this one.
+
+### 3.6 What stays in Sunrice Account
+
+| Account keeps | Customer panel has |
+|---|---|
+| Registration, sign-in, login code, Google | None. Guests are sent to Account's sign-in, then back |
+| Email verification | Nothing. Account's `EnsureEmailVerified` middleware sends unverified people to its verification page |
+| Password, profile, account deletion | No profile page. The user menu links to Account's |
+| Sign-out | Posts to Account's route |
+
+`/account` opens the customer panel through `Account::landingUsing()` (`account:src/Account.php`), which exists for this. My Account's overview page is still reachable by address but nothing links to it. The prototype signed in through Account and returned to the panel page first asked for, with Account unchanged. The separate fix for default roles (section 13.2) is a prerequisite, not part of this design.
+
+### 3.7 What the prototype showed
+
+On 23 December 2026 the smallest version of this design was built in a temporary folder on fresh clones of the commits in section 1: one new class and about 150 changed lines in Admin. It was never committed and has been deleted. PHP 8.4.1, SQLite in memory, tables made once per process, a transaction per test.
+
+**One panel is the same.** Routes with middleware, permissions, navigation, page data, commands and container state were written to a file with and without the change.
+
+| App | Compared | Result |
+|---|---|---|
+| CMS + Account | 331 routes, 90 permissions | Byte for byte the same |
+| CMS + Account + Commerce | 625 routes, 131 permissions | Byte for byte the same |
+
+**Existing tests, not edited,** with and without the change:
+
+| Suite | Without | With |
+|---|---|---|
+| Admin, CMS, starter kit, architecture | 2,285 passed, 1 failed, 5 skipped | The same |
+| Account | 273 passed, 6 skipped | The same |
+| Commerce: admin, customers, AI tools, security, extensions, install | 270 passed, 5 failed | The same |
+
+The six failures are the same tests on both sides. They come from this machine's PHP, which lacks the `GLOB_BRACE` constant.
+
+**Two panels in one process**: 15 cases with the customer provider first, last, and with cached routes. All passed.
+
+| Question | Answer |
+|---|---|
+| `Panel` in constructors of middleware and controllers | Right panel, also in controllers built before middleware |
+| Customer request, staff request, plain page, queue worker | Each saw its own panel |
+| Account unchanged, `afterResolving` once | Yes, in both provider orders |
+| Customer reaching the staff panel | Sent to the staff login on every address tried. Staff addresses do not exist under `/app` |
+| Super admin in the customer panel | No extra rights |
+| Unsafe panels (no access rule, staff guard, nested path, permissions, resource without `can()`) | Refused at boot |
+| Another owner's record, bulk ids and extra fields | Not found, ignored, not written |
+
+**What it changed in this design**
+
+1. A job run right after a customer request, in the same process, still saw the customer panel. Now every job gets the default panel, and the request gets its own back, also when the job fails.
+2. A sign-in *address* lost the page the person asked for. The hook is now `Account::redirectToSignIn()`.
+3. **A relation field without `query()` offered another customer's email address.** It is now an error (section 8.4).
+4. Admin's own Octane rule refused resolving services through the provider's `$this->app`. PR 0.1 must use `app()`.
+5. `Panel` already has a private `id()`, so the public one is `getId()`.
+
+**Not shown by it:** a real Octane server, MySQL, the frontend parts of section 3.5, and the MCP endpoint of a second panel.
+
+## 4. Data model
+
+Eight tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in unsigned big integers. The app's own entity tables gain two columns.
+
+**`saas_workspaces`**
+
+| Column | Notes |
+|---|---|
+| `owner_id` | FK users, **restrict**. The only record of ownership |
+| `name`, `slug` | slug unique |
+| `inactive_reason` | null = active (section 7) |
+| timestamps | index (`owner_id`, `inactive_reason`) |
+
+**`saas_members`**: people other than the owner, and open invitations
+
+| Column | Notes |
+|---|---|
+| `workspace_id` | FK, cascade |
+| `user_id` | FK, null while invited, cascade |
+| `email` | set while invited, cleared when accepted |
+| `role` | `admin` or `member` |
+| timestamps | unique (`workspace_id`, `user_id`), unique (`workspace_id`, `email`), index `user_id` |
+
+An invitation is a member row without a user. Its signed link is valid for seven days and needs a signed-in account with that verified email. Deleting the row revokes it.
+
+**`saas_overrides`**: what staff changed for one user
+
+| Column | Notes |
+|---|---|
+| `user_id`, `key` | unique together. A capacity key, a feature key or `grace_days` |
+| `value` | null = unlimited. Features use 0 and 1 |
+| `expires_at` | null = until removed |
+| `reason`, `created_by` | for staff only |
+
+**`saas_products`**
+
+| Column | Notes |
+|---|---|
+| `name`, `description`, `sort` | |
+| `monthly_price`, `yearly_price` | null = not offered |
+| `trial_days` | 0 = no trial |
+| `limits`, `features` | JSON by key. A missing key means the free default |
+| `active` | false = no longer sold. Existing customers keep it |
+
+A product that was ever used cannot be deleted, only made inactive.
+
+**`saas_subscriptions`**: one row per user
+
+| Column | Notes |
+|---|---|
+| `user_id` | unique, FK restrict |
+| `product_id`, `interval` | `month` or `year` |
+| `status` | `trialing`, `active`, `grace`, `ended`. Index (`status`, `ends_at`) |
+| `limits`, `features` | **snapshot** of the product, taken when a period starts |
+| `starts_at`, `ends_at` | `ends_at` null = never ends (staff only) |
+| `grace_ends_at`, `cancelled_at`, `trialed_at` | `trialed_at` stops a second trial |
+| `next_product_id`, `next_interval` | a downgrade waiting for the period to end |
+| `invoice_id` | the paid invoice behind this period. null = given by hand |
+| `reminded_at` | the last reminder |
+| `paused_at` | set by `saas:off`. Tells `saas:on` how far to move the dates |
+
+**`saas_invoices`**
+
+| Column | Notes |
+|---|---|
+| `number` | unique, for example `INV/2026/000123` |
+| `user_id` | FK restrict |
+| `status` | `open`, `paid`, `void`. Index (`user_id`, `status`), (`status`, `due_at`) |
+| `product_id`, `interval` | what paying it starts |
+| `period_start`, `period_end` | null until paid, when the period starts at payment |
+| `product`, `customer`, `seller`, `lines` | JSON **snapshots**: name, limits and features; billing name, address and tax number; the same for the seller; and each line |
+| `currency`, `subtotal`, `tax_rate`, `tax`, `total` | **snapshot** |
+| `issued_at`, `due_at`, `paid_at`, `voided_at` | |
+
+An issued invoice is never edited. To correct one, void it and issue another.
+
+**`saas_payments`**: every attempt, manual or gateway
+
+| Column | Notes |
+|---|---|
+| `invoice_id` | FK restrict |
+| `method`, `reference` | unique together. `reference` is ours and is sent to the gateway |
+| `status` | `pending`, `review`, `paid`, `failed`, `refunded`. Index (`status`, `created_at`) |
+| `amount`, `currency`, `refunded_amount` | |
+| `proof_path` | private file, transfers only |
+| `details` | JSON: bank account shown, gateway status and transaction id |
+| `reviewed_by`, `reviewed_at`, `note` | the note is for staff. A rejection has its own text for the customer in `details` |
+| `expires_at`, `paid_at` | |
+
+**`saas_sequences`**: `key` (primary), `value`. The invoice counter, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`).
+
+**The app's entity table** gains `workspace_id` (nullable, FK restrict) and `inactive_reason`, with an index on both. The app adds them in its own migration. Why the first may be empty: section 2.3.
+
+**Tables considered and cut:** invitations (a member row is enough), plan features (JSON is enough, nothing queries it), subscription history (invoices and the activity log have it), invoice lines, webhook log (idempotent without one), transfer requests (a signed link).
+
+## 5. Limits and features
+
+### 5.1 One order
+
+In single tenant every limit is unlimited and every feature allowed. In multi-tenant the first that answers wins:
+
+| | Asked | Answers |
+|---|---|---|
+| 1 | **Is this feature switched off for everyone?** | No, for everybody. An override or a paid plan does not change it |
+| 2 | **Override** for this user that has not expired | Its value |
+| 3 | **Plan**: the subscription's snapshot, while `trialing`, `active` or `grace` | Its value |
+| 4 | **Free default** from settings | Its value |
+
+Step 1 comes first because it is for a feature that must stop: broken, unsafe or discontinued. Staff who want one customer to keep it leave the feature on and take it out of the plans. Section 10.1 says how paying customers are protected.
+
+An entity type that is **closed** is not a limit. New ones cannot be created, `remaining()` is 0, and the limit stays what it was. So nothing becomes inactive.
+
+Limits are never added together. `null` is unlimited. A key nobody defined is 0 or off, so a forgotten limit blocks instead of leaking.
+
+### 5.2 The API
+
+```php
+// Once, in a service provider
+Saas::entity('sites', Site::class, 'Sites', member: ['view', 'update']);   // section 8.3
+Saas::feature('custom_domain', 'Custom domain');
+
+// Anywhere
+$plan = Saas::for($workspace->owner);
+$plan->limit('sites');        // 10, or null for unlimited
+$plan->used('sites');         // 7
+$plan->remaining('sites');    // 3
+$plan->allows('custom_domain');
+
+$site->plan()->allows('custom_domain');   // works without a workspace, in single tenant too
+```
+
+The entity model uses one trait, `BelongsToWorkspace`: the relation, `active()`, `accessibleTo($user)` and enforcement. Creating over the limit throws `LimitReached`. It extends `ValidationException`, so forms, HTTP and MCP tools already show it properly. Only the owner is told numbers. Others read: "This workspace cannot take more sites. Ask its owner."
+
+`accessibleTo` answers "may I see this". Checks on a limit always go to the **owner**, whoever is signed in.
+
+### 5.3 Two requests at once
+
+Counting and then inserting lets two requests both take the last place. So creating, restoring, moving to another owner's workspace and activating each run in one transaction:
+
+1. Lock the owner's `users` row (`SELECT … FOR UPDATE`).
+2. Count with a locking read. MySQL's default isolation would otherwise count from an old snapshot.
+3. Refuse or save.
+
+- The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
+- Locks are always taken in this order: users (lowest id first), subscription, invoice, payment.
+- Bulk inserts skip model events and are not checked. This is documented, and import code must use the API.
+
+**What counts.** Creating counts everything that exists, active or not, but not what is in the trash. Otherwise someone could switch items off and keep adding. Activating counts active items only.
+
+## 6. Subscriptions and invoices
+
+### 6.1 Subscription states
+
+| From | To | When | Access |
+|---|---|---|---|
+| none, `ended` | `trialing` | First plan with a trial, once per user | Plan |
+| none, `trialing`, `grace`, `ended` | `active` | Invoice paid, or staff | Plan |
+| `active` | `active` | Renewal paid, upgrade paid, or staff | Plan |
+| `active` | `grace` | `ends_at` passed, not cancelled | **Plan, unchanged** |
+| `active` | `ended` | `ends_at` passed, cancelled | Free default |
+| `trialing` | `ended` | Trial over. No grace: nothing was paid | Free default |
+| `grace` | `ended` | `grace_ends_at` passed | Free default |
+| any | any | Staff, with a reason | |
+
+A paused subscription (`paused_at`, section 2.3) is left alone by the scheduler until `saas:on` has moved its dates.
+
+The status is the truth. Dates say when `saas:tick` moves it. If the scheduler stops, customers **keep** access, and the grace period starts only when the tick runs. It is never backdated.
+
+There is no "suspended" status. To stop an abuser, staff lock the account or deactivate the workspace.
+
+### 6.2 Invoice and payment states
+
+| Invoice from | To | When |
+|---|---|---|
+| `open` | `paid` | A payment settles it. Final |
+| `open` | `void` | Replaced, withdrawn by staff, or 30 days past due with no proof waiting. Final |
+
+| Payment from | To | When |
+|---|---|---|
+| `pending` | `review` | Proof uploaded, or the gateway result needs a person |
+| `pending`, `review`, `failed` | `paid` | Approved, or the gateway settled. A late settlement still counts |
+| `pending`, `review` | `failed` | Rejected, expired or denied |
+| `paid` | `refunded` | Staff recorded a full refund |
+
+### 6.3 One "invoice paid" step
+
+Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts or extends the subscription, copies the product snapshot, brings back what fits, and announces `InvoicePaid` after commit. Running it twice changes nothing.
+
+### 6.4 Rules
+
+| Case | Rule |
+|---|---|
+| **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
+| **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price |
+| **Reminders** | To the owner: on issue, before the end (setting, 1 day), when grace starts, 1 day before grace ends. A late scheduler sends one, not all |
+| **Paid early or on time** | The new period starts at the old `ends_at` |
+| **Paid during grace** | Same: no free days, no lost days. If that period has already passed, it starts at payment |
+| **Paid after the end** | The period starts at payment |
+| **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
+| **Transfer waiting for review** | Grace does not end while a proof is waiting. The customer has done their part |
+| **Trial** | Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
+| **Upgrade** | Now. The invoice has the new price and a credit for unused days of the running paid invoice, by its plan price. A new period starts at payment. Not offered when the credit exceeds the price |
+| **Downgrade** | At the end of the period. The page shows what would become inactive |
+| **Cancel** | Access until `ends_at`, then `ended` without grace. Can be undone until then |
+| **Product changed by staff** | Existing customers keep their snapshot until their next period |
+| **Product retired** | Renewals continue. Staff move customers by hand if they want them off it |
+| **Wrong amount** | Never settles by itself. `review`, with both amounts shown |
+| **Duplicate webhook** | Same `method` and `reference`: no change |
+| **Out-of-order webhook** | Status only moves as in 6.2, so a late "pending" cannot undo "paid" |
+| **Two payments for one invoice** | The first settles. The second goes to `review` for refund |
+| **Missed webhook** | The tick asks the gateway about pending payments, then stops after they expire |
+| **Refund** | Staff refund in the bank or Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it |
+| **Tax** | One rate in settings, default 0, added or included. Snapshotted. No e-Faktur |
+| **Numbering** | Prefix, year, counter. The year follows the business time zone and restarts the counter. Void invoices keep their number |
+| **Currency** | One per app, IDR first, in config. Stored on every invoice |
+| **Time zones** | Stored in UTC. Periods end at 23:59:59 in the business time zone. One month after 31 January is the last day of February |
+
+`saas:tick` runs every five minutes without overlap. Each step finds its own work and is safe to repeat: end periods and grace, issue invoices, remind, void old invoices, check pending gateway payments, expire overrides.
+
+## 7. Inactive
+
+One nullable column says both *whether* and *why*:
+
+| Reason | Set by | Comes back by itself? |
+|---|---|---|
+| `limit` | The system, over the limit | Yes, when there is room |
+| `workspace` | The system, its workspace is inactive | Yes, with the workspace |
+| `choice` | The customer | No |
+| `staff` | Staff | No, and only staff can undo it |
+
+**What it means**
+
+| | Still possible | Not possible |
+|---|---|---|
+| Subscription `ended` | Paying, history, everything the free default allows | Plan limits and features |
+| Workspace inactive | Opening, reading, exporting, deleting, transferring, removing members | Creating, editing, inviting. Its entities are inactive too |
+| Entity inactive | Reading, exporting, deleting | Editing and whatever the app calls "in use" |
+
+**After a downgrade or expiry** one function, `Reconcile`, runs for the owner:
+
+1. Workspaces first, then each entity type in the workspaces that stay.
+2. Keep what is active now, oldest first, up to the limit. The rest becomes `limit`.
+3. When there is room, bring back `limit` items, oldest first.
+
+It is safe to run at any time, and runs after every change to a plan, status, override, default limit or ownership.
+
+**The customer chooses.** Before a downgrade they can switch items off, and those left on are kept. Afterwards they can swap: switch one off, another on, as often as they like. Oldest-first is only what happens when they do nothing.
+
+**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed. A hosting app listens and takes the site offline or publishes it again. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
+
+## 8. Access and isolation
+
+The rule: **a person reaches a thing only through a workspace they belong to now, and only what their role there allows.** What is not declared is refused.
+
+### 8.1 Who is who
+
+| Actor | In the customer panel |
+|---|---|
+| Guest | Nothing. Sent to sign in |
+| Unverified account | Nothing. Sent to verify |
+| Locked account | Nothing. Signed out, and its AI tokens are refused |
+| Stranger | Their own empty account. Another's workspace is "not found" |
+| Invited, not accepted | A stranger, plus the invitation page when signed in with that verified address |
+| Former member | A stranger, from the next request |
+| Former owner after a transfer | A workspace admin. If then removed, a stranger |
+| Member, workspace admin, owner | The matrix below |
+| Staff, whatever their permissions | A stranger, unless they are also a member. Staff rights count in the staff panel only |
+| Super admin | The same. Their "may do everything" rule does not apply here |
+| Anyone, in single tenant | The panel does not exist |
+
+### 8.2 The matrix
+
+Everyone not in a column here gets "not found". "Own" means only the person's own.
+
+**Workspaces and people**
+
+| | Member | Workspace admin | Owner |
+|---|---|---|---|
+| Workspace name, own role | see | see | see |
+| Names and roles of people in it | see | see | see |
+| Their email addresses, open invitations | no | see | see |
+| Rename the workspace | no | yes | yes |
+| Invite, remove or re-invite a `member` | no | yes | yes |
+| Give, change or remove the `admin` role | no | **no** | yes |
+| Leave | yes | yes | no, transfer first |
+| Transfer, delete, switch the workspace on or off | no | no | yes |
+
+A workspace admin manages only people below them. So they cannot raise themselves, remove the owner or another admin, or invite someone above a member.
+
+**Entities**
+
+| | Member, default | Workspace admin | Owner |
+|---|---|---|---|
+| List, search, open, download one | yes | yes | yes |
+| Edit | yes | yes | yes |
+| Create, copy, restore, switch on: **uses the owner's capacity** | **no** | yes | yes |
+| Delete, switch off | **no** | yes | yes |
+| Export the list | **no** | yes | yes |
+| Delete for good | no | no | yes |
+| Move to another workspace | no | no | yes, between two they own |
+| `workspace_id`, `inactive_reason`, creator | read only | read only | read only |
+
+**Money and plan**
+
+| | Member | Workspace admin | Owner |
+|---|---|---|---|
+| Plan, limits, usage, plan features list | no | no | own |
+| Invoices, payments, proofs, billing details | no | no | own |
+| "In grace", "invoice due" notices | no | no | own |
+| Why something is inactive | "Not in use. Ask the owner." | same | the reason, and a link to the plan |
+| Reasons and notes written by staff | no | no | no |
+| The text of a rejected proof | no | no | own |
+
+**Inactive.** In an inactive workspace the same people can see, export and delete by the rows above. Nobody can create, edit or invite. An inactive entity can be seen, exported and deleted, not edited. What staff switched off, only staff can switch on.
+
+**Everywhere else**
+
+| Surface | Rule |
+|---|---|
+| Fields | A form has only the fields a role may see. Only declared fields are written, whatever is sent (tested in 3.7) |
+| Relation options | Only records in the person's own scope, both offered and accepted. **Admin offers every record unless the field has a `query()`**, so a missing one fails (8.4) |
+| Filters | Options are built from the scoped query, never from a whole table |
+| Search | Only the panel's own pages and resources, each with its own scope |
+| Row and bulk actions | Each names its ability. Ids outside the scope are ignored, and the answer is the same as for ids that do not exist |
+| Exports | Same query and columns as the list. They stream at once: no file is kept |
+| Files | Entity files as the entity's "open". A payment proof: the owner, and staff who may see payments |
+| MCP tools | The person's own rights. Same scope, same answers |
+
+**AI tokens**
+
+| Token | Reaches |
+|---|---|
+| Customer, read and write | What its person may do now, at the customer endpoint only |
+| Customer, read-only | The same, without changes |
+| Staff | The staff endpoint only, by staff permissions |
+| Any token of a locked person, or in single tenant (customer tokens) | Nothing |
+
+A token follows the person through all their workspaces. Limiting one to a single workspace is left out of version 1 (section 14).
+
+**Signed links**
+
+| Link | Works for | Stops when |
+|---|---|---|
+| Invitation | Signed-in account with that verified address | 7 days, revoked, accepted, inviter's workspace inactive |
+| Transfer offer | The member it was made to | 7 days, withdrawn, they left, owner changed |
+| App links, such as upload and download | The person it was made for, **checked again when used** | Its time is over, they lose the right, the entity becomes inactive |
+
+To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace.
+
+**Email.** The receiver is looked up when the mail is sent, not when it is queued.
+
+| Mail | To | Contains |
+|---|---|---|
+| Invitation | The invited address | Workspace name, inviter's name |
+| Removed | The person removed | Workspace name |
+| Transfer offer, transfer done | Recipient; both | Workspace name, number of items |
+| Invoice, reminder, grace, payment result, items now inactive | **Owner only** | Billing details |
+| Proof waiting, money received in single tenant | Staff | Invoice number, amount |
+
+**Staff panel.** Staff see all workspaces, by the permissions in sections 9 and 12.2. Each permission opens only its own part: someone who may view workspaces sees no invoices, and `saas.payments.view` is needed for a proof. Staff reasons show on the customer's page to people who may open it.
+
+### 8.3 What a member may do
+
+The first draft gave members the same rights as owners on entities. That is too much: a client invited to look at one site could delete it, take a copy of everything or use up capacity the owner pays for.
+
+**Recommendation:** members see and edit. Creating, deleting and exporting need a workspace admin. Each entity type states its list in code:
+
+```php
+Saas::entity('sites', Site::class, 'Sites', member: ['view', 'update']);   // the default
+```
+
+An app can shorten it, or lengthen it on purpose with `create`, `delete` and `export`. It cannot be changed in settings, because it is part of what the product promises its customers. An existing app whose members can already do more states that list, so nobody loses anything.
+
+### 8.4 Refused unless declared
+
+| What | How it cannot be forgotten |
+|---|---|
+| Resource in the customer panel | Must extend `CustomerResource`, whose `query()` and `can()` are **final**: scope and role are always applied. The app narrows them in `scope()` and `allowed()`. Another class: boot fails |
+| Model that is not an entity | Its resource must define `scope()`. Otherwise boot fails |
+| Entity type | Its model must use the trait. Otherwise registering fails |
+| Relation field without `query()`, action without an ability | The isolation test fails |
+| Own route in the customer panel | The isolation test lists every route and fails on one it has no case for |
+| MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
+| Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
+
+`accessibleTo($user)` is written where it is used. There is no hidden global scope, because those disappear silently in jobs and joins, and no stored "current workspace", because two open tabs would then disagree. Lists show the person's records with a workspace column and filter.
+
+### 8.5 What an answer gives away
+
+| Situation | Answer |
+|---|---|
+| Not allowed to know it exists, or it does not | **404**, the same page and text for both. Same words in MCP tools |
+| May see it, may not do this | 403, and the button is not shown |
+| Role may never do this | 403 before any record is looked up |
+| Counts, totals, "N deleted" | Only from the scoped query |
+| Over the limit | Numbers for the owner only (section 5.2) |
+| Workspace address already in use | No message: a number is added |
+| Public name already in use (subdomain) | "Taken". This cannot be hidden: anyone can open the address |
+| Inviting an address | Same answer whether or not it has an account |
+| Errors | Never contain ids, names or SQL from outside the scope |
+
+Two things are visible and accepted: entity ids and invoice numbers go up by one, so a customer can guess how many exist in total. Gap-free invoice numbers are required, and ids give no access.
+
+### 8.6 What is never trusted from a request
+
+| Value | Rule |
+|---|---|
+| `workspace_id` | Chosen only when creating, only from workspaces where the person may create. Later only by "move" |
+| `owner_id` | Never from a form. Only by transfer |
+| `role` | Only `member`, unless the owner sends it. Nobody changes their own |
+| `inactive_reason` | Never. Only the switch action, which sets or clears `choice` |
+| Relation ids | Looked up through the field's scope |
+| Bulk ids | Looked up through the resource's scope, then each is checked |
+| Price, product limits, invoice total | Read from the database, never from the page |
+
+### 8.7 When someone is removed
+
+Nothing about access is stored in a session, so it ends with the next request.
+
+| | What happens |
+|---|---|
+| Open pages, a second browser | Next click: not found |
+| AI tokens | Keep working for their other workspaces, find nothing here |
+| Invitation and transfer links | Refused |
+| Upload tokens and download links | Refused: the person's right is checked at use |
+| Queued jobs started by them | A job that acts *for* the person checks again and stops. A job that belongs to the entity, such as publishing, goes on |
+| Export being downloaded | The one already streaming finishes. No new one starts |
+| Invitations they sent | Stay, and are listed when removing them so they can be revoked |
+| What they made | Stays in the workspace |
+
+A transfer, a lock, a lost email verification and `saas:off` work the same way.
+
+### 8.8 Queued jobs, files and cache
+
+- **Jobs** carry ids, load the records again, and stop if they are gone or inactive.
+- **Files** are private, under `workspaces/{id}/…`, and served by a route that checks access.
+- **Cache** keys contain the workspace id. Anything that differs by role is not cached.
+
+### 8.9 Transfer, leaving, deleting
+
+**Transfer.** The owner offers the workspace to an existing member. The member accepts through a signed link and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
+
+**Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included.
+
+**Deleting a user**
+
+| Case | What happens |
+|---|---|
+| Member only | Membership goes. What they made stays |
+| Owns workspaces | Refused until these are transferred or deleted. The panel's delete dialog can hand them to another user (`Panel::userContent()`) |
+| Has invoices | Cannot be deleted. They can be anonymized |
+| Account anonymizes them | Refused while they own workspaces: the listener throws, which undoes it (`account:src/Events/`). Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
+
+## 9. Changes by staff
+
+Everything is done from one **Customers** screen: plan, dates, limits with where each comes from, workspaces, invoices, payments, and the actions below.
+
+| Action | Permission |
+|---|---|
+| Open the screen | `saas.customers.view` |
+| Give or change a plan | `saas.customers.plan` |
+| Extend or change dates | `saas.customers.dates` |
+| Change status | `saas.customers.status` |
+| Override limits and features | `saas.customers.overrides` |
+| Change the grace period of one user | `saas.customers.grace` |
+
+- **A reason is required** for each. The form does not submit without one.
+- **Before and after** go to the activity log with the reason, in the format its page already shows for settings: `changed`, `values` with `from` and `to`, and `note` (`admin:src/Actions/Settings/SaveSettings.php`, `admin:src/Http/Controllers/ActivityController.php`). Admin's guide asks plugins to keep values out of the log. Limits and dates are the purpose here and are not secret, so this is a deliberate exception.
+- **Retention.** Log lines are pruned after 365 days (`activity.keep_days`), and a failed write to the log is swallowed (`admin:src/Activity/ActivityLog.php`). A SaaS app should set it to `null`.
+- **AI agents** can run these actions with the same permission and required reason. Read-only tokens cannot.
+
+**Overrides and time.** One that has expired is ignored from that second. The tick then removes it, logs it and reconciles. The form suggests an end date.
+
+**Overrides and renewal.** A renewal never touches them. They are tied to the user, not the plan. The customer's page and the renewal list show active overrides, so an old favour is not forgotten.
+
+**Manual dates and renewal.** Extending moves `ends_at`, and the next renewal follows it. An open renewal invoice for the old date is voided and issued again. A plan given by hand with an end date renews by invoice when billing is on. With no end date it never does.
+
+## 10. Switches and settings
+
+Staff see these pages only in multi-tenant mode. In single tenant the values are kept and do nothing.
+
+One rule covers every switch: **off stops new use and never takes away what exists.** There is one exception, a feature switched off for everyone, and it asks first.
+
+### 10.1 Switches
+
+| Switch | Default | Off means | What exists, and paying customers |
+|---|---|---|---|
+| **Invite members** | on | No new invitations. Open ones stop working | Members keep their access |
+| **Create workspaces** | on | Customers cannot create any. Staff can | Workspaces stay active. A limit of 0 would switch them off instead, so this is not the same |
+| **Transfer** | on | Customers cannot offer or accept. Staff can | Open offers stop working |
+| **Each entity type** | open | Closed: no new ones, for everyone | Existing ones stay in use and can be edited |
+| **Each feature** | on | Off for everyone, before overrides and plans | **Is taken away.** Saving is refused until staff tick "also for the N paying customers who have it". To retire it gently, take it out of the plans instead |
+| **Plans** | off | Everything freezes: no expiry, trials or changes | Subscriptions keep granting what they grant |
+| **Trials** (needs Plans) | on | No new trials | Running trials finish |
+| **Billing** (needs Plans) | off | No new invoices or payments | Payments under way still settle. Paid subscriptions are **held** |
+| **Bank transfer**, **Midtrans** (need Billing) | off | Not offered | Proofs and webhooks under way are still handled |
+
+Routes stay registered, and a switched-off action answers 404, so cached routes are never wrong. The scheduled command keeps checking pending payments whatever is off. The settings page says how many people a change affects before saving. Plans cannot be turned off while Billing is on, and the last payment method cannot be turned off while Billing is on.
+
+**Public registration** has a switch already, in Account's own settings. The page links to it. A second one could disagree with it.
+
+**Held.** A subscription that was paid by invoice cannot be renewed while Billing is off, so it does not expire either. Staff see these in a list and can decide each one. Subscriptions given by hand still follow their dates.
+
+**Turning Plans or Billing back on.** Held and frozen subscriptions whose date has passed enter grace from that moment, with a fresh invoice and reminder. Nobody loses access the same day.
+
+### 10.2 Defaults staff can change
+
+| Setting | Default | Applies to |
+|---|---|---|
+| Free limits, for each capacity key | 1 workspace, 1 of each type | Everyone without a plan or override, at once. The page shows how many people would go over |
+| Free features | none | The same |
+| Grace days | 7 | Grace that starts after the change. One user's own grace days win |
+| Renewal invoice, days before the end | 7 | From the next run. Issued invoices stay |
+| Reminder, days before the end | 1 | From the next run |
+| Bank accounts and instructions | none | New payments. Started ones keep the account they showed |
+| Tax rate, added or included | 0, added | New invoices |
+| Seller name, address, tax number, email, invoice prefix | none | New invoices. Billing cannot be turned on without them |
+
+Trial length belongs to each product.
+
+### 10.3 Considered and left out
+
+| Not a setting | Why |
+|---|---|
+| Cancelling a plan | Customers must always be able to |
+| Upgrades and downgrades | Plans off does this. One without the other makes no sense |
+| What a member may do | Part of the product, stated in code (section 8.3) |
+| Leaving a workspace, exporting your own data | Never blocked |
+| Notifications, one by one | Reminders protect customers from losing access |
+| How long invitations last, when unpaid invoices are voided, the reminder in grace | Constants: 7 days, 30 days, 1 day. Nobody has asked |
+| Closing the customer panel for a while | Laravel's maintenance mode does this |
+| Media library and activity log for customers | Not until they are separated by workspace (section 3.4) |
+
+### 10.4 Where each thing is set
+
+| Staff settings | Developer config or code |
+|---|---|
+| **Access** page (`saas.settings.access`): members, workspaces, transfer, entity types, features, free limits and features | The mode, `SUNRICE_MULTI_TENANT` |
+| **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
+| **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
+| | Midtrans keys and sandbox, in `.env` |
+| | Proof disk and maximum size |
+| | Customer panel: path, brand, theme (provider) |
+
+## 11. Payments
+
+### 11.1 Recommendation: own the gateway code
+
+| | Shared package extracted from Commerce | **Code in this package (recommended)** |
+|---|---|---|
+| What can be shared | About 190 lines: Midtrans's HTTP client and exception have no Commerce types | The same lines, copied |
+| What cannot | `midtrans:src/Midtrans.php` works on Commerce's `Order`, `Payment` and `Refund`. In Commerce, 21 of the 46 files in `src/Payments` refer to orders | Written for invoices |
+| Effect on Commerce | A new dependency, changed interfaces in a live shop, Midtrans and Xendit packages released in step | **None** |
+| Cost | A generic "payable" design first, then migrating a working checkout | About 400 lines that exist in a similar form elsewhere. A fix in one must be checked in the other |
+
+Commerce solves stock, carts and orders. Sharing its payment layer would make both harder to change for little shared code. Midtrans is one concrete class here, without a gateway interface. When a second gateway is needed, or a third package needs Midtrans, extract what is then truly the same.
+
+### 11.2 Bank transfer
+
+The customer sees the account and the exact amount, and uploads a proof (JPG, PNG, WebP or PDF, size limit). Images are re-encoded and stored on a private disk, as Commerce does (`commerce:src/Payments`, `ProofFiles`). Staff approve, or reject with a note the customer sees. A new proof can be sent while the invoice is open.
+
+### 11.3 Midtrans
+
+- Snap, one Snap transaction per payment row. `order_id` is the payment's `reference`.
+- The webhook checks the SHA-512 signature, then the amount and currency, then settles under the locks. It answers 200 for what it knows and has already handled.
+- The return page never settles anything. It shows the stored status and may ask Midtrans for it.
+- A challenged card payment goes to `review`.
+- **Sharing one Midtrans account** with a shop: the notification address is set once per account. Midtrans documents an `X-Override-Notification` header to set it per transaction ([docs](https://docs.midtrans.com/docs/https-notification-webhooks)). The package sends it. The existing Midtrans package does not use it, so prove it in the sandbox.
+
+## 12. Screens
+
+### 12.1 Customer panel
+
+Added by the package's customer panel provider. The app adds its entity resources and dashboard. Who sees what in each screen is in section 8.2.
+
+| Screen | Who | Contents |
+|---|---|---|
+| Workspaces | everyone | List, create, and by role: rename, switch active, transfer, delete |
+| Members | everyone, by role | People, leave. For admins and the owner: open invitations, invite, remove |
+| Plan and usage | owner's own | Plan, status, dates, used of limit, features, change, cancel |
+| Downgrade check | owner's own | What fits, what would become inactive, choose |
+| Invoices | owner's own | List, printable page, pay, proof, payment history |
+
+A notice for the owner covers grace, inactive items and an invoice due. The invoice prints from the browser. There is no PDF library.
+
+**Why a panel.** Entities are the product, and customers spend their time on them. They need the same tables, forms and actions staff have. My Account is a set of profile pages in Blade and would need all of that built again.
+
+### 12.2 Staff panel
+
+Added by `Saas::staff($panel)`, in multi-tenant mode only.
+
+| Screen | Permissions |
+|---|---|
+| Customers | section 9 |
+| Workspaces | `saas.workspaces.view`, `.update` (members, deactivate), `.transfer` |
+| Products | `saas.products.view`, `.create`, `.update`, `.delete` |
+| Invoices | `saas.invoices.view`, `.create` (for a plan), `.void` |
+| Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
+| Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
+| Widgets | Payments to review, renewals due, in grace, held |
+
+`saas.customers.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
+
+## 13. Compatibility
+
+### 13.1 Default roles of new accounts
+
+The customer panel needs a Sunrice Account release that never gives a self-registered account a role with staff permissions. `saas:on` checks the version.
+
+### 13.2 An app that already has workspaces
+
+It moves with a migration of its own: a dry run first, the same ids, one owner for each workspace with the others as workspace admins, counts and access compared before and after, and the old tables kept until that is checked. Limits start as unlimited. Existing owners get an override for what they have before real limits are set.
+
+### 13.3 The promise to existing sites
+
+| Upgrade | Needs |
+|---|---|
+| `sunrice/admin` with named panels, app with one panel | **Nothing** beyond the usual `composer update`, `migrate` and publishing assets. Route names, permissions, navigation, page data and container behaviour are the same |
+| Route cache made by the version before | Nothing. Routes without a panel id belong to the default panel |
+| `sunrice/cms`, `sunrice/commerce` and other plugins | Nothing. They are not changed |
+| Installing `sunrice/saas` | Nothing. Single tenant: eight empty tables |
+| Single to multi-tenant | `saas:on`, with dry run. Back: `saas:off` |
+| An app with workspaces of its own | Its own migration, with dry run (13.2) |
+
+**Where nothing can be promised**
+
+| Case | What to do |
+|---|---|
+| A site whose default role for new accounts opens the staff panel | After Account's fix, new visitors no longer get that. This is meant. `account:check` names the role. Accounts that already have it keep it, and staff take it away in Users, because a command cannot tell a visitor from a colleague |
+| An app's panel provider that already has a property called `$id` | Rename it. PHP stops with a clear error before anything runs. None of the local apps has one |
+| An app that calls Admin classes marked `@internal`, or replaced its main view | Never promised. The canary shows it |
+| AI tokens and named panels | The token table gets one column with a default. `migrate` adds it and can remove it |
+
+Admin's data does not change for a site with one panel, so there is nothing for a migration command to do there. Commands exist where data moves: `saas:on`, `saas:off` and an app's own migration.
+
+### 13.4 Release order and canary
+
+`^0.8` reaches every site on its next `composer update`, so the canary comes **before** the tag, not after.
+
+1. Account: the default role fix.
+2. Admin: the named panel PRs, one release, unused by anyone.
+3. `sunrice/saas` for each phase, first in single tenant.
+4. Multi-tenant on a new test app, then a first real product.
+
+**The canary.** Take local copies of one CMS site and one Commerce site that already run Admin 0.8, with their data. Send no mail, use sandbox payment keys, stop the scheduler and queue. Record the sites, upgrade them, record again, compare:
+
+- every route with its middleware, all permissions and who has them, navigation per role
+- status and text of the public pages, the main staff pages, a sign-in, an order
+- row counts of all tables, and the scheduled commands
+
+The only allowed differences are listed in the pull request. A release waits until both are clean, and until going back to the old version has been tried on the copies. The recording script is the one from PLAN 0.1, so it is written once.
+
+## 14. Not in version 1
+
+| Left out | Until |
+|---|---|
+| An AI token for one workspace only | Someone needs it. It adds a column to Admin's token table |
+| Add-ons, limits on members, usage-based billing | Add-ons are planned. They would add one table and one step in 5.1 |
+| Plans per workspace, several plans per user | Decided against |
+| Custom workspace roles | An app needs one |
+| Saved cards, automatic charging, coupons | |
+| Refunds through the gateway | Refunds become frequent |
+| Several currencies, e-Faktur, PDF invoices, invoices for other things | |
+| Customer media library and activity log | These have a workspace column in Admin |
+| Staff signing in as a customer | It needs its own design in a second panel |
+| Customer panel on its own domain | A path is enough |
+| Tickets | Phase 5, a separate package |
+
+## 15. Decisions
+
+| # | Question | Decided |
+|---|---|---|
+| 1 | What does someone without a plan get? | One workspace and one entity, set per app. With zero, people who stop paying lose the use of everything |
+| 2 | What may a member do by default? | See and edit. Creating, deleting and exporting need a workspace admin (section 8.3). An app can widen this |
+| 3 | Does a first payment by transfer give access before approval? | No. Only renewals keep access while a proof waits |
+| 4 | Do upgrades credit unused days? | Yes. Without it, customers wait for the end of the period to upgrade |
+| 5 | When multi-tenant is turned off, do paid days keep running? | No. They pause, and continue when it is turned on again. If it stays off, refunds are yours to decide: the command lists who paid |
+| 6 | Is tax charged, and must invoice numbers follow a set format? | Start at 0% with `INV/year/number`, and ask your accountant before phase 3 |
+
+Also decided: the customer panel's brand is set in code, and the Midtrans code is this package's own copy (section 11.1).
