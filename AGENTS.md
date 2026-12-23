@@ -35,3 +35,13 @@ This repository is public. Never name clients, private repositories or live site
 - Never read or print an app's `.env`.
 - When behaviour changes, change SPEC.md in the same PR.
 - Do not push, publish or create repositories unless the owner asks.
+
+## Commands
+
+```bash
+composer test      # Pest, on SQLite in memory
+composer lint      # Pint (test mode); composer format fixes
+composer analyse   # Larastan, level max
+```
+
+For MySQL, set `DB_CONNECTION=mysql`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. **Its tables are dropped once at the start**, so use a database of its own. Do run it: a schema change inside a test ends the test's transaction on MySQL only, and `tests/TestCase.php` then fails that test.

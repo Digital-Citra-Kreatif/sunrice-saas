@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Tests;
+
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Orchestra\Testbench\TestCase as Orchestra;
+use Sunrice\Admin\AdminServiceProvider;
+use Sunrice\Saas\SaasServiceProvider;
+use Workbench\App\Models\User;
+use Workbench\App\Providers\AdminPanelProvider;
+use Workbench\App\Providers\PlainPanelProvider;
+
+/**
+ * The tables are made once per process and every test rolls back its own
+ * transaction. That is all a test gets: commands that drop tables are
+ * refused, and a test that ends its transaction (a commit, or a schema
+ * change on MySQL) fails, where Laravel would quietly migrate again.
+ *
+ * A test that needs real commits returns [] from connectionsToTransact()
+ * and removes its own rows.
+ */
+abstract class TestCase extends Orchestra
+{
+    use RefreshDatabase;
+
+    /** How often this process made the tables. */
+    protected static int $migrations = 0;
+
+    protected bool $multiTenant = false;
+
+    private bool $installed = true;
+
+    private ?DatabaseManager $database = null;
+
+    /**
+     * The app as its next deploy starts it: a new application in this mode,
+     * or without the package, on the same database and in the same
+     * transaction.
+     */
+    protected function deploy(bool $multiTenant = false, bool $installed = true): void
+    {
+        $this->database ??= $this->app->make('db');
+        $this->multiTenant = $multiTenant;
+        $this->installed = $installed;
+        $this->refreshApplication();
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return $this->installed
+            ? [AdminServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class]
+            : [AdminServiceProvider::class, PlainPanelProvider::class];
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        $app['config']->set('auth.providers.users.model', User::class);
+        $app['config']->set('inertia.testing.ensure_pages_exist', false);
+        // No calls to Have I Been Pwned from the tests.
+        $app['config']->set('sunrice-admin.auth.password_uncompromised', false);
+
+        if ($this->installed) {
+            $app['config']->set('sunrice-saas.multi_tenant', $this->multiTenant);
+        }
+        if ($this->database !== null) {
+            $app->extend('db', fn (): DatabaseManager => $this->database);
+        }
+        $app['events']->listen(MigrationsStarted::class, function (): void {
+            self::$migrations++;
+        });
+    }
+
+    /** Not loadMigrationsFrom(): it migrates and rolls back in every test. */
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->app->make('migrator')->path(__DIR__.'/../workbench/database/migrations');
+    }
+
+    /**
+     * Testbench's own handling of an in-memory database: it would forget the
+     * tables and make them again, for every class and for every test.
+     */
+    protected function setUpInteractsWithMigrations(): void {}
+
+    protected function tearDownInteractsWithMigrations(): void {}
+
+    protected function afterRefreshingDatabase(): void
+    {
+        DB::prohibitDestructiveCommands();
+    }
+
+    protected function tearDown(): void
+    {
+        $ended = $this->endedTransactions();
+        if ($ended !== []) {
+            DB::prohibitDestructiveCommands(false); // The next test starts with clean tables again.
+        }
+        parent::tearDown();
+
+        self::assertSame([], $ended, 'The test ended its database transaction, so what it wrote stays for the next ones.');
+    }
+
+    /** @return list<string> the connections whose test transaction is over */
+    protected function endedTransactions(): array
+    {
+        return $this->app === null ? [] : array_values(array_filter(
+            $this->connectionsToTransact(),
+            fn (string $name): bool => ! DB::connection($name)->getPdo()->inTransaction(),
+        ));
+    }
+}
