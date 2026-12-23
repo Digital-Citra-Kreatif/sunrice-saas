@@ -81,10 +81,10 @@ beforeEach(function () {
     };
 });
 
-const NOBODY = ['no', 'no', 'no'];
-const OWNER = ['no', 'no', 'yes'];
-const MANAGERS = ['no', 'yes', 'yes'];
-const EVERYONE = ['yes', 'yes', 'yes'];
+const BY_NOBODY = ['no', 'no', 'no'];
+const BY_OWNER = ['no', 'no', 'yes'];
+const BY_MANAGERS = ['no', 'yes', 'yes'];
+const BY_EVERYONE = ['yes', 'yes', 'yes'];
 
 it('answers each as the matrix says', function (string $request, array $data, array $active, array $siteOff, array $workspaceOff, string $stranger = 'not there') {
     $states = [
@@ -108,25 +108,25 @@ it('answers each as the matrix says', function (string $request, array $data, ar
     expect($heard)->toBe($expected);
 })->with([
     // What is asked, with what, and who may: member, workspace admin and owner, for each state.
-    'see the workspace' => ['GET workspaces/{bakery}', [], EVERYONE, EVERYONE, EVERYONE],
-    'rename it' => ['PUT workspaces/{bakery}', ['name' => 'Bread'], MANAGERS, MANAGERS, NOBODY],
-    'switch it off' => ['POST workspaces/{empty}/switch', ['on' => false], OWNER, OWNER, ['no', 'no', 'yes, but nothing changed']], // It is off.
-    'delete it' => ['DELETE workspaces/{empty}', [], OWNER, OWNER, OWNER],
-    'open a site' => ['GET sites/{one}/edit', [], EVERYONE, NOBODY, NOBODY],
-    'edit it' => ['PUT sites/{one}', ['name' => 'Two'], EVERYONE, NOBODY, NOBODY],
-    'delete a site' => ['DELETE sites/{one}', [], MANAGERS, MANAGERS, MANAGERS],
-    'delete a few' => ['POST sites/bulk', ['action' => 'delete', 'ids' => ['{one}']], MANAGERS, MANAGERS, MANAGERS, 'no'],
-    'change a few' => ['POST sites/bulk', ['action' => 'mark', 'ids' => ['{one}']], EVERYONE, NOBODY, NOBODY, 'no'],
-    'switch a site off' => ['POST sites/{one}/actions/switch-off', [], MANAGERS, NOBODY, NOBODY],
-    'switch a site on' => ['POST sites/{one}/actions/switch-on', [], NOBODY, MANAGERS, NOBODY],
+    'see the workspace' => ['GET workspaces/{bakery}', [], BY_EVERYONE, BY_EVERYONE, BY_EVERYONE],
+    'rename it' => ['PUT workspaces/{bakery}', ['name' => 'Bread'], BY_MANAGERS, BY_MANAGERS, BY_NOBODY],
+    'switch it off' => ['POST workspaces/{empty}/switch', ['on' => false], BY_OWNER, BY_OWNER, ['no', 'no', 'yes, but nothing changed']], // It is off.
+    'delete it' => ['DELETE workspaces/{empty}', [], BY_OWNER, BY_OWNER, BY_OWNER],
+    'open a site' => ['GET sites/{one}/edit', [], BY_EVERYONE, BY_NOBODY, BY_NOBODY],
+    'edit it' => ['PUT sites/{one}', ['name' => 'Two'], BY_EVERYONE, BY_NOBODY, BY_NOBODY],
+    'delete a site' => ['DELETE sites/{one}', [], BY_MANAGERS, BY_MANAGERS, BY_MANAGERS],
+    'delete a few' => ['POST sites/bulk', ['action' => 'delete', 'ids' => ['{one}']], BY_MANAGERS, BY_MANAGERS, BY_MANAGERS, 'no'],
+    'change a few' => ['POST sites/bulk', ['action' => 'mark', 'ids' => ['{one}']], BY_EVERYONE, BY_NOBODY, BY_NOBODY, 'no'],
+    'switch a site off' => ['POST sites/{one}/actions/switch-off', [], BY_MANAGERS, BY_NOBODY, BY_NOBODY],
+    'switch a site on' => ['POST sites/{one}/actions/switch-on', [], BY_NOBODY, BY_MANAGERS, BY_NOBODY],
     // The trash is for who may delete: a member doesn't hear what is in it.
     'restore a site' => ['POST sites/{gone}/restore', [], ['not there', 'yes', 'yes'], ['not there', 'yes', 'yes'], ['not there', 'no', 'no']],
-    'restore a few' => ['POST sites/bulk', ['action' => 'restore', 'ids' => ['{gone}']], MANAGERS, MANAGERS, NOBODY, 'no'],
+    'restore a few' => ['POST sites/bulk', ['action' => 'restore', 'ids' => ['{gone}']], BY_MANAGERS, BY_MANAGERS, BY_NOBODY, 'no'],
     'delete for good' => ['DELETE sites/{gone}/force', [], ...array_fill(0, 3, ['not there', 'no', 'yes'])],
-    'delete a few for good' => ['POST sites/bulk', ['action' => 'force-delete', 'ids' => ['{gone}']], OWNER, OWNER, OWNER, 'no'],
+    'delete a few for good' => ['POST sites/bulk', ['action' => 'force-delete', 'ids' => ['{gone}']], BY_OWNER, BY_OWNER, BY_OWNER, 'no'],
     // Strangers have a workspace of their own, where they may, and where a new one goes whatever they send.
-    'list the sites' => ['GET sites', [], EVERYONE, EVERYONE, EVERYONE, 'yes'],
-    'export the list' => ['GET sites/export', [], MANAGERS, MANAGERS, MANAGERS, 'yes'],
-    'ask for a new site' => ['GET sites/create', [], MANAGERS, MANAGERS, NOBODY, 'yes'],
-    'make a new site' => ['POST sites', ['name' => 'New', 'workspace_id' => '{bakery}'], MANAGERS, MANAGERS, NOBODY, 'yes'],
+    'list the sites' => ['GET sites', [], BY_EVERYONE, BY_EVERYONE, BY_EVERYONE, 'yes'],
+    'export the list' => ['GET sites/export', [], BY_MANAGERS, BY_MANAGERS, BY_MANAGERS, 'yes'],
+    'ask for a new site' => ['GET sites/create', [], BY_MANAGERS, BY_MANAGERS, BY_NOBODY, 'yes'],
+    'make a new site' => ['POST sites', ['name' => 'New', 'workspace_id' => '{bakery}'], BY_MANAGERS, BY_MANAGERS, BY_NOBODY, 'yes'],
 ]);
