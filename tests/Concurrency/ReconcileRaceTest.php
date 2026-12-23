@@ -133,8 +133,8 @@ it('can meet a deadlock beside a neighbour with nothing in use, and gets through
     ($this->import)(1);
 
     $results = $this->race('users', $this->olga->id, [
-        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $this->bakery), 3)),
-        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $next), 3)),
+        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $this->bakery), 20)),
+        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $next), 20)),
     ]);
 
     expect(array_count_values($results))->toBe(['ok' => 6]);

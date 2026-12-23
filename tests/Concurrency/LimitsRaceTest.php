@@ -169,7 +169,8 @@ it('lets twenty owners create their first at the same moment, each in a transact
     $requests = array_map(function (int $i): Closure {
         $workspace = workspaces()->create(($this->person)("owner{$i}"), "Race {$i}");
 
-        return fn () => DB::transaction(fn () => site('First', $workspace), 5);
+        // MySQL 8 needed up to 7 tries for the last of twenty (SPEC 5.3).
+        return fn () => DB::transaction(fn () => site('First', $workspace), 20);
     }, range(1, 20));
 
     expect(array_count_values($this->race('users', $this->olga->id, $requests)))->toBe(['ok' => 20]);
