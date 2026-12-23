@@ -190,9 +190,10 @@ final class Isolation
     /**
      * A workspace with an owner, an admin, a member and an open invitation,
      * and of each entity one in use and one in the trash. "gone" are ids that
-     * existed and don't any more.
+     * existed and don't any more. "tokens" are of an invitation for an address
+     * that nobody here has.
      *
-     * @return array{marker: string, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace}
+     * @return array{marker: string, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
      */
     private function workspace(string $name): array
     {
@@ -207,7 +208,7 @@ final class Isolation
         $workspaces->accept($people['admin'], $workspaces->invite($people['owner'], $workspace, "private-{$marker}-admin@example.com", Role::Admin)->plainToken ?? '');
         $workspaces->accept($people['member'], $workspaces->invite($people['owner'], $workspace, "{$marker}-member@example.com")->plainToken ?? '');
         $revoked = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com");
-        $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com"); // Instead of the one before.
+        $open = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com"); // Instead of the one before.
 
         $ghost = $workspaces->create($people['owner'], "Gone {$marker}");
         $ids = ['workspaces' => [$workspace->id], 'members' => [$this->rowOf($people['member'], $workspace)]];
@@ -227,7 +228,7 @@ final class Isolation
         }
         $ghost->delete();
 
-        return ['marker' => $marker, 'workspace' => $workspace, 'people' => $people, 'ids' => $ids, 'gone' => $gone, 'ghost' => $ghost];
+        return ['marker' => $marker, 'workspace' => $workspace, 'people' => $people, 'ids' => $ids, 'gone' => $gone, 'ghost' => $ghost, 'tokens' => ['open' => (string) $open->plainToken, 'revoked' => (string) $revoked->plainToken]];
     }
 
     /**

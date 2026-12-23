@@ -43,7 +43,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * @internal
  *
- * @phpstan-type Side array{marker: string, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace}
+ * @phpstan-type Side array{marker: string, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
  * @phpstan-type Ask array{name: string, method: string, url: Closure(int|string): string, data: Closure(int|string): array<mixed>, of: string, ability: Ability|EntityAbility, which: int, always: bool}
  */
 final class PanelIsolation
@@ -52,9 +52,6 @@ final class PanelIsolation
 
     /** Sunrice Admin's own, about nothing but the person themselves, and its "not found". */
     private const HARMLESS = ['language.update', 'preferences.show', 'preferences.update', 'missing', 'missing.other'];
-
-    /** Found by a token and not by an id: this package tests them by themselves. */
-    private const INVITATIONS = 'invitations.*';
 
     /** In the names of everything in both workspaces, and not enough to tell which. */
     private const SEARCH = 's-';
@@ -128,9 +125,37 @@ final class PanelIsolation
                     : Assert::assertSame('refused', $own['outcome'], "{$is}, who may not do it, isn't refused.");
             }
 
+            $this->assertInvitations($who, $user, $ours, $theirs);
             foreach ($role === null ? [] : $resources as $key => $class) {
                 $this->assertBody("{$key}, sent by {$who}", $user, $key, $class, $ours, $theirs, $assertUnseen);
             }
+        }
+    }
+
+    /**
+     * The link of an invitation for someone else, whoever has it: it can't be
+     * told from it which workspace it is for, and accepting does what a
+     * revoked one does.
+     *
+     * @param  Side  $ours
+     * @param  Side  $theirs
+     */
+    private function assertInvitations(string $who, ?Authenticatable $user, array $ours, array $theirs): void
+    {
+        $ask = fn (string $method, string $route, string $token): array => $this->attempt($user, [
+            'method' => $method, 'url' => fn (int|string $token): string => $this->url($route, ['token' => $token]), 'data' => fn (): array => [],
+        ], $token, [$ours['workspace'], $theirs['workspace']]);
+
+        $page = $ask('GET', 'invitations.show', $ours['tokens']['open']);
+        Assert::assertNotSame('ok', $page['outcome'], "An invitation for someone else is shown to {$who}.");
+        Assert::assertSame($page, $ask('GET', 'invitations.show', $theirs['tokens']['open']), "An invitation for someone else tells {$who} which workspace it is for.");
+
+        $revoked = $ask('POST', 'invitations.accept', $ours['tokens']['revoked']);
+        foreach ([$ours, $theirs] as $side) {
+            $answer = $ask('POST', 'invitations.accept', $side['tokens']['open']);
+            Assert::assertFalse($answer['changed'], "An invitation for someone else is accepted by {$who}.");
+            Assert::assertNotSame('ok', $answer['outcome'], "An invitation for someone else isn't refused to {$who}.");
+            Assert::assertSame($revoked, $answer, "Accepting an invitation for someone else is answered differently to {$who} than a revoked one.");
         }
     }
 
@@ -236,6 +261,8 @@ final class PanelIsolation
             ...$this->people('workspaces.people.update', 'PUT', Ability::GiveAdmin, ['role' => Role::Admin->value], $ours, $theirs),
             ...$this->people('workspaces.people.destroy', 'DELETE', Ability::RemoveMember, [], $ours, $theirs),
         ];
+        $this->url('invitations.show', ['token' => 'x']); // assertInvitations()
+        $this->url('invitations.accept', ['token' => 'x']);
         $this->url('workspaces.store'); // About nobody's workspace: what it makes is their own.
 
         $resources = [];
@@ -391,7 +418,7 @@ final class PanelIsolation
         foreach (Router::getRoutes()->getRoutes() as $route) {
             /** @var Route $route */
             $name = (string) $route->getName();
-            if (str_starts_with($name, self::NAME) && ! isset($this->seen[$name]) && ! Str::is([...self::HARMLESS, self::INVITATIONS, ...$this->covered], substr($name, strlen(self::NAME)))) {
+            if (str_starts_with($name, self::NAME) && ! isset($this->seen[$name]) && ! Str::is([...self::HARMLESS, ...$this->covered], substr($name, strlen(self::NAME)))) {
                 $forgotten[] = substr($name, strlen(self::NAME));
             }
         }
