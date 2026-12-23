@@ -80,8 +80,8 @@ Needs the owner's go-ahead, because that repository's `AGENTS.md` now says multi
 | 1.3 | Entities, member abilities, features, defaults, overrides, `Saas::for()`, enforcement | **Twenty simultaneous creations with one place left give exactly one.** Same for restore and transfer. Creating outside a transaction fails loudly |
 | 1.4 | Inactive, `Reconcile`, `ActivationChanged` | Lowering then raising a limit returns the same items. `choice` and `staff` items stay off. The event comes once per item, after commit |
 | 1.5 | `saas:on` and `saas:off` for workspaces and entities | A dry run changes nothing. Running twice changes nothing more. On, off, new entities, on again: all are back, none lost. On without preparation: customers get 503, the staff panel and public site work. **One orphan added later by a bulk insert closes nothing**: customers keep working and cannot see it, staff get a notice. A new, empty app is open at once |
-| 1.6 | Customer panel: base provider with `EnsureReady` first, `CustomerResource`, workspaces, invitations, usage, transfer, leave. *Needs 0.4 and the Account fix* | The whole matrix of SPEC 8.2 is tested. A workspace admin cannot touch another admin, the owner or their own role. Expired, reused and wrong-address invitations are refused |
-| 1.7 | Staff plugin: Customers, Workspaces, overrides with reason, Access settings, user deletion | Saving a limit runs `Reconcile` for all owners in a job. No reason, no change. The log shows old, new and reason. A feature switched off for everyone wins over an override. Closing an entity type makes nothing inactive |
+| 1.6 | Customer panel: base provider with `EnsureReady` first, `CustomerResource`, workspaces, invitations, usage, transfer, leave, and their switches on the Access page (SPEC 10.1). *Needs 0.4 and the Account fix* | The whole matrix of SPEC 8.2 is tested. A workspace admin cannot touch another admin, the owner or their own role. Expired, reused and wrong-address invitations are refused |
+| 1.7 | Staff plugin: Customers, Workspaces, overrides with reason, Access settings, user deletion | Saving a limit runs `Reconcile` for all owners in a job. No reason, no change. The log shows old, new and reason. A feature switched off for everyone wins over an override. Closing an entity type makes nothing inactive. Nobody changes their own limits. An owner of a workspace cannot be deleted from any screen |
 | 1.8 | `CustomerTool` and signed links. *Needs 0.5* | Tokens of each kind of SPEC 8.2, removal, and links used by someone else |
 
 ## Phase 2: plans by hand
@@ -89,7 +89,7 @@ Needs the owner's go-ahead, because that repository's `AGENTS.md` now says multi
 | PR | Contents | Accepted when |
 |---|---|---|
 | 2.1 | Products, subscriptions, snapshots, resolution order | Editing a product changes nobody's limits until their next period |
-| 2.2 | `saas:tick`: expiry, grace, trials, override expiry | Running it twice changes nothing. After a week without it, nobody lost access early and grace is full length |
+| 2.2 | `saas:tick`: expiry, grace, trials, override expiry: remove, log and reconcile | Running it twice changes nothing. After a week without it, nobody lost access early and grace is full length |
 | 2.3 | Staff actions: plan, dates, status, grace per user | Each needs its own permission and a reason |
 | 2.4 | Customer page: plan, downgrade, cancel. The Plans page: plans, trials, grace, reminders | Off and on again loses nothing and ends nobody that day. Members and workspace admins see nothing of it |
 | 2.5 | `saas:off` pauses, `saas:on` moves the dates | Thirty days left before, thirty days left after, whatever the time between. Changing only the config value ends nobody |

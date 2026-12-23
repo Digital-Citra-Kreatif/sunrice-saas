@@ -597,7 +597,9 @@ One nullable column says both *whether* and *why*:
 
 Oldest is by `created_at`, and by the key between those of the same moment. So the order is always the same. Raising a limit again brings back what lowering it took. The one exception: when a workspace goes, its places are given to entities that wait in other workspaces, and those keep them when it returns.
 
-Who runs it when nobody saves a workspace or entity: `saas:tick` for an override or plan that expired (PLAN 2.2), and saving the Access settings, with a job for all owners (PLAN 1.7). Until those are there, `saas:on` does it for everyone.
+Who runs it when nobody saves a workspace or entity: saving the Access settings, with a job for all owners, and `saas:tick` for an override or plan that expired (PLAN 2.2). Until that is there, an override that expired is reconciled by the next change to that person's things or limits, by saving a free limit, or by `saas:on --apply-limits`. It gives nothing from the second it expires: only what was in use already stays in use until then.
+
+The job does 50 owners and sends the next one. It goes by the settings of the moment it runs, so it may stop, run again or run twice at once. An owner it fails for is reported and gets a job of their own a minute later. If the settings were saved and the job could not be sent, `saas:on --apply-limits` does the same work.
 
 It locks as in 5.3, is safe to run at any time, and a second run changes nothing. It runs after every change to a plan, status, override, default limit or ownership, and when an entity that is deleted or moved leaves a place that another waits for. It never holds all entities in memory. Lowering a limit for one type took 17 queries for 10 entities and 19 for 1,000, and each further entity type adds about six.
 
@@ -608,7 +610,7 @@ A **closed** type is not a limit: nothing in it becomes inactive, and what is th
 - Switching off sets `choice`, also over `limit`: it stays off until someone switches it on. The place stays free for the one they choose, until the next `Reconcile` gives it to the oldest that waits.
 - Switching on needs a place among what is **in use**, and the ability of section 8.2.
 - Rotating is allowed, and gives no more than was paid for: at no moment is more in use than the limit. It is only possible with entities from before a downgrade. Switched off, they still count for creating, so nobody can add new ones that way.
-- `staff` cannot be switched on by a customer, nor turned into `choice`.
+- `staff` cannot be switched on by a customer, nor turned into `choice`. When staff undo it, the item waits for room like any other. That the customer had switched it off before is not remembered.
 - `inactive_reason` is not saved with the model: the trait refuses that.
 
 **The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed, however often it did in one transaction. Not when only the reason changed, nor when it ended as it began. A hosting app listens and takes the site offline or publishes it again. A listener that fails is reported: it undoes nothing, and the events of the other items are still sent. As everywhere in Laravel, listeners after it do not hear this one event, so a listener that can fail belongs on the queue. Events of two changes shortly after each other can arrive in the other order, so a listener does what `isActive()` says of the model as it is by then. The mode changes what is in use without changing a row, so `saas:on` and `saas:off` send it for everything limits had switched off, each time they run. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
@@ -814,9 +816,9 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way.
 | Case | What happens |
 |---|---|
 | Member only | Membership goes. What they made stays |
-| Owns workspaces | Refused until these are transferred or deleted. The panel's delete dialog can hand them to another user (`Panel::userContent()`) |
+| Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant only that is left, since the package may do nothing there: a user who still owns workspaces from before is refused with a database error |
 | Has invoices | Cannot be deleted. They can be anonymized |
-| Account anonymizes them | Refused while they own workspaces: the listener throws, which undoes it (`account:src/Events/`). Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
+| Account anonymizes them | Refused while they own workspaces: the listener throws, which undoes it (`account:src/Events/`). That listener comes when an Account release has the event: until then staff handle such a request in the admin, where deleting is refused as above. Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
 
 ## 9. Changes by staff
 
@@ -831,12 +833,15 @@ Everything is done from one **Customers** screen: plan, dates, limits with where
 | Override limits and features | `saas.customers.overrides` |
 | Change the grace period of one user | `saas.customers.grace` |
 
-- **A reason is required** for each. The form does not submit without one.
+- **A reason is required** for each, checked on the server. No reason, no change.
+- **Not for yourself.** Nobody changes their own limits, switches their own workspace or gives one to themselves here, super admins included, and not while using the panel as someone else. A colleague does it. The free limits are for everyone, so they also count for staff who are customers.
+- **No role gets these permissions by itself.** Only super admins start with them.
+- **What goes out of use is shown first**, and the server refuses to take more than the person saw. A deliberate choice says "unlimited" or "no end date". A field that is empty or missing is refused.
 - **Before and after** go to the activity log with the reason, in the format its page already shows for settings: `changed`, `values` with `from` and `to`, and `note` (`admin:src/Actions/Settings/SaveSettings.php`, `admin:src/Http/Controllers/ActivityController.php`). Admin's guide asks plugins to keep values out of the log. Limits and dates are the purpose here and are not secret, so this is a deliberate exception.
-- **Retention.** Log lines are pruned after 365 days (`activity.keep_days`), and a failed write to the log is swallowed (`admin:src/Activity/ActivityLog.php`). A SaaS app should set it to `null`.
-- **AI agents** can run these actions with the same permission and required reason. Read-only tokens cannot.
+- **Retention.** Log lines are pruned after 365 days (`activity.keep_days`), so a SaaS app should set it to `null`. Admin swallows a failed write to the log (`admin:src/Activity/ActivityLog.php`). Here the change is then not made. An app that turns the whole log off keeps no line.
+- **AI agents** cannot make these changes yet. When they get tools, these use the same code, so the same permission, reason and limits. Read-only tokens never can.
 
-**Overrides and time.** One that has expired is ignored from that second. The tick then removes it, logs it and reconciles. The form suggests an end date.
+**Overrides and time.** One that has expired is ignored from that second. The tick then removes it, logs it and reconciles. The form suggests an end date a month away. The last day counts in full, in Admin's time zone.
 
 **Overrides and renewal.** A renewal never touches them. They are tied to the user, not the plan. The customer's page and the renewal list show active overrides, so an old favour is not forgotten.
 
@@ -856,7 +861,7 @@ One rule covers every switch: **off stops new use and never takes away what exis
 | **Create workspaces** | on | Customers cannot create any. Staff can | Workspaces stay active. A limit of 0 would switch them off instead, so this is not the same |
 | **Transfer** | on | Customers cannot offer or accept. Staff can | Open offers stop working |
 | **Each entity type** | open | Closed: no new ones, for everyone | Existing ones stay in use and can be edited |
-| **Each feature** | on | Off for everyone, before overrides and plans | **Is taken away.** Saving is refused until staff tick "also for the N paying customers who have it". To retire it gently, take it out of the plans instead |
+| **Each feature** | on | Off for everyone, before overrides and plans | **Is taken away.** The page shows how many people lose it, and saving is refused if it became more. To retire it gently, take it out of the plans instead |
 | **Plans** | off | Everything freezes: no expiry, trials or changes | Subscriptions keep granting what they grant |
 | **Trials** (needs Plans) | on | No new trials | Running trials finish |
 | **Billing** (needs Plans) | off | No new invoices or payments | Payments under way still settle. Paid subscriptions are **held** |
@@ -874,7 +879,7 @@ Routes stay registered, and a switched-off action answers 404, so cached routes 
 
 | Setting | Default | Applies to |
 |---|---|---|
-| Free limits, for each capacity key | 1 workspace, 1 of each type | Everyone without a plan or override, at once. The page shows how many people would go over |
+| Free limits, for each capacity key | 1 workspace, 1 of each type | Everyone without a plan or override: at once for something new, by a job for what is in use. The page shows how many people would go over |
 | Free features | none | The same |
 | Grace days | 7 | Grace that starts after the change. One user's own grace days win |
 | Renewal invoice, days before the end | 7 | From the next run. Issued invoices stay |
@@ -902,7 +907,7 @@ Trial length belongs to each product.
 
 | Staff settings | Developer config or code |
 |---|---|
-| **Access** page (`saas.settings.access`): members, workspaces, transfer, entity types, features, free limits and features | The mode, `SUNRICE_MULTI_TENANT` |
+| **Access** page (`saas.settings.access`): entity types, features, free limits and features. Members, workspaces and transfer join with the customer panel (PLAN 1.6) | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |
@@ -959,14 +964,16 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Screen | Permissions |
 |---|---|
 | Customers | section 9 |
-| Workspaces | `saas.workspaces.view`, `.update` (members, deactivate), `.transfer` |
+| Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
 | Products | `saas.products.view`, `.create`, `.update`, `.delete` |
 | Invoices | `saas.invoices.view`, `.create` (for a plan), `.void` |
 | Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
 | Widgets | Payments to review, renewals due, in grace, held |
 
-`saas.customers.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
+**Customers** are everyone who owns a workspace, is in one or has an override, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
+
+`saas.customers.*`, `saas.workspaces.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 
 ## 13. Compatibility
 

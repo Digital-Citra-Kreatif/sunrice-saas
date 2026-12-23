@@ -21,7 +21,7 @@ This repository is public. Never name clients, private repositories or live site
 - Limits are checked for the workspace's owner, in a transaction, after locking the owner's row. Lock order: users by id, workspace, subscription, invoice, payment.
 - An issued invoice is never edited. Money is a whole number.
 - Manual approval and gateways end in the same `SettlePayment` step, which is safe to repeat.
-- Every change staff make to a customer needs its permission, a reason, and the old and new values in the log.
+- Every change staff make to a customer needs its permission, a reason, and the old and new values in the log. `Staff\StaffChanges` is the only place that makes them.
 - The package never knows what an entity is.
 
 ## How to work
@@ -42,6 +42,7 @@ This repository is public. Never name clients, private repositories or live site
 composer test      # Pest, on SQLite in memory
 composer lint      # Pint (test mode); composer format fixes
 composer analyse   # Larastan, level max
+npm ci && npm run build   # the staff pages, into dist/: commit both
 ```
 
 For MySQL, set `DB_CONNECTION=mysql`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. **Its tables are dropped once at the start**, so use a database of its own. Do run it: a schema change inside a test ends the test's transaction on MySQL only, and `tests/TestCase.php` then fails that test.

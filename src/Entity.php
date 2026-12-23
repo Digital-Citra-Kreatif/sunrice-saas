@@ -60,8 +60,8 @@ final readonly class Entity
         return ($trash ? (new $this->model)->newQueryWithoutScopes() : $this->outOfTrash())->whereNull('workspace_id');
     }
 
-    /** @return Builder<Model> */
-    private function outOfTrash(): Builder
+    /** @return Builder<Model> all that aren't in the trash */
+    public function outOfTrash(): Builder
     {
         $model = new $this->model;
         $trash = self::trashColumn($model);

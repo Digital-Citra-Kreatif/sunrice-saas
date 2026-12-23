@@ -270,7 +270,8 @@ describe('leaving and handing over', function () {
     });
 
     it('keeps an owner from being deleted, and takes a deleted member out', function () {
-        expect(fn () => DB::transaction(fn () => $this->olga->delete()))->toThrow(QueryException::class);
+        expect(fn () => $this->olga->delete())->toThrow(ValidationException::class, 'Olga still owns')
+            ->and(fn () => DB::transaction(fn () => $this->olga->deleteQuietly()))->toThrow(QueryException::class); // and past the model
 
         $this->mira->delete();
         expect(($this->roles)())->toBe([['Adi', 'admin']]);

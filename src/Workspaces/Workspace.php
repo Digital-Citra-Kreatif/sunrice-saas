@@ -58,6 +58,20 @@ final class Workspace extends Model
         return $workspace;
     }
 
+    /**
+     * Makes this person the owner, and the one until now a workspace admin.
+     * It asks nobody: apps use Workspaces::transfer(). It needs the people
+     * and the workspace locked, and Reconcile for both after it.
+     *
+     * @internal
+     */
+    public function handOver(mixed $to): void
+    {
+        $this->members()->where('user_id', $to)->delete();
+        $this->members()->forceCreate(['user_id' => $this->owner_id, 'role' => Role::Admin]);
+        $this->forceFill(['owner_id' => $to])->save();
+    }
+
     /** @return BelongsTo<Model, $this> */
     public function owner(): BelongsTo
     {

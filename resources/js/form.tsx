@@ -1,0 +1,87 @@
+import { t } from '@imajiner/admin-sdk';
+import { Label, Textarea } from '@imajiner/admin-sdk/ui';
+import { TriangleAlert } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
+
+/** How many of each thing a change takes away, by key. */
+export type Impact = Record<string, number>;
+
+export function Field({ id, label, help, error, children }: { id: string; label: string; help?: ReactNode; error?: string; children: ReactNode }) {
+    return (
+        <div className="saas:grid saas:gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            {children}
+            {help && <p className="saas:text-sm saas:text-muted-foreground">{help}</p>}
+            <Problem message={error} />
+        </div>
+    );
+}
+
+export function Problem({ message }: { message?: string }) {
+    return message ? <p role="alert" className="saas:text-sm saas:text-destructive">{message}</p> : null;
+}
+
+/** Every change needs one. */
+export function Reason({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
+    return (
+        <Field id="reason" label={t('Reason')} error={error} help={t('Kept in the activity log with your name. The customer does not see it.')}>
+            <Textarea id="reason" rows={2} maxLength={250} value={value} aria-invalid={error !== undefined} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)} />
+        </Field>
+    );
+}
+
+export function Warning({ children }: { children: ReactNode }) {
+    return (
+        <div role="status" className="saas:flex saas:items-start saas:gap-2 saas:rounded-md saas:bg-amber-500/10 saas:p-3 saas:text-sm saas:text-amber-800 saas:dark:text-amber-300">
+            <TriangleAlert aria-hidden="true" className="saas:mt-0.5 saas:size-4 saas:shrink-0" />
+            <div>{children}</div>
+        </div>
+    );
+}
+
+/**
+ * What the change in this form would take away, asked of the server while it
+ * is filled in. Null until the answer for the form as it is now is there. It
+ * asks again after saving was refused (other `errors`): something may have
+ * changed meanwhile.
+ */
+export function useImpact(url: string, form: Record<string, unknown>, errors: object): Impact | null {
+    const body = JSON.stringify(form);
+    const [answer, setAnswer] = useState<{ body: string; errors: object; impact: Impact } | null>(null);
+
+    useEffect(() => {
+        const request = new AbortController();
+        const timer = window.setTimeout(async () => {
+            try {
+                const token = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length) ?? '';
+                const response = await fetch(url, {
+                    method: 'POST', body, signal: request.signal,
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) },
+                });
+                // Not a form that can be saved yet: saving says what is wrong with it.
+                setAnswer({ body, errors, impact: response.ok ? { ...await response.json() } : {} });
+            } catch {
+                if (!request.signal.aborted) setAnswer({ body, errors, impact: {} });
+            }
+        }, 250);
+
+        return () => {
+            window.clearTimeout(timer);
+            request.abort();
+        };
+    }, [url, body, errors]);
+
+    return answer?.body === body && answer.errors === errors ? answer.impact : null;
+}
+
+/** The number in a field, or null when there is none: never a guess. */
+export function whole(text: string): number | null {
+    return /^\d+$/.test(text.trim()) ? Number(text) : null;
+}
+
+/** "31 March 2027" from "2027-03-31". */
+export function day(date: string): string {
+    const [year = 0, month = 1, dayOfMonth = 1] = date.split('-').map(Number);
+
+    return new Date(year, month - 1, dayOfMonth).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}

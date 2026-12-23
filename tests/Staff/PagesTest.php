@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
+use Sunrice\Admin\Ai\PanelServer;
+use Sunrice\Admin\Ai\Tools\DeleteRecord;
+use Sunrice\Admin\Ai\Tools\RunAction;
+use Sunrice\Admin\Panel;
+use Workbench\App\Models\User;
+
+beforeEach(function () {
+    settings(['freeLimits' => ['workspaces' => 3, 'sites' => 3]]);
+    $this->rina = staff('Rina', 'saas.customers.view', 'saas.workspaces.view');
+    $this->names = fn (string $url, string $list): array => array_column($this->actingAs($this->rina)->get($url)->assertOk()->inertiaProps($list)['rows'], 'name');
+});
+
+it('lists customers: owners, members, people with a limit of their own and new accounts, and no other staff', function () {
+    $olga = user('Olga');
+    $bakery = workspaces()->create($olga, 'Bakery');
+    admit(user('Mira'), $bakery);
+    override(staff('Nina'), 'sites', 5);
+    staff('Tom');
+    user('Vera')->assignRole(Role::findOrCreate('editor')->givePermissionTo('sunrice.access'));
+    user('Wim')->assignRole(Role::findOrCreate('super-admin'));
+    user('Xeno');
+
+    expect(($this->names)('/admin/saas/customers', 'customers'))->toBe(['Mira', 'Nina', 'Olga', 'Xeno'])
+        ->and(($this->names)('/admin/saas/customers?own=1', 'customers'))->toBe(['Nina'])
+        ->and(($this->names)('/admin/saas/customers?search=OLGA', 'customers'))->toBe(['Olga'])
+        ->and(($this->names)('/admin/saas/customers?search=tom', 'customers'))->toBe([])
+        ->and(($this->names)('/admin/saas/customers?search=%25', 'customers'))->toBe([]);
+});
+
+it('counts what each has, without the trash', function () {
+    $bakery = workspaces()->create(user('Olga'), 'Bakery');
+    site('One', $bakery)->delete();
+    inactive(site('Two', $bakery), 'choice');
+    site('Three', $bakery);
+    $row = $this->actingAs($this->rina)->get('/admin/saas/customers')->inertiaProps('customers')['rows'][0];
+
+    expect([$row['workspaces'], $row['usage'], $row['own']])->toBe([1, ['sites' => ['total' => 2, 'inUse' => 1]], false]);
+    $this->get("/admin/saas/customers/{$row['id']}")->assertInertia(fn ($page) => $page
+        ->where('limits.1', ['key' => 'sites', 'label' => 'Sites', 'limit' => 3, 'free' => 3, 'total' => 2, 'inUse' => 1, 'own' => null]));
+});
+
+it('finds workspaces by name, address and owner, and those not in use', function () {
+    inactive(workspaces()->create(user('Olga'), 'Bakery'), 'staff');
+    workspaces()->create(user('Ben'), 'Garden');
+
+    expect(($this->names)('/admin/saas/workspaces', 'workspaces'))->toBe(['Bakery', 'Garden'])
+        ->and(($this->names)('/admin/saas/workspaces?search=ben@', 'workspaces'))->toBe(['Garden'])
+        ->and(($this->names)('/admin/saas/workspaces?state=off', 'workspaces'))->toBe(['Bakery'])
+        ->and(($this->names)('/admin/saas/workspaces?state=on&search=bakery', 'workspaces'))->toBe([]);
+    $this->get('/admin/saas/workspaces?state=maybe')->assertSessionHasErrors('state');
+});
+
+it('asks the database as often for many rows as for one', function () {
+    $count = function (string $url): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($this->rina)->get($url)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $first = workspaces()->create(user('Olga'), 'Bakery');
+    $pages = ['/admin/saas/customers', "/admin/saas/customers/{$first->owner_id}", '/admin/saas/workspaces', "/admin/saas/workspaces/{$first->id}"];
+    array_map($count, $pages); // what is read once
+    $one = array_map($count, $pages);
+    foreach (range(1, 20) as $i) {
+        $user = user("Customer {$i}");
+        site("Site {$i}", workspaces()->create($user, "Workspace {$i}"));
+        admit($user, $first);
+        override($user, 'sites', 10);
+    }
+
+    // The people in it, and the one who gave the limit, each in one query more.
+    foreach (array_map($count, $pages) as $i => $many) {
+        expect($many)->toBeLessThanOrEqual($one[$i] + 2);
+    }
+});
+
+it('hides its pages while a table is missing, and leaves the rest of the panel', function () {
+    $nav = fn (): string => (string) json_encode(app(Panel::class)->navigationFor($this->rina));
+    expect($nav())->toContain('saas\/customers');
+    Schema::shouldReceive('hasTable')->andReturnFalse();
+
+    expect($nav())->not->toContain('saas\/customers');
+    $this->actingAs($this->rina)->get('/admin/saas/customers')->assertNotFound();
+});
+
+describe('deleting a user who owns a workspace', function () {
+    beforeEach(function () {
+        $this->artisan('migrate')->assertSuccessful();
+        $this->olga = user('Olga');
+        foreach (['Bakery', 'Garden'] as $name) {
+            workspaces()->create($this->olga, $name);
+        }
+        $this->actingAs(user('Sari')->assignRole('super-admin'));
+        $this->message = 'Olga still owns Bakery, Garden, so this account can\'t be deleted. Give each workspace to someone else first: Workspaces, open it, Transfer.';
+        $this->stays = fn () => expect(User::query()->whereKey($this->olga->id)->exists())->toBeTrue();
+    });
+
+    it('is refused on the Users screen, whatever is chosen for their content', function (string $content) {
+        $heir = user('Ben');
+        $this->post("/admin/users/{$this->olga->id}/actions/delete", ['content' => $content, 'heir' => $heir->id])->assertSessionHas('error', $this->message);
+        ($this->stays)();
+        expect($heir->id)->not->toBe($this->olga->id)->and(DB::table('saas_workspaces')->where('owner_id', $this->olga->id)->count())->toBe(2);
+    })->with(['reassign', 'keep', 'delete']);
+
+    it('is refused in bulk, for everyone who was selected', function () {
+        $ben = user('Ben');
+        $this->post('/admin/users/bulk', ['action' => 'delete', 'ids' => [$ben->id, $this->olga->id], 'content' => 'keep'])->assertSessionHas('error', $this->message);
+        ($this->stays)();
+        expect(User::query()->whereKey($ben->id)->exists())->toBeTrue();
+    });
+
+    it('is refused to an AI agent, by either tool', function () {
+        foreach ([[DeleteRecord::class, ['id' => (string) $this->olga->id]], [RunAction::class, ['action' => 'delete', 'ids' => [(string) $this->olga->id]]]] as [$tool, $more]) {
+            PanelServer::actingAs(auth()->user())->tool($tool, ['resource' => 'users', ...$more])->assertHasErrors()->assertSee('delete it in the admin');
+            ($this->stays)();
+        }
+    });
+
+    it('is refused in any code that deletes the model, and by the database for what goes around it', function () {
+        expect(fn () => $this->olga->delete())->toThrow(ValidationException::class, $this->message)
+            ->and(fn () => $this->olga->forceDelete())->toThrow(ValidationException::class)
+            ->and(fn () => DB::transaction(fn () => User::query()->whereKey($this->olga->id)->delete()))->toThrow(QueryException::class);
+        ($this->stays)();
+    });
+
+    it('works once someone else has the workspaces', function () {
+        user('Ben');
+        foreach (DB::table('saas_workspaces')->pluck('id') as $id) {
+            $this->post("/admin/saas/workspaces/{$id}/transfer", ['email' => 'ben@example.com', 'reason' => 'Olga leaves'])->assertSessionHasNoErrors();
+        }
+        $this->post("/admin/users/{$this->olga->id}/actions/delete", ['content' => 'keep'])->assertSessionHasNoErrors();
+        expect(User::query()->whereKey($this->olga->id)->exists())->toBeFalse()
+            ->and(DB::table('saas_members')->count())->toBe(0);
+    });
+});

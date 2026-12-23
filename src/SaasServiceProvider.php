@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
+use Sunrice\Saas\Workspaces\OwnerStays;
 
 /**
  * Whatever is registered here is also there in single tenant, where the
@@ -26,9 +28,11 @@ final class SaasServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         if ($this->app->runningInConsole()) {
             $this->commands([OnCommand::class, OffCommand::class]);
+            $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
+            Event::listen('eloquent.deleting: *', OwnerStays::deleting(...));
         }
     }
 }

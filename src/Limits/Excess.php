@@ -13,8 +13,8 @@ use Sunrice\Saas\Workspaces\Workspace;
 
 /**
  * What an owner has in use and may not have, by the limits of multi-tenant
- * and also before it is on. For saas:on, so that nobody loses something in
- * use because the mode was turned on.
+ * and also before it is on. For saas:on and the changes of staff, so that
+ * nobody loses something in use that no one was told about.
  *
  * @internal
  */
@@ -26,13 +26,15 @@ final class Excess
      * @param  mixed  $owner  the key of a user
      * @param  list<string>|null  $kept  the keys whose limit is raised first, null for all: of
      *                                   those only what is in a workspace that isn't in use is lost
+     * @param  array<string, int|null>  $instead  the limits to go by, where theirs is about to change
+     * @param  list<int>  $and  the ids of workspaces they are about to get
      * @return array<string, int> only what there is
      */
-    public static function of(mixed $owner, ?array $kept = []): array
+    public static function of(mixed $owner, ?array $kept = [], array $instead = [], array $and = []): array
     {
         $allowance = new Allowance($owner);
-        $limit = fn (string $key, int $now): int => max($kept === null || in_array($key, $kept, true) ? $now : 0, $allowance->limitOnceOn($key) ?? PHP_INT_MAX);
-        $all = $allowance->workspaces();
+        $limit = fn (string $key, int $now): int => max($kept === null || in_array($key, $kept, true) ? $now : 0, (array_key_exists($key, $instead) ? $instead[$key] : $allowance->limitOnceOn($key)) ?? PHP_INT_MAX);
+        $all = [...$allowance->workspaces(), ...$and];
         $active = Workspace::query()->whereKey($all)->whereNull('inactive_reason')->count();
         $room = $limit('workspaces', $active);
         $inUse = self::inUse($all, $room);
