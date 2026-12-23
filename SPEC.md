@@ -346,9 +346,9 @@ An invitation is a member row without a user. Its signed link is valid for seven
 | Column | Notes |
 |---|---|
 | `user_id`, `key` | unique together. A capacity key, a feature key or `grace_days` |
-| `value` | null = unlimited. Features use 0 and 1 |
+| `value` | null = unlimited, and only when it is written: left out, it is 0. Features use 0 and 1: anything else is off |
 | `expires_at` | null = until removed |
-| `reason`, `created_by` | for staff only |
+| `reason`, `created_by` | for staff only. A reason is required |
 
 **`saas_products`**
 
@@ -426,9 +426,9 @@ In single tenant every limit is unlimited and every feature allowed. In multi-te
 
 Step 1 comes first because it is for a feature that must stop: broken, unsafe or discontinued. Staff who want one customer to keep it leave the feature on and take it out of the plans. Section 10.1 says how paying customers are protected.
 
-An entity type that is **closed** is not a limit. New ones cannot be created, `remaining()` is 0, and the limit stays what it was. So nothing becomes inactive.
+An entity type that is **closed** is not a limit. New ones cannot be created, `remaining()` is 0, and the limit stays what it was. So nothing becomes inactive. Restoring, moving to another owner and a transfer need room too, so they wait until the type is open again.
 
-Limits are never added together. `null` is unlimited. A key nobody defined is 0 or off, so a forgotten limit blocks instead of leaking.
+Limits are never added together. `null` is unlimited. A key nobody declared is 0 or off, also when an override names it, and so is a value that is not a whole number. A forgotten limit blocks instead of leaking.
 
 ### 5.2 The API
 
@@ -445,6 +445,10 @@ $plan->remaining('sites');    // 3
 $plan->allows('custom_domain');
 
 $site->plan()->allows('custom_domain');   // works without a workspace, in single tenant too
+
+// May this person do it? Asked of the entity, or of the workspace when there is none yet
+$site->allows($user, EntityAbility::Delete);
+$workspace->allowsEntity($user, 'sites', EntityAbility::Create);
 ```
 
 The entity model uses one trait, `BelongsToWorkspace`: the relation, `active()`, `accessibleTo($user)` and enforcement. Creating over the limit throws `LimitReached`. It extends `ValidationException`, so forms, HTTP and MCP tools already show it properly. Only the owner is told numbers. Others read: "This workspace cannot take more sites. Ask its owner."
@@ -459,9 +463,12 @@ Counting and then inserting lets two requests both take the last place. So creat
 2. Count with a locking read. MySQL's default isolation would otherwise count from an old snapshot.
 3. Refuse or save.
 
+- The trait checks right before the row is written, after every listener, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
 - Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it.
-- Bulk inserts skip model events and are not checked. This is documented, and import code must use the API.
+- Writes that go past the model (`insert()`, `upsert()`, `update()` on a query) are not checked. This is documented, and import code must save models.
+- Counting none locks the place in the index where the next new customer's first would go. Two new customers adding their first entity at the same moment can then deadlock, and MySQL ends one of them: nothing wrong is stored, and a transaction that may try again (`DB::transaction(..., 3)`) succeeds. Creating a workspace writes first and counts after, in its own transaction, so sign-ups do not meet this.
+- A new, restored or moved entity needs a workspace that is active. If the workspace changed hands since the transaction began, the write is refused and can be tried again.
 
 **What counts.** Creating counts everything that exists, active or not, but not what is in the trash. Otherwise someone could switch items off and keep adding. Activating counts active items only.
 
@@ -687,7 +694,7 @@ The first draft gave members the same rights as owners on entities. That is too 
 Saas::entity('sites', Site::class, 'Sites', member: ['view', 'update']);   // the default
 ```
 
-An app can shorten it, or lengthen it on purpose with `create`, `delete` and `export`. It cannot be changed in settings, because it is part of what the product promises its customers. An existing app whose members can already do more states that list, so nobody loses anything.
+An app can shorten it, or lengthen it on purpose with `create`, `delete` and `export`. Whoever may do something must also `view`; with an empty list the type is not there for members at all. Deleting for good and moving stay the owner's. It cannot be changed in settings, because it is part of what the product promises its customers. An existing app whose members can already do more states that list, so nobody loses anything.
 
 ### 8.4 Refused unless declared
 

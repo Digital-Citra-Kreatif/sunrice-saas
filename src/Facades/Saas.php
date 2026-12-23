@@ -9,8 +9,12 @@ use Illuminate\Support\Facades\Facade;
 /**
  * @method static bool multiTenant()
  * @method static \Sunrice\Admin\Panel staff(\Sunrice\Admin\Panel $panel)
- * @method static void entity(string $key, string $model)
- * @method static array<string, class-string<\Illuminate\Database\Eloquent\Model>> entities()
+ * @method static void entity(string $key, string $model, ?string $label = null, list<string> $member = ['view', 'update'])
+ * @method static void feature(string $key, ?string $label = null)
+ * @method static array<string, \Sunrice\Saas\Entity> entities()
+ * @method static array<string, string> features()
+ * @method static \Sunrice\Saas\Entity entityOf(\Illuminate\Database\Eloquent\Model $model)
+ * @method static \Sunrice\Saas\Limits\Allowance for(?\Illuminate\Database\Eloquent\Model $owner)
  *
  * @see \Sunrice\Saas\Saas
  *

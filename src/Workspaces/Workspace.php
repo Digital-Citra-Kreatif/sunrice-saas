@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Carbon;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Facades\Saas;
 
 /**
  * Its owner, address and state are never mass assigned. Who belongs to it
@@ -62,7 +63,7 @@ final class Workspace extends Model
     {
         $id = $query->getModel()->getQualifiedKeyName();
 
-        return Access::narrow($query, fn (Query $rows) => $rows->whereIn($id, Access::workspaces($user)));
+        return Access::narrow($query, fn (Query $rows) => $rows->whereIn($id, Access::workspaces($user, Ability::View->roles())));
     }
 
     /** Their role here now, or null when they don't belong here. */
@@ -78,5 +79,17 @@ final class Workspace extends Model
         $role = Access::role($user, $workspace);
 
         return $workspace !== null && $role !== null && $ability->isFor($role, $workspace->isActive());
+    }
+
+    /** Whether they may do this now with the entities of this type here: add one, export the list. */
+    public function allowsEntity(?Authenticatable $user, string $entity, EntityAbility $ability): bool
+    {
+        $workspace = $this->fresh();
+        $role = Access::role($user, $workspace);
+        $type = Saas::entities()[$entity] ?? null;
+
+        return $workspace !== null && $role !== null && $type !== null
+            && in_array($role, $type->roles($ability), true)
+            && ($workspace->isActive() || ! $ability->needsActiveWorkspace());
     }
 }

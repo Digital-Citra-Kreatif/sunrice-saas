@@ -58,10 +58,10 @@ it('changes nothing in an app in single tenant', function () {
 
     $with = appearance($sari);
 
-    // The two empty tables are the only difference.
+    // The three empty tables are the only difference.
     expect(array_values(array_diff($with['migrations'], $without['migrations'])))->toHaveCount(1)
-        ->and(array_values(array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_workspaces'])
-        ->and(Workspace::query()->count() + Member::query()->count())->toBe(0);
+        ->and(array_values(array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_overrides', 'saas_workspaces'])
+        ->and(Workspace::query()->count() + Member::query()->count() + DB::table('saas_overrides')->count())->toBe(0);
     unset($with['migrations'], $without['migrations']);
 
     expect($without['routes'])->not->toBeEmpty()

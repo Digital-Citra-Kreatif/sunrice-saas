@@ -32,7 +32,7 @@ beforeEach(function () {
     $this->budi = user('Budi');
     $this->garage = workspaces()->create($this->budi, 'Garage');
     [$this->bread, $this->cars] = [site('Bread', $this->bakery), site('Cars', $this->garage)];
-    site('Orphan');
+    orphan('Orphan');
     $this->names = fn ($query): array => $query->get()->pluck('name')->sort()->values()->all();
 });
 

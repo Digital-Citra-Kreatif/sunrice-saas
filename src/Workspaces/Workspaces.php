@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Limits\LimitReached;
 
 /**
  * Everything that changes who belongs to a workspace. Each change runs in a
@@ -40,13 +43,18 @@ final class Workspaces
 
             $address = Str::limit(Str::slug($name), 80, '') ?: 'workspace';
             $slug = $address;
-            while (true) {
+            do {
                 try {
-                    return Workspace::query()->forceCreate(['owner_id' => $person->getKey(), 'name' => $name, 'slug' => $slug]);
+                    $workspace = Workspace::query()->forceCreate(['owner_id' => $person->getKey(), 'name' => $name, 'slug' => $slug]);
                 } catch (UniqueConstraintViolationException) {
                     $slug = $address.'-'.random_int(1000, 999_999);
                 }
-            }
+            } while (! isset($workspace));
+
+            // After it is written: counting none locks the place where the next new customer's would go.
+            (new Allowance($person->getKey(), locked: true))->requireRoom('workspaces', 'name', $owner, written: true);
+
+            return $workspace;
         }, 3);
     }
 
@@ -127,7 +135,11 @@ final class Workspaces
             ->where('user_id', Access::id($user))->delete());
     }
 
-    /** Makes an accepted member the owner. The owner until now becomes a workspace admin. */
+    /**
+     * Makes an accepted member the owner. They need room for the workspace
+     * and everything in it, active or not. The owner until now becomes a
+     * workspace admin.
+     */
     public function transfer(?Authenticatable $owner, Workspace $workspace, int $member): void
     {
         $user = app(Panel::class)->getUserModel()::query()
@@ -138,6 +150,7 @@ final class Workspaces
             if (! $user instanceof Authenticatable || Access::role($user, $workspace, lock: true) === null) {
                 throw ValidationException::withMessages(['member' => __('This person cannot take over the workspace now.')]);
             }
+            $this->requireRoomFor($workspace, new Allowance($user->getKey(), locked: true));
 
             $before = $workspace->owner_id;
             $row->delete();
@@ -171,6 +184,21 @@ final class Workspaces
 
             return $change($locked, $require);
         }, 3);
+    }
+
+    /** Says only that there is no room: how much they have is not for the one who offers. */
+    private function requireRoomFor(Workspace $workspace, Allowance $allowance): void
+    {
+        $needed = ['workspaces' => 1];
+        foreach (Saas::entities() as $key => $entity) {
+            $needed[$key] = $entity->existing([$workspace->id])->lockForUpdate()->count();
+        }
+        foreach (array_filter($needed) as $key => $places) {
+            $remaining = $allowance->remaining($key);
+            if ($remaining !== null && $remaining < $places) {
+                throw LimitReached::withMessages(['member' => __('This person has no room for the workspace and everything in it.')]);
+            }
+        }
     }
 
     /** @param  Closure(Ability): void  $require */

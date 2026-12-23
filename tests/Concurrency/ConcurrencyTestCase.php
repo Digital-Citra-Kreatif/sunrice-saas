@@ -34,7 +34,9 @@ abstract class ConcurrencyTestCase extends MultiTenantTestCase
     {
         if ($this->app !== null) {
             $people = User::query()->where('email', 'like', '%@race.example.com')->pluck('id');
-            DB::table('saas_workspaces')->whereIn('owner_id', $people)->delete();
+            $workspaces = DB::table('saas_workspaces')->whereIn('owner_id', $people);
+            DB::table('sites')->whereIn('workspace_id', $workspaces->clone()->select('id'))->delete();
+            $workspaces->delete();
             User::query()->whereKey($people)->delete();
         }
         parent::tearDown();

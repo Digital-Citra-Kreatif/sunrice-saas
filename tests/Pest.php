@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Tests\Concurrency\ConcurrencyTestCase;
 use Sunrice\Saas\Tests\MultiTenantTestCase;
 use Sunrice\Saas\Tests\TestCase;
@@ -13,7 +15,9 @@ use Workbench\App\Models\Site;
 use Workbench\App\Models\User;
 
 pest()->extend(TestCase::class)->in('Feature');
-pest()->extend(MultiTenantTestCase::class)->in('Workspaces');
+// Who may do what, whatever the limits: tests/Limits is about those.
+pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]))->in('Workspaces');
+pest()->extend(MultiTenantTestCase::class)->in('Limits');
 pest()->extend(ConcurrencyTestCase::class)->in('Concurrency');
 
 /** Someone with a verified address: ana@example.com for "Ana". */
@@ -36,7 +40,25 @@ function admit(User $user, Workspace $workspace, Role $role = Role::Member): int
     return $id;
 }
 
-function site(string $name, ?Workspace $workspace = null): Site
+function site(string $name, Workspace $workspace): Site
 {
-    return Site::query()->create(['name' => $name, 'workspace_id' => $workspace?->id]);
+    return Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]);
+}
+
+/** What staff decide for everyone. */
+function settings(array $values): void
+{
+    app(AccessSettings::class)->fill($values)->save();
+}
+
+/** What staff decide for one person. */
+function override(User $user, string $key, mixed $value, ?DateTimeInterface $until = null): void
+{
+    DB::table('saas_overrides')->updateOrInsert(['user_id' => $user->id, 'key' => $key], ['value' => $value, 'expires_at' => $until, 'reason' => 'A test']);
+}
+
+/** A row as a bulk import leaves it: past the model. */
+function orphan(string $name): Site
+{
+    return Site::query()->findOrFail(DB::table('sites')->insertGetId(['name' => $name]));
 }

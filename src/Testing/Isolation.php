@@ -24,6 +24,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Ability;
+use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
 use Sunrice\Saas\Workspaces\Workspaces;
@@ -39,11 +40,14 @@ use Throwable;
  *         ->read('site search', fn (?User $user) => $search->run($user, 'a'))
  *         ->find('open a site', 'sites', fn (?User $user, int|string $id) => $sites->open($user, $id))
  *         ->action('invite', Ability::Invite, fn (?User $user, Workspace $workspace) => $workspaces->invite(...))
+ *         ->action('new site', EntityAbility::Create, fn (?User $user, Workspace $workspace) => $sites->create($user, $workspace, 'x'), of: 'sites')
+ *         ->entityAction('delete a site', 'sites', EntityAbility::Delete, fn (?User $user, int|string $id) => $sites->delete($user, $id))
  *         ->assertIsolated();
  *
  * Put the marker given as the name in every text of the entity. An entity
  * type of the app that isn't named fails, and so does an action without an
- * ability. It needs multi-tenant and leaves no rows behind.
+ * ability. Its people have no limits. It needs multi-tenant and leaves no
+ * rows behind.
  *
  * @api
  */
@@ -58,7 +62,7 @@ final class Isolation
     /** @var array<string, array{string, Closure}> */
     private array $finds = [];
 
-    /** @var array<string, array{Ability|null, Closure}> */
+    /** @var array<string, array{Ability|EntityAbility|null, Closure, string|null, int|null}> with the type, and which one of it (live, trashed) */
     private array $actions = [];
 
     private function __construct()
@@ -99,10 +103,25 @@ final class Isolation
         return $this;
     }
 
-    /** @param  Closure(Authenticatable|null, Workspace): mixed  $action  does it in this workspace, with valid input */
-    public function action(string $name, ?Ability $ability, Closure $action): self
+    /**
+     * @param  Closure(Authenticatable|null, Workspace): mixed  $action  does it in this workspace, with valid input
+     * @param  string|null  $of  the key of the entity type, for an EntityAbility
+     */
+    public function action(string $name, Ability|EntityAbility|null $ability, Closure $action, ?string $of = null): self
     {
-        $this->actions[$name] = [$ability, $action];
+        $this->actions[$name] = [$ability, $action, $of, null];
+
+        return $this;
+    }
+
+    /**
+     * @param  string  $of  the key of the entity type
+     * @param  Closure(Authenticatable|null, int|string): mixed  $action  does it with the one that has this id, with valid input
+     * @param  bool  $trashed  give it one from the trash, to restore or delete for good
+     */
+    public function entityAction(string $name, string $of, ?EntityAbility $ability, Closure $action, bool $trashed = false): self
+    {
+        $this->actions[$name] = [$ability, $action, $of, (int) $trashed];
 
         return $this;
     }
@@ -111,8 +130,9 @@ final class Isolation
     {
         Assert::assertTrue(Saas::multiTenant(), 'Isolation is tested in multi-tenant.');
         Assert::assertSame([], array_values(array_diff(array_keys(Saas::entities()), array_keys($this->entities))), 'These entity types have no case in the isolation test.');
-        foreach ($this->actions as $name => [$ability]) {
+        foreach ($this->actions as $name => [$ability, , $of]) {
             Assert::assertNotNull($ability, "The action \"{$name}\" names no ability.");
+            Assert::assertSame($ability instanceof EntityAbility, isset($this->entities[$of]), "The action \"{$name}\" needs an entity type with an EntityAbility, and only then.");
         }
 
         DB::beginTransaction();
@@ -159,13 +179,13 @@ final class Isolation
         $ids = ['workspaces' => [$workspace->id]];
         $gone = ['workspaces' => $ghost->id];
         foreach ($this->entities as $key => $create) {
-            $ids[$key] = [$this->key($create($workspace, $marker))];
-            $extra = $create($workspace, $marker);
+            $ids[$key] = [$this->key($create($workspace, "{$marker}-{$key}"))];
+            $extra = $create($workspace, "{$marker}-{$key}");
             Assert::assertInstanceOf(Model::class, $extra);
             if (in_array(SoftDeletes::class, class_uses_recursive($extra), true)) {
                 $extra->delete();
                 $ids[$key][] = $this->key($extra);
-                $extra = $create($workspace, $marker);
+                $extra = $create($workspace, "{$marker}-{$key}");
                 Assert::assertInstanceOf(Model::class, $extra);
             }
             $gone[$key] = $this->key($extra);
@@ -235,8 +255,8 @@ final class Isolation
     private function readAll(?Authenticatable $user): array
     {
         $reads = $this->reads;
-        foreach (array_intersect_key(Saas::entities(), $this->entities) as $key => $model) {
-            $reads["{$key}, trash included"] = fn (?Authenticatable $user): mixed => $this->accessible($model, $user)->withoutGlobalScopes()->get();
+        foreach (array_intersect_key(Saas::entities(), $this->entities) as $key => $entity) {
+            $reads["{$key}, trash included"] = fn (?Authenticatable $user): mixed => $this->accessible($entity->model, $user)->withoutGlobalScopes()->get();
         }
 
         return array_map(fn (Closure $read): array => $this->ask(fn (): mixed => $read($user)), $reads);
@@ -260,6 +280,11 @@ final class Isolation
             } elseif (! in_array($role, Ability::SeeContacts->roles(), true)) {
                 Assert::assertStringNotContainsString("private-{$ours['marker']}", $answer[1], "{$is} shows an email address or invitation.");
             }
+            foreach (array_keys($this->entities) as $key) {
+                if ($role !== null && ! $this->sees($role, $key)) {
+                    Assert::assertStringNotContainsString("{$ours['marker']}-{$key}", $answer[1], "{$is} shows an entity type that isn't for them.");
+                }
+            }
         }
     }
 
@@ -270,18 +295,19 @@ final class Isolation
     private function assertFinds(string $who, ?Authenticatable $user, ?Role $role, array $ours, array $theirs): void
     {
         $finds = $this->finds;
-        foreach (array_intersect_key(Saas::entities(), $this->entities) as $key => $model) {
-            $finds["{$key} by id"] = [$key, fn (?Authenticatable $user, int|string $id): mixed => $this->accessible($model, $user)->findOrFail($id)];
+        foreach (array_intersect_key(Saas::entities(), $this->entities) as $key => $entity) {
+            $finds["{$key} by id"] = [$key, fn (?Authenticatable $user, int|string $id): mixed => $this->accessible($entity->model, $user)->findOrFail($id)];
         }
 
         foreach ($finds as $name => [$of, $find]) {
             $open = fn (int|string $id): array => $this->ask(fn (): mixed => $find($user, $id), $id);
             $missing = $open($ours['gone'][$of]);
-            if ($role !== null) {
+            $sees = $role !== null && $this->sees($role, $of);
+            if ($sees) {
                 Assert::assertSame(200, $open($ours['ids'][$of][0])[0], "\"{$name}\" doesn't open for {$who}, who belongs there.");
             }
             $foreign = match (true) {
-                $role !== null => $theirs['ids'][$of],
+                $sees => $theirs['ids'][$of],
                 $who === 'the owner of another workspace' => $ours['ids'][$of],
                 default => [...$ours['ids'][$of], ...$theirs['ids'][$of]],
             };
@@ -292,39 +318,51 @@ final class Isolation
     }
 
     /**
-     * @param  array{workspace: Workspace, ghost: Workspace}  $ours
-     * @param  array{workspace: Workspace, ghost: Workspace}  $theirs
+     * @param  array{workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace}  $ours
+     * @param  array{workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace}  $theirs
      */
     private function assertActions(string $who, ?Authenticatable $user, ?Role $role, array $ours, array $theirs): void
     {
-        $others = $who === 'the owner of another workspace' ? [$ours['workspace']] : [$theirs['workspace']];
-        if ($role === null && $who !== 'the owner of another workspace') {
-            $others[] = $ours['workspace'];
-        }
-
-        foreach ($this->actions as $name => [$ability, $action]) {
+        foreach ($this->actions as $name => [$ability, $action, $of, $which]) {
             $is = "\"{$name}\", done by {$who}";
-            [$missing] = $this->attempt($action, $user, $ours['ghost'], []);
-            foreach ($others as $workspace) {
-                [$answer, $changed] = $this->attempt($action, $user, $workspace, [$ours['workspace'], $theirs['workspace']]);
+            if ($which !== null) {
+                Assert::assertArrayHasKey($which, $ours['ids'][$of], "\"{$name}\" is about the trash, which \"{$of}\" doesn't have.");
+            }
+            $do = fn (Workspace|int|string $target, Workspace ...$watched): array => $this->attempt($action, $user, $target, array_values($watched));
+            $both = [$ours['workspace'], $theirs['workspace']];
+            $sees = $role !== null && ($which === null || $this->sees($role, (string) $of));
+
+            [$missing] = $do($which === null ? $ours['ghost'] : $ours['gone'][$of]);
+            $others = $who === 'the owner of another workspace' ? [$ours] : ($sees ? [$theirs] : [$theirs, $ours]);
+            foreach ($others as $side) {
+                [$answer, $changed] = $do($which === null ? $side['workspace'] : $side['ids'][$of][$which], ...$both);
                 Assert::assertFalse($changed, "{$is}, changes a workspace they don't belong to.");
                 Assert::assertSame(404, $answer[0], "{$is} in a workspace they don't belong to, isn't \"not found\".");
-                Assert::assertSame($missing, $answer, "{$is}, answers differently for a workspace they may not see than for one that doesn't exist.");
+                Assert::assertSame($missing, $answer, "{$is}, answers differently for what they may not see than for what doesn't exist.");
             }
-            if ($role === null || $ability === null) {
+            if (! $sees || $ability === null) {
                 continue;
             }
 
-            if ($ability->isFor($role, active: true)) {
-                [$answer, $changed] = $this->attempt($action, $user, $ours['workspace'], [$theirs['workspace']]);
+            $own = $which === null ? $ours['workspace'] : $ours['ids'][$of][$which];
+            if (in_array($role, $ability instanceof Ability ? $ability->roles() : Saas::entities()[$of]->roles($ability), true)) {
+                [$answer, $changed] = $do($own, $theirs['workspace']);
                 Assert::assertSame(200, $answer[0], "{$is}, who may do it, is refused: {$answer[1]}");
                 Assert::assertFalse($changed, "{$is}, changes another workspace too.");
             } else {
-                [$answer, $changed] = $this->attempt($action, $user, $ours['workspace'], [$ours['workspace'], $theirs['workspace']]);
+                [$answer, $changed] = $do($own, ...$both);
                 Assert::assertFalse($changed, "{$is}, who may not do it, changes something.");
                 Assert::assertSame(403, $answer[0], "{$is}, who may not do it, isn't refused.");
             }
         }
+    }
+
+    /** Whether this role sees entities of this type ("workspaces" everyone does). */
+    private function sees(Role $role, string $of): bool
+    {
+        $entity = Saas::entities()[$of] ?? null;
+
+        return $entity === null || in_array($role, $entity->roles(EntityAbility::View), true);
     }
 
     /**
@@ -333,12 +371,12 @@ final class Isolation
      * @param  list<Workspace>  $watched
      * @return array{array{int, string}, bool}
      */
-    private function attempt(Closure $action, ?Authenticatable $user, Workspace $workspace, array $watched): array
+    private function attempt(Closure $action, ?Authenticatable $user, Workspace|int|string $target, array $watched): array
     {
         DB::beginTransaction();
         try {
             $before = $this->rows($watched);
-            $answer = $this->ask(fn (): mixed => $action($user, clone $workspace), $workspace->id);
+            $answer = $this->ask(fn (): mixed => $action($user, is_object($target) ? clone $target : $target), is_object($target) ? $target->id : $target);
 
             return [$answer, $this->rows($watched) !== $before];
         } finally {
@@ -354,8 +392,8 @@ final class Isolation
     {
         $ids = array_map(fn (Workspace $workspace): int => $workspace->id, $workspaces);
         $queries = [DB::table('saas_workspaces')->whereIn('id', $ids)->orderBy('id'), DB::table('saas_members')->whereIn('workspace_id', $ids)->orderBy('id')];
-        foreach (Saas::entities() as $class) {
-            $model = new $class;
+        foreach (Saas::entities() as $entity) {
+            $model = new $entity->model;
             $queries[] = DB::table($model->getTable())->whereIn('workspace_id', $ids)->orderBy($model->getKeyName());
         }
 
@@ -415,6 +453,9 @@ final class Isolation
             'name' => $name, 'email' => $email ?? Str::lower(Str::random(16)).'@example.com', 'password' => Str::random(20), 'email_verified_at' => now(),
         ]);
         Assert::assertInstanceOf(Authenticatable::class, $user);
+        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
+            DB::table('saas_overrides')->insert(['user_id' => $user->getKey(), 'key' => $key, 'value' => null, 'reason' => 'Isolation test']);
+        }
 
         return $user;
     }

@@ -49,8 +49,12 @@ final class Access
         return $user instanceof Model ? $user->getKey() : null;
     }
 
-    /** The ids of the workspaces where they may do this, active or not. */
-    public static function workspaces(?Authenticatable $user, Ability $ability = Ability::View): Query
+    /**
+     * The ids of the workspaces where they have one of these roles, active or not.
+     *
+     * @param  list<Role>  $roles
+     */
+    public static function workspaces(?Authenticatable $user, array $roles): Query
     {
         $workspaces = DB::table('saas_workspaces as reached')->select('reached.id');
         $person = self::person($user);
@@ -60,8 +64,8 @@ final class Access
 
         $id = self::id($user);
 
-        return $workspaces->whereExists($person->toBase())->where(function (Query $query) use ($id, $ability): void {
-            foreach ($ability->roles() as $role) {
+        return $workspaces->whereExists($person->toBase())->where(function (Query $query) use ($id, $roles): void {
+            foreach ($roles as $role) {
                 $role === Role::Owner
                     ? $query->orWhere('reached.owner_id', $id)
                     : $query->orWhereExists(fn (Query $members) => $members->from('saas_members as membership')

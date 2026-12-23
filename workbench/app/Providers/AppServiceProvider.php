@@ -12,6 +12,7 @@ final class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        Saas::entity('sites', Site::class);
+        Saas::entity('sites', Site::class, 'Sites');
+        Saas::feature('custom_domain', 'Custom domain');
     }
 }

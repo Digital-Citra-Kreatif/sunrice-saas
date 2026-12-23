@@ -12,4 +12,13 @@
 - `accessibleTo($user)` on workspaces, members and every model that uses `BelongsToWorkspace`, and
   `Saas::entity()` to declare such a model.
 - `Testing\Isolation`: a test for apps that nobody reaches another workspace.
+- Limits and features: `Saas::for($owner)` answers `limit`, `used`, `remaining` and `allows`, and
+  `Saas::feature()` declares a feature. An override for one person goes before the free default, which is
+  1 workspace and 1 of each entity type. `saas_overrides` is a new table, empty in single tenant.
+- Creating, restoring and moving an entity, creating a workspace and a transfer are refused with
+  `LimitReached` when the owner has no room, also when many try at once. In multi-tenant the first
+  three need a transaction.
+- `EntityAbility`: who may do what with an entity. `Saas::entity()` takes a label and what members may
+  do, seeing and editing unless the app says otherwise.
+- `Testing\Isolation` tests actions on entities.
 - The MIT licence is included as a file.
