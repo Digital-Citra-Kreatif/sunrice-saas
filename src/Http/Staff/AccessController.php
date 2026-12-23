@@ -8,9 +8,12 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Staff\AccessForm;
 use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Staff\StaffPermission;
@@ -20,8 +23,14 @@ use Sunrice\Saas\Staff\StaffPermission;
  *
  * @internal
  */
-final class AccessController
+final class AccessController implements HasMiddleware
 {
+    /** Admin makes the routes of a settings page itself, outside the group in SaasPlugin. */
+    public static function middleware(): array
+    {
+        return [new Middleware(EnsureTables::class, only: ['edit', 'update'])];
+    }
+
     public function edit(Request $request, Panel $panel): Response
     {
         $staff = $request->user();

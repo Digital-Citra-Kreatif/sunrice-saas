@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -11,6 +12,7 @@ use Sunrice\Admin\Ai\PanelServer;
 use Sunrice\Admin\Ai\Tools\DeleteRecord;
 use Sunrice\Admin\Ai\Tools\RunAction;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Staff\StaffPermission;
 use Workbench\App\Models\User;
 
 beforeEach(function () {
@@ -102,7 +104,13 @@ it('hides its pages while a table is missing, and leaves the rest of the panel',
     Schema::shouldReceive('hasTable')->andReturnFalse();
 
     expect($nav())->not->toContain('saas\/customers');
-    $this->actingAs($this->rina)->get('/admin/saas/customers')->assertNotFound();
+    // Every page and form of the package, as the app has them.
+    $ours = array_filter(Route::getRoutes()->getRoutes(), fn ($route): bool => str_starts_with($route->getActionName(), 'Sunrice\\Saas\\'));
+    expect(count($ours))->toBeGreaterThan(12);
+    $this->actingAs(staff('Tess', ...array_column(StaffPermission::cases(), 'value')));
+    foreach ($ours as $route) {
+        $this->call($route->methods()[0], preg_replace('/\{\w+\}/', '1', $route->uri()))->assertNotFound();
+    }
 });
 
 describe('deleting a user who owns a workspace', function () {
