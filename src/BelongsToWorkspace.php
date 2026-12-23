@@ -38,7 +38,8 @@ use Sunrice\Saas\Workspaces\Workspace;
  * Whoever saves the model can't go around that, not even quietly. Writes that
  * go past the model can: insert(), upsert(), update() on a query, and the
  * extra columns of increment(). Don't use those for new rows, or for
- * `workspace_id`, `deleted_at` and `inactive_reason`. That last one is changed with Limits\Activation only.
+ * `workspace_id`, `deleted_at` and `inactive_reason`. That last one is
+ * changed with Limits\Activation only.
  *
  * @phpstan-require-extends Model
  *
