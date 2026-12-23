@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Mail;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\HtmlString;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -31,7 +32,7 @@ final class RemovedMail extends CustomerMail
     public function toMail(): MailMessage
     {
         return $this->message(__('You are no longer in :workspace', ['workspace' => $this->workspace]))
-            ->line(__('You were removed from :workspace, so you cannot open it any more. What you made there stays in it.', ['workspace' => $this->workspace]))
+            ->line(new HtmlString(__('You were removed from :workspace, so you cannot open it any more. What you made there stays in it.', self::coded(['workspace' => $this->workspace]))))
             ->line(__('Do you think this is a mistake? Then ask the owner of the workspace.'));
     }
 }

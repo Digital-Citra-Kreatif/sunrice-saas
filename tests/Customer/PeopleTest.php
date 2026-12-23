@@ -7,10 +7,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
+use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Mail\InvitationMail;
 use Sunrice\Saas\Mail\OfferMail;
 use Sunrice\Saas\Mail\RemovedMail;
+use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspaces;
@@ -108,7 +110,7 @@ describe('an invitation', function () {
 
     it('says to another account only that it is for another address', function () {
         $link = '/app/invitations/'.workspaces()->invite($this->olga, $this->bakery, 'new@example.com')->plainToken;
-        ($this->as)(user('Ben'))->get($link)->assertForbidden()->assertDontSee(['Bakery', 'Olga', 'new@example.com'])
+        ($this->as)(user('Ben'))->get($link)->assertNotFound()->assertDontSee(['Bakery', 'Olga', 'new@example.com'])
             ->assertInertia(fn (Page $page) => $page->where('title', 'This invitation is for another address.')->missing('invitation'));
         $this->post($link)->assertNotFound();
         expect($this->bakery->members()->count())->toBe(3);
@@ -117,6 +119,20 @@ describe('an invitation', function () {
         ($this->as)(user('New', ['email_verified_at' => null]))->get($link)->assertRedirect('/account/verify');
         $this->post($link)->assertRedirect('/account/verify');
         expect($this->bakery->members()->whereNotNull('user_id')->count())->toBe(2);
+    });
+
+    it('never brings its token into the activity log', function () {
+        $link = '/app/invitations/'.workspaces()->invite($this->olga, $this->bakery, 'new@example.com')->plainToken;
+        ($this->as)(user('Ben'))->get($link);
+        $this->post($link);
+        $this->getJson($link);
+        ($this->as)(user('New', ['email_verified_at' => null]))->get($link);
+        $this->getJson($link)->assertNotFound(); // Any other page answers a 403, which Sunrice Admin keeps with its address.
+        $this->postJson($link)->assertNotFound();
+        $this->getJson('/app/workspaces')->assertForbidden();
+
+        $log = Activity::query()->get()->toJson(JSON_UNESCAPED_SLASHES);
+        expect($log)->toContain('/app/workspaces')->not->toContain('/app/invitations');
     });
 
     it('answers the same whether or not the address has an account', function () {
@@ -139,7 +155,7 @@ describe('an invitation', function () {
         foreach (range(1, 3) as $time) {
             ($this->invite)('new@example.com')->assertSessionHasNoErrors();
         }
-        ($this->invite)('NEW@example.com')->assertSessionHasErrors(['email' => 'You sent many invitations. Please try again later.']);
+        ($this->invite)('NEW@example.com')->assertSessionHasErrors(['email' => 'You sent many emails. Please try again later.']);
         foreach (range(5, 20) as $i) {
             ($this->invite)("new{$i}@example.com")->assertSessionHasNoErrors();
         }
@@ -150,8 +166,35 @@ describe('an invitation', function () {
         ($this->invite)('last@example.com')->assertSessionHasNoErrors();
     });
 
+    it('goes five times a day to one mailbox, whoever sends it, and nobody is told', function () {
+        $invite = function (string $name, string $email): void {
+            $workspace = workspaces()->create($user = user($name), $name);
+            ($this->as)($user)->post("/app/workspaces/{$workspace->id}/invitations", ['email' => $email, 'role' => 'member'])->assertSessionHasNoErrors()->assertSessionHas('success', 'The invitation is sent.');
+            expect($workspace->members()->open()->count())->toBe(1);
+        };
+        foreach (range(1, 5) as $i) {
+            $invite("Sender {$i}", 'New+'.$i.'@example.com');
+        }
+        expect(mails())->toHaveCount(5);
+        $invite('Sender 6', 'new@example.com');
+        expect(mails())->toHaveCount(5);
+        $invite('Sender 7', 'newer@example.com');
+        $this->travel(25)->hours();
+        $invite('Sender 8', 'new@example.com');
+        expect(mails())->toHaveCount(7);
+    });
+
+    it('counts what goes to one mailbox under several names as one address', function () {
+        ($this->as)($this->adi);
+        foreach (range(1, 3) as $i) {
+            ($this->invite)("new+{$i}@example.com")->assertSessionHasNoErrors();
+        }
+        ($this->invite)('new+4@example.com')->assertSessionHasErrors('email');
+        expect(mails())->toHaveCount(3);
+    });
+
     it('is one of fifty at most, old ones not counted, and replacing one is not another', function () {
-        $rows = fn (int $many, $at) => array_map(fn (int $i): array => ['workspace_id' => $this->bakery->id, 'email' => "{$at->day}-{$i}@example.com", 'role' => 'member', 'created_at' => $at, 'updated_at' => $at], range(1, $many));
+        $rows = fn (int $many, $at) => array_map(fn (int $i): array => ['workspace_id' => $this->bakery->id, 'email' => "{$at->day}-{$i}@example.com", 'role' => 'member', 'invited_by' => $this->olga->id, 'created_at' => $at, 'updated_at' => $at], range(1, $many));
         DB::table('saas_members')->insert([...$rows(Workspaces::OPEN_INVITATIONS - 1, now()), ...$rows(3, now()->subDays(8))]);
         ($this->as)($this->olga);
         ($this->invite)('new@example.com')->assertSessionHasNoErrors();
@@ -203,7 +246,66 @@ describe('who is in it', function () {
 
         $this->delete("{$this->url}/people/{$this->adiRow}")->assertSessionHasNoErrors();
         expect(array_last(mails()))->to->toBe('adi@example.com')->subject->toBe('You are no longer in Bakery')
-            ->and($this->bakery->members()->where('email', 'friend@example.com')->exists())->toBeTrue();
+            ->and($this->bakery->members()->where('email', 'friend@example.com')->exists())->toBeFalse();
+    });
+
+    it('ends the invitations of someone with their right to send them', function (Closure $ends, array $stay) {
+        foreach ([[$this->olga, 'by-olga', Role::Member], [$this->olga, 'by-olga-admin', Role::Admin], [$this->adi, 'by-adi', Role::Member]] as [$by, $name, $role]) {
+            $links[$name] = '/app/invitations/'.workspaces()->invite($by, $this->bakery, "{$name}@example.com", $role)->plainToken;
+        }
+        $elsewhere = workspaces()->create(user('Ben'), 'Garden');
+        admit($this->adi, $elsewhere, Role::Admin);
+        workspaces()->invite($this->adi, $elsewhere, 'friend@example.com');
+        $ends->call($this);
+
+        expect($this->bakery->members()->whereNull('user_id')->pluck('email')->map(fn ($email) => Str::before($email, '@'))->all())->toBe($stay)
+            ->and($elsewhere->members()->where('email', 'friend@example.com')->exists())->toBeTrue();
+        foreach ($links as $name => $link) {
+            ($this->as)(user($name))->post($link)->assertStatus(in_array($name, $stay, true) ? 302 : 404);
+        }
+    })->with([
+        'removed' => [fn () => workspaces()->remove($this->olga, $this->bakery, $this->adiRow), ['by-olga', 'by-olga-admin']],
+        'left' => [fn () => workspaces()->leave($this->adi, $this->bakery), ['by-olga', 'by-olga-admin']],
+        'made a member' => [fn () => workspaces()->changeRole($this->olga, $this->bakery, $this->adiRow, Role::Member), ['by-olga', 'by-olga-admin']],
+        'someone else removed' => [fn () => workspaces()->remove($this->olga, $this->bakery, $this->miaRow), ['by-olga', 'by-olga-admin', 'by-adi']],
+        'taken over: the former owner is an admin, who gives no admin role' => [function () {
+            workspaces()->offer($this->olga, $this->bakery, $this->miaRow);
+            workspaces()->takeOver($this->mia, $this->bakery);
+        }, ['by-olga', 'by-adi']],
+        'handed over by staff' => [fn () => app(StaffChanges::class)->transfer(staff('Sari', 'saas.workspaces.transfer'), $this->bakery, ['email' => 'mia@example.com', 'reason' => 'Olga leaves']), ['by-olga', 'by-adi']],
+        'taken over, and then removed' => [function () {
+            workspaces()->offer($this->olga, $this->bakery, $this->miaRow);
+            workspaces()->takeOver($this->mia, $this->bakery);
+            workspaces()->remove($this->mia, $this->bakery, $this->bakery->members()->where('user_id', $this->olga->id)->value('id'));
+        }, ['by-adi']],
+        'deleted' => [fn () => $this->adi->delete() && workspaces()->remove($this->olga, $this->bakery, $this->miaRow), ['by-olga', 'by-olga-admin']],
+    ]);
+
+    it('refuses the invitations of a locked or deleted sender, and sends none of theirs that waits', function (Closure $ends) {
+        $invitation = workspaces()->invite($this->adi, $this->bakery, 'new@example.com');
+        $mail = new InvitationMail($invitation, 'Bakery', 'Adi');
+        $ends->call($this);
+        expect($mail->shouldSend())->toBeFalse();
+        ($this->as)(user('New'))->post("/app/invitations/{$invitation->plainToken}")->assertNotFound();
+    })->with([
+        'locked' => [fn () => app(AccountGuard::class)->lock($this->adi)],
+        'deleted' => [fn () => $this->adi->delete()],
+        'removed' => [fn () => workspaces()->remove($this->olga, $this->bakery, $this->adiRow)],
+    ]);
+
+    it('says who invited them, to who sees addresses, and keeps them when that account is deleted', function () {
+        $new = user('New');
+        workspaces()->accept($new, workspaces()->invite($this->adi, $this->bakery, 'new@example.com')->plainToken);
+        $by = fn ($user) => array_column(($this->as)($user)->get($this->url)->inertiaPage()['props']['people']['rows'], 'by', 'name');
+        expect($by($this->olga))->toBe(['Adi' => 'Olga', 'Mia' => 'Olga', 'New' => 'Adi'])->and($by($this->mia))->toBe(['Adi' => null, 'Mia' => null, 'New' => null]);
+
+        $this->adi->delete();
+        expect($by($this->olga))->toBe(['Mia' => 'Olga', 'New' => null])->and($this->bakery->roleOf($new))->toBe(Role::Member);
+    });
+
+    it('finds nobody by a number that is too long', function () {
+        ($this->as)($this->olga)->delete("{$this->url}/people/99999999999999999999")->assertNotFound();
+        $this->post("{$this->url}/offer", ['member' => '99999999999999999999'])->assertSessionHasErrors('member');
     });
 
     it('lets people leave, without a mail', function () {
@@ -256,6 +358,18 @@ describe('handing it over', function () {
         'while staff closed it' => [fn () => settings(['transfer' => false])],
     ]);
 
+    it('is offered three times a day to one person, and counts with the invitations', function () {
+        foreach (range(1, 3) as $time) {
+            ($this->offer)($this->miaRow)->assertSessionHasNoErrors();
+        }
+        ($this->offer)($this->miaRow)->assertSessionHasErrors(['member' => 'You sent many emails. Please try again later.']);
+        expect(mails())->toHaveCount(3);
+        foreach (range(4, 19) as $i) {
+            ($this->invite)("new{$i}@example.com")->assertSessionHasNoErrors();
+        }
+        ($this->invite)('last@example.com')->assertSessionHasErrors('email');
+    });
+
     it('says what to do when there is no room, and changes nothing', function () {
         override($this->mia, 'workspaces', 0);
         ($this->offer)($this->miaRow);
@@ -303,13 +417,35 @@ describe('a mail', function () {
 
     it('makes no link or markup of a name, and links to the app\'s own address', function () {
         $this->olga->update(['name' => '![x](https://evil.example/a.png)']);
-        workspaces()->rename($this->adi, $this->bakery, '[Win a prize](https://evil.example) <b>now</b>');
+        workspaces()->rename($this->adi, $this->bakery, '[Win a prize](//evil.example) <b>now</b>');
         // Whoever asks says which address the app has.
         ($this->as)($this->olga)->post("http://evil.example{$this->url}/invitations", ['email' => 'new@example.com', 'role' => 'member'])->assertSessionHasNoErrors();
 
         expect(mails()[0]['html'])->not->toContain('href="https://evil')->not->toContain('src="https://evil')->not->toContain('<b>now')->toContain('Win a prize')
             ->and(mailedPath())->toStartWith('/app/invitations/');
     });
+
+    it('says a name as it was typed, and as text only', function () {
+        workspaces()->rename($this->olga, $this->bakery, '**Now** `x` _y_ & "Zn" #1');
+        workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
+        $mail = app('mailer')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        expect($mail->getSubject())->toBe('You are invited to **Now** `x` _y_ & "Zn" #1')
+            ->and((string) $mail->getTextBody())->toContain('Olga invites you to work together in **Now** `x` _y_ & "Zn" #1.')
+            ->and((string) $mail->getHtmlBody())->toContain('**Now** `x` _y_ &amp; "Zn" #1.')->not->toContain('<strong>Now');
+    });
+
+    it('has a name of sixty characters at most', function () {
+        workspaces()->rename($this->olga, $this->bakery, str_repeat('n', 200));
+        workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
+        expect(mails()[0])->subject->toBe('You are invited to '.str_repeat('n', 60).'…')->html->not->toContain(str_repeat('n', 61));
+    });
+
+    it('never says the address of a person, nor one that they call themselves', function (string $name) {
+        $this->olga->forceFill(['name' => $name])->save();
+        $link = '/app/invitations/'.workspaces()->invite($this->olga, $this->bakery, 'new@example.com')->plainToken;
+        expect(mails()[0]['html'])->toContain('Someone without a name invites you')->not->toContain('olga@')->not->toContain('evil');
+        ($this->as)(user('New'))->get($link)->assertDontSee('olga@example.com');
+    })->with(['', ' ', 'Unlock: https://evil.example', 'WWW.evil.example', 'help@evil.example']);
 
     it('is in the language of who sent it', function () {
         app()->setLocale('id');

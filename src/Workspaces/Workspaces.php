@@ -22,8 +22,10 @@ use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\Reconcile;
+use Sunrice\Saas\Mail\CustomerMail;
 use Sunrice\Saas\Mail\InvitationMail;
 use Sunrice\Saas\Mail\OfferMail;
+use Sunrice\Saas\Mail\Postage;
 use Sunrice\Saas\Mail\RemovedMail;
 use Sunrice\Saas\Mail\TransferredMail;
 use Sunrice\Saas\Staff\Words;
@@ -118,7 +120,7 @@ final class Workspaces
             $token = Str::random(64);
             $invitation = $workspace->members()->forceCreate(['email' => $email, 'role' => $role, 'token' => hash('sha256', $token), 'invited_by' => Access::id($actor)]);
             $invitation->plainToken = $token;
-            Notification::route('mail', $email)->notify(new InvitationMail($invitation, $workspace->name, Words::person($actor instanceof Model ? $actor : null)['name']));
+            self::mail($email, Notification::route('mail', $email), new InvitationMail($invitation, $workspace->name, Words::called($actor instanceof Model ? $actor : null)));
 
             return $invitation;
         });
@@ -142,7 +144,7 @@ final class Workspaces
             if (Access::role($user, $workspace, lock: true) !== null) {
                 $open->delete(); // Already in, under an older address: the role they have stays.
             } else {
-                $open->forceFill(['user_id' => $person->getKey(), 'email' => null, 'token' => null, 'invited_by' => null])->save();
+                $open->forceFill(['user_id' => $person->getKey(), 'email' => null, 'token' => null])->save();
             }
 
             return $workspace;
@@ -155,16 +157,17 @@ final class Workspaces
         return Member::query()->open()->where('token', hash('sha256', $token));
     }
 
-    /** @param  int  $member  the id of a member row, invitations included */
+    /** @param  int  $member  the id of someone's row. An invitation is sent again instead, with another role */
     public function changeRole(?Authenticatable $actor, Workspace $workspace, int $member, Role $role): void
     {
         $this->change($actor, $workspace, Ability::RemoveAdmin, function (Workspace $workspace, Closure $require) use ($member, $role): void {
             $this->requireToGive($role, $require);
-            $workspace->members()->lockForUpdate()->findOrFail($member)->forceFill(['role' => $role])->save();
+            $workspace->members()->whereNotNull('user_id')->lockForUpdate()->findOrFail($member)->forceFill(['role' => $role])->save();
+            $workspace->endInvitations();
         });
     }
 
-    /** Removes someone, or revokes an invitation. */
+    /** Removes someone, and with them the open invitations they sent, or revokes an invitation. */
     public function remove(?Authenticatable $actor, Workspace $workspace, int $member): void
     {
         $this->change($actor, $workspace, Ability::RemoveMember, function (Workspace $workspace, Closure $require) use ($member): void {
@@ -173,6 +176,7 @@ final class Workspaces
                 $require(Ability::RemoveAdmin);
             }
             $row->delete();
+            $workspace->endInvitations();
             if ($row->user !== null) {
                 Notification::send($row->user, new RemovedMail($workspace));
             }
@@ -181,8 +185,10 @@ final class Workspaces
 
     public function leave(?Authenticatable $user, Workspace $workspace): void
     {
-        $this->change($user, $workspace, Ability::Leave, fn (Workspace $workspace) => $workspace->members()
-            ->where('user_id', Access::id($user))->delete());
+        $this->change($user, $workspace, Ability::Leave, function (Workspace $workspace) use ($user): void {
+            $workspace->members()->where('user_id', Access::id($user))->delete();
+            $workspace->endInvitations();
+        });
     }
 
     /**
@@ -196,7 +202,7 @@ final class Workspaces
             $to = $workspace->members()->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
             $workspace->members()->whereKeyNot($member)->update(['offered_at' => null]);
             $to->forceFill(['offered_at' => now()])->save();
-            Notification::send($to->user, new OfferMail($to, $workspace));
+            self::mail(Words::person($to->user)['email'], $to->user, new OfferMail($to, $workspace));
         });
     }
 
@@ -296,6 +302,12 @@ final class Workspaces
         Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255', 'not_regex:'.self::NOT_IN_A_NAME]], ['name.not_regex' => __('A name cannot have a web address or hidden characters in it.')]);
 
         return $name;
+    }
+
+    /** After the commit, and not when this mailbox has had enough. What the mail is about stands all the same. */
+    private static function mail(string $email, mixed $to, CustomerMail $mail): void
+    {
+        DB::afterCommit(fn () => Postage::canReceive($email) && Notification::send($to, $mail));
     }
 
     /** Addresses are kept and compared in lowercase. */

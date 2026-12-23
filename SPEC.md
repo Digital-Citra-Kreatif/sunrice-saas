@@ -351,7 +351,7 @@ Eight tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in 
 | `email` | set while invited, cleared when accepted |
 | `role` | `admin` or `member` |
 | `token` | SHA-256 of the token in the link of an invitation, unique, cleared when accepted. Never the token |
-| `invited_by` | FK users, null when that user is deleted |
+| `invited_by` | who sent the invitation, kept when it is accepted. FK users, null when that user is deleted: an open one then stops working |
 | `offered_at` | when the owner offered them the workspace, or null |
 | timestamps | unique (`workspace_id`, `user_id`), unique (`workspace_id`, `email`), index `user_id` |
 
@@ -716,15 +716,15 @@ A token follows the person through all their workspaces. Limiting one to a singl
 
 | What | Works for | Stops when |
 |---|---|---|
-| Invitation | Signed-in account with that verified address | 7 days, revoked, replaced, accepted, workspace inactive, inviting switched off |
+| Invitation | Signed-in account with that verified address | 7 days, revoked, replaced, accepted, workspace inactive, inviting switched off, its sender may no longer send it (8.7) |
 | Transfer offer, on the page of the workspace | The member it was made to | 7 days, withdrawn, made to someone else, they left, owner changed, transfer switched off |
 | App links, such as upload and download | The person it was made for, **checked again when used** | Its time is over, they lose the right, the entity becomes inactive |
 
-To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace. One that does not work any more says so in the same words whatever the reason.
+To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace. One that does not work any more says so in the same words whatever the reason. Both are answered with 404, and so is anything else that is refused at that address: Sunrice Admin's log keeps the address of a 403, and this one has the token in it.
 
 **A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. In single tenant the package leaves this alone.
 
-**Email.** The receiver is looked up when the mail is sent, not when it is queued.
+**Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A person without a name, or with a web or email address in it, is "Someone without a name": nobody's address is told to a stranger.
 
 | Mail | To | Contains |
 |---|---|---|
@@ -779,7 +779,8 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Over the limit | Numbers for the owner only (section 5.2) |
 | Workspace address already in use | No message: a number is added |
 | Public name already in use (subdomain) | "Taken". This cannot be hidden: anyone can open the address |
-| Inviting an address | Same answer whether or not it has an account. One person sends at most 20 an hour, and 3 a day to one address |
+| Inviting an address | Same answer whether or not it has an account. One person sends at most 20 mails an hour, and 3 a day to one mailbox; `ana+1@` and `ana+2@` are one. Offers of a workspace count too. They are told when it is too much |
+| A mailbox that got 5 of these mails in a day, from anybody | The invitation or offer stands and is answered as always. Only the mail is not sent, and nobody is told, since that would say what others sent |
 | Errors | Never contain ids, names or SQL from outside the scope |
 
 Two things are visible and accepted: entity ids and invoice numbers go up by one, so a customer can guess how many exist in total. Gap-free invoice numbers are required, and ids give no access.
@@ -809,10 +810,13 @@ Nothing about access is stored in a session, so it ends with the next request.
 | Upload tokens and download links | Refused: the person's right is checked at use |
 | Queued jobs started by them | A job that acts *for* the person checks again and stops. A job that belongs to the entity, such as publishing, goes on |
 | Export being downloaded | The one already streaming finishes. No new one starts |
-| Invitations they sent | Stay, and are listed when removing them so they can be revoked |
+| Invitations they sent | Open ones are withdrawn in the same transaction, and listed before that. An invitation ends with the right of who sent it |
+| People they invited, who accepted | Stay. The list of people says who invited each, to who may see addresses |
 | What they made | Stays in the workspace |
 
-A transfer, a lock, a lost email verification and `saas:off` work the same way.
+Leaving, being made a member and deleting the account withdraw the invitations they sent too. A transfer withdraws the open invitations for the `admin` role, which only the owner can give; the owner until now stays an admin, so their invitations for members stay. Staff who transfer do the same.
+
+A transfer, a lock, a lost email verification and `saas:off` work the same way. A lock and a lost verification can be undone, so invitations sent by that person are not withdrawn: they are refused until then.
 
 ### 8.8 Queued jobs, files and cache
 

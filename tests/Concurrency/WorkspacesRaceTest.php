@@ -54,7 +54,7 @@ it('keeps one owner when the workspace is taken over while it is offered to some
         ->and($this->bakery->members()->count())->toBe(2);
 });
 
-it('stops an admin who is removed at the same moment, or lets them finish first', function () {
+it('leaves no invitation of an admin who is removed at the same moment', function () {
     $row = admit($this->mira, $this->bakery, Role::Admin);
 
     $results = $this->race('saas_workspaces', $this->bakery->id, [
@@ -64,8 +64,9 @@ it('stops an admin who is removed at the same moment, or lets them finish first'
 
     expect($results[0])->toBe('ok')
         ->and($this->bakery->roleOf($this->mira))->toBeNull()
-        ->and($this->bakery->members()->count())->toBe($results[1] === 'ok' ? 1 : 0)
-        ->and($results[1])->toBeIn(['ok', ModelNotFoundException::class]);
+        ->and($results[1])->toBeIn(['ok', ModelNotFoundException::class])
+        // What they sent just before goes with them.
+        ->and($this->bakery->members()->count())->toBe(0);
 });
 
 it('gives simultaneous workspaces of one name different addresses', function () {
@@ -131,7 +132,7 @@ it('never deletes a workspace that somebody adds something to at the same moment
 });
 
 it('has fifty open invitations at most, though more are sent at once', function () {
-    DB::table('saas_members')->insert(array_map(fn (int $i): array => ['workspace_id' => $this->bakery->id, 'email' => "open{$i}@race.example.com", 'role' => 'member', 'created_at' => now()], range(1, Workspaces::OPEN_INVITATIONS - 1)));
+    DB::table('saas_members')->insert(array_map(fn (int $i): array => ['workspace_id' => $this->bakery->id, 'email' => "open{$i}@race.example.com", 'role' => 'member', 'invited_by' => $this->olga->id, 'created_at' => now()], range(1, Workspaces::OPEN_INVITATIONS - 1)));
 
     $results = $this->race('saas_workspaces', $this->bakery->id, array_map(fn (int $i) => fn () => workspaces()->invite($this->olga, $this->bakery, "new{$i}@race.example.com"), range(1, 4)));
 

@@ -58,7 +58,10 @@
 - The name of a workspace has no web address or hidden characters in it.
 - People and invitations in the customer panel: invite by email, withdraw, accept, change a role, remove, leave, and offer
   a workspace to a member, who takes it over. The link of an invitation works once, for seven days, only for the
-  verified address it went to. The table has only a hash of its token.
+  verified address it went to. The table has only a hash of its token. Open
+  invitations are withdrawn when who sent them is removed, leaves, or may no longer send them. The list of people
+  says who invited each.
+- One person sends 20 invitations and offers an hour at most and 3 a day to one mailbox, which gets 5 a day from all.
 - Mails about an invitation, a removal, an offer and a transfer. They are queued, so an app needs a queue worker, and
   their links start with `APP_URL`.
 - Settings → Access can close making workspaces, inviting and transfer for customers. It is then refused on the server

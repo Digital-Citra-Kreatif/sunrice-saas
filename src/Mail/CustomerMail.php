@@ -25,6 +25,9 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
 {
     use Queueable;
 
+    /** Characters of a name in a mail. */
+    private const LONGEST = 60;
+
     /** Not private: what a subclass inherits privately is lost in the queue. */
     protected readonly string $brand;
 
@@ -46,10 +49,29 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
         return (new MailMessage)->subject($subject)->greeting(__('Hello,'))->salutation(__('Regards,')."  \n".$this->brand);
     }
 
-    /** A name somebody typed. The text of a mail is Markdown: brackets could make a link of it. */
+    /** A name somebody typed: one line, and not a story. */
     final protected static function plain(string $name): string
     {
-        return str_replace(['[', ']'], ['(', ')'], Str::squish($name));
+        return Str::limit(Str::squish((string) preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', ' ', $name)), self::LONGEST, '…');
+    }
+
+    /** That of a person can be anything, so one with an address in it isn't in our mail. */
+    final protected static function person(string $name): string
+    {
+        return preg_match('~://|www\.|@~i', $name) === 1 ? __('Someone without a name') : self::plain($name);
+    }
+
+    /**
+     * Names for in a sentence: new HtmlString(__($text, self::coded($names))).
+     * The text of a mail is Markdown, and as entities they are what was typed
+     * and nothing else.
+     *
+     * @param  array<string, string>  $names
+     * @return array<string, string>
+     */
+    final protected static function coded(array $names): array
+    {
+        return array_map(fn (string $name): string => (string) preg_replace_callback('/[^\p{L}\p{N} ]/u', fn (array $sign): string => '&#'.mb_ord($sign[0]).';', $name), $names);
     }
 
     /**

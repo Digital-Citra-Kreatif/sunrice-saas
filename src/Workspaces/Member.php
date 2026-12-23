@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Carbon;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Limits\AccessSettings;
 
 /**
@@ -61,7 +62,8 @@ final class Member extends Model
 
     /**
      * Invitations that can still be taken up: not used, revoked or too old,
-     * to a workspace that is in use, while staff let customers invite.
+     * to a workspace that is in use, from someone who isn't locked out, while
+     * staff let customers invite.
      *
      * @param  Builder<self>  $query
      */
@@ -69,6 +71,7 @@ final class Member extends Model
     {
         $query->whereNull('user_id')->where('created_at', '>', now()->subDays(Workspaces::INVITATION_DAYS))
             ->whereIn('workspace_id', Workspace::query()->whereNull('inactive_reason')->select('id'))
+            ->whereHas('inviter', fn (Builder $query) => app(AccountGuard::class)->notLocked($query->whereNotNull('email_verified_at')))
             ->when(! app(AccessSettings::class)->invite, fn (Builder $query) => $query->whereRaw('1 = 0'));
     }
 

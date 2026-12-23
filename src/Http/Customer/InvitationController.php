@@ -25,10 +25,10 @@ final class InvitationController
     {
         $invitation = Workspaces::invitation($token)->with(['workspace', 'inviter'])->first();
         [$status, $props] = match (true) {
-            $invitation === null => [404, ['title' => __('This invitation does not work any more'), 'text' => __('It was used, withdrawn or replaced, or it is too old. Ask for a new one.')]],
-            $invitation->email !== Str::lower(Words::person($request->user())['email']) => [403, ['title' => __('This invitation is for another address.'), 'text' => __('Sign out, and sign in with the email address that got the invitation.')]],
+            $invitation === null => [404, ['title' => __('This invitation does not work any more'), 'text' => __('It was used, withdrawn or replaced, or it has expired. Ask for a new one.')]],
+            $invitation->email !== Str::lower(Words::person($request->user())['email']) => [404, ['title' => __('This invitation is for another address.'), 'text' => __('Sign out, and sign in with the email address that got the invitation.')]],
             default => [200, ['title' => __('You are invited to :workspace', ['workspace' => $invitation->workspace->name ?? '']), 'text' => null, 'invitation' => [
-                'by' => Words::person($invitation->inviter)['name'], 'role' => $invitation->role->value, 'accept' => $request->url(),
+                'by' => Words::called($invitation->inviter), 'role' => $invitation->role->value, 'accept' => $request->url(),
             ]]],
         };
 

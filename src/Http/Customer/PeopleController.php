@@ -6,10 +6,10 @@ namespace Sunrice\Saas\Http\Customer;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Sunrice\Saas\Mail\Postage;
+use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -23,11 +23,6 @@ use Sunrice\Saas\Workspaces\Workspaces;
  */
 final class PeopleController
 {
-    /** Invitations one person can send in an hour, and to one address in a day. */
-    private const PER_HOUR = 20;
-
-    private const TO_ONE_ADDRESS = 3;
-
     public function __construct(private readonly Workspaces $workspaces) {}
 
     public function invite(Request $request, int $workspace): RedirectResponse
@@ -35,7 +30,7 @@ final class PeopleController
         $found = $this->find($request, $workspace);
         $input = $request->validate(['email' => ['required', 'string', 'email', 'max:255'], 'role' => ['required', Rule::enum(Role::class)->except(Role::Owner)]]);
         $email = is_string($input['email']) ? $input['email'] : '';
-        $this->slowDown(Access::id($request->user()), $email);
+        $this->slowDown($request, $email, 'email');
 
         // The same words whether or not the address has an account.
         $this->workspaces->invite($request->user(), $found, $email, $request->enum('role', Role::class) ?? Role::Member);
@@ -70,7 +65,10 @@ final class PeopleController
     {
         $found = $this->find($request, $workspace);
         $request->validate(['member' => ['required', 'integer']]);
-        $this->workspaces->offer($request->user(), $found, $request->integer('member'));
+        $member = $request->integer('member');
+        $to = $found->members()->find($member)?->user;
+        $to === null || $this->slowDown($request, Words::person($to)['email'], 'member');
+        $this->workspaces->offer($request->user(), $found, $member);
 
         return back()->with('success', __('The offer is sent. Nothing changes until it is accepted.'));
     }
@@ -94,15 +92,8 @@ final class PeopleController
         return Workspace::query()->accessibleTo($request->user())->findOrFail($workspace);
     }
 
-    /** Our mail is not for bothering people with. */
-    private function slowDown(mixed $person, string $email): void
+    private function slowDown(Request $request, string $email, string $field): void
     {
-        $person = is_scalar($person) ? (string) $person : '';
-        $limits = ["saas-invite:{$person}" => [self::PER_HOUR, 3600], "saas-invite:{$person}:".hash('sha256', Str::lower(trim($email))) => [self::TO_ONE_ADDRESS, 86400]];
-        foreach ($limits as $key => [$most, $seconds]) {
-            if (RateLimiter::hit($key, $seconds) > $most) { // Counted first, so requests at once don't all pass.
-                throw ValidationException::withMessages(['email' => __('You sent many invitations. Please try again later.')]);
-            }
-        }
+        Postage::canSend(Access::id($request->user()), $email) || throw ValidationException::withMessages([$field => __('You sent many emails. Please try again later.')]);
     }
 }

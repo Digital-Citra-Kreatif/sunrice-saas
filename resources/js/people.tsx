@@ -14,7 +14,7 @@ import { role } from './state';
 export interface Person { name: string; email: string | null; role: string; you: boolean }
 
 /** Someone in it who isn't the owner, and what the one who looks may do about them. */
-export interface Member extends Person { id: number; promote: boolean; demote: boolean; remove: boolean; offered: boolean; /** The addresses they invited, still open. */ invited: string[] }
+export interface Member extends Person { id: number; /** Who invited them, for who sees addresses. */ by: string | null; promote: boolean; demote: boolean; remove: boolean; offered: boolean; /** The addresses they invited, still open. */ invited: string[] }
 
 export interface Invitation { id: number; email: string; role: string; by: string; until: string; expired: boolean; remove: boolean }
 
@@ -27,7 +27,7 @@ type Asking = { what: 'invite'; email?: string; role?: string } | { what: 'remov
 export function People({ url, workspace, owner, people, invitations, may }: Props) {
     const [asking, setAsking] = useState<Asking>(null);
     const close = () => setAsking(null);
-    const nothing = { promote: false, demote: false, remove: false, offered: false, invited: [] };
+    const nothing = { by: null, promote: false, demote: false, remove: false, offered: false, invited: [] };
     // The owner is first, on the first page.
     const all: Listing<Member> = { ...people, rows: people.page === 1 ? [{ id: 0, ...owner, ...nothing }, ...people.rows] : people.rows, total: people.total + 1 };
     const actions = (who: Member) => [
@@ -46,7 +46,7 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
                     {may.invite && <Button size="sm" onClick={() => setAsking({ what: 'invite' })}><UserPlus aria-hidden="true" />{t('Invite someone')}</Button>}
                 </CardHeader>
                 <List list={all} empty={null} columns={[
-                    { label: t('Person'), cell: (who) => <Who {...who} /> },
+                    { label: t('Person'), cell: (who) => <><Who {...who} />{who.by && <div className="saas:text-xs saas:text-muted-foreground">{t('Invited by :name', { name: who.by })}</div>}</> },
                     { label: t('Role'), cell: (who) => <span className="saas:inline-flex saas:flex-wrap saas:items-center saas:justify-end saas:gap-2">{role(who.role)}{who.offered && <Badge variant="secondary">{t('Workspace offered')}</Badge>}</span> },
                     ...(managed ? [{
                         label: t('Actions'), action: true, cell: (who: Member) => actions(who).length > 0 && (
@@ -66,7 +66,7 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
                         { label: t('Email address'), cell: (row) => <span className="saas:font-medium">{row.email}</span> },
                         { label: t('Role'), cell: (row) => role(row.role) },
                         { label: t('Invited by'), cell: (row) => row.by },
-                        { label: t('Works until'), cell: (row) => row.expired ? <Badge variant="warning">{t('Too old')}</Badge> : day(row.until) },
+                        { label: t('Works until'), cell: (row) => row.expired ? <Badge variant="warning">{t('Expired')}</Badge> : day(row.until) },
                         {
                             label: t('Actions'), action: true, cell: (row) => (
                                 row.remove && <Menu of={row.email} items={[
@@ -88,7 +88,7 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
             {asking?.what === 'remove' && (
                 <Confirm title={t('Remove :name?', { name: asking.who.name })} action={t('Remove from the workspace')} destructive onClose={close} send={(options) => router.delete(`${url}/people/${asking.who.id}`, options)}>
                     {t('They can no longer open :workspace, from now on. What they made stays. They get an email about it.', { workspace })}
-                    {asking.who.invited.length > 0 && ` ${t('They invited :emails. Those invitations keep working, unless you withdraw them.', { emails: asking.who.invited.join(', ') })}`}
+                    {withdrawn(asking.who.invited)}
                 </Confirm>
             )}
             {asking?.what === 'promote' && (
@@ -99,6 +99,7 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
             {asking?.what === 'demote' && (
                 <Confirm title={t('Make :name a member?', { name: asking.who.name })} action={t('Make member')} onClose={close} send={(options) => router.put(`${url}/people/${asking.who.id}`, { role: 'member' }, options)}>
                     {t('They can still see and edit, and no longer add, delete or invite.')}
+                    {withdrawn(asking.who.invited)}
                 </Confirm>
             )}
             {asking?.what === 'offer' && (
@@ -114,6 +115,9 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
         </>
     );
 }
+
+/** Invitations end with the right of who sent them. */
+const withdrawn = (emails: string[]) => emails.length > 0 && ` ${t('Open invitations they sent are withdrawn: :emails.', { emails: emails.join(', ') })}`;
 
 function Menu({ of, items }: { of: string; items: { label: string; destructive?: boolean; onSelect: () => void }[] }) {
     return (

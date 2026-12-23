@@ -62,7 +62,7 @@ final class CustomerPlugin extends BasePlugin
             Route::delete('{workspace}', 'destroy')->name('destroy');
             Route::post('{workspace}/switch', 'switch')->name('switch');
         });
-        Route::controller(PeopleController::class)->prefix('workspaces/{workspace}')->name('workspaces.')->whereNumber(['workspace', 'member'])->group(function (): void {
+        Route::controller(PeopleController::class)->prefix('workspaces/{workspace}')->name('workspaces.')->where(['workspace' => SaasPlugin::ID, 'member' => SaasPlugin::ID])->group(function (): void {
             Route::post('invitations', 'invite')->name('invite');
             Route::put('people/{member}', 'update')->name('people.update');
             Route::delete('people/{member}', 'destroy')->name('people.destroy');

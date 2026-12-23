@@ -20,6 +20,8 @@ interface Props {
     people: Listing<Member>;
     /** Null for who may not see them. */
     invitations: Listing<Invitation> | null;
+    /** The addresses they invited themselves, still open. */
+    invited: string[];
     /** The owner offers it to the one who looks. */
     offer: { by: string; contents: string; until: string } | null;
     things: Thing[];
@@ -28,7 +30,7 @@ interface Props {
 
 type Asking = 'rename' | 'off' | 'delete' | 'leave' | 'take-over' | null;
 
-export default function MyWorkspacesShow({ workspace, role: own, owner, people, invitations, offer, things, may }: Props) {
+export default function MyWorkspacesShow({ workspace, role: own, owner, people, invitations, invited, offer, things, may }: Props) {
     useBreadcrumbs([{ label: t('Workspaces'), href: adminUrl('workspaces') }, { label: workspace.name }]);
     const [asking, setAsking] = useState<Asking>(null);
     const [problem, setProblem] = useState<string>();
@@ -95,11 +97,12 @@ export default function MyWorkspacesShow({ workspace, role: own, owner, people, 
             {asking === 'leave' && (
                 <Confirm title={t('Leave :name?', { name: workspace.name })} action={t('Leave')} destructive onClose={close} send={(options) => router.post(`${url}/leave`, {}, options)}>
                     {t('You can no longer open it, and what you made stays there. To come back, somebody has to invite you again.')}
+                    {invited.length > 0 && ` ${t('Open invitations you sent are withdrawn: :emails.', { emails: invited.join(', ') })}`}
                 </Confirm>
             )}
             {asking === 'take-over' && (
                 <Confirm title={t('Take over :name?', { name: workspace.name })} action={t('Take it over')} onClose={close} send={(options) => router.post(`${url}/take-over`, {}, options)}>
-                    {t('You become the owner, and :name stays in it as a workspace admin.', { name: owner.name })}
+                    {t('You become the owner, and :name stays in it as a workspace admin. Open invitations for new workspace admins are withdrawn.', { name: owner.name })}
                 </Confirm>
             )}
             {asking === 'delete' && (
