@@ -18,7 +18,7 @@ enum EntityAbility: string
     case Update = 'update';
     /** Also copy, restore and switch on: whatever uses the owner's capacity. */
     case Create = 'create';
-    /** Also switch off. */
+    /** Also switch off. The owner's alone when the model has no trash: then it is for good. */
     case Delete = 'delete';
     /** The list. */
     case Export = 'export';

@@ -22,6 +22,7 @@ pest()->extend(TestCase::class)->in('Feature');
 pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]))->in('Workspaces');
 pest()->extend(MultiTenantTestCase::class)->in('Limits');
 pest()->extend(MultiTenantTestCase::class)->in('Staff');
+pest()->extend(MultiTenantTestCase::class)->in('Customer');
 pest()->extend(ConcurrencyTestCase::class)->in('Concurrency');
 
 /** Someone with a verified address: ana@example.com for "Ana". */
@@ -79,6 +80,7 @@ function accessForm(array $instead = []): array
         'limits' => ['workspaces' => ['to' => 'number', 'value' => 3], 'sites' => ['to' => 'number', 'value' => 3]],
         'open' => ['sites' => true],
         'features' => ['custom_domain' => 'own'],
+        'customers' => ['create' => true],
         'reason' => 'New prices',
     ], $instead);
 }

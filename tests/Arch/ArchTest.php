@@ -5,6 +5,12 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Session;
+use Sunrice\Saas\CustomerPanelProvider;
+use Sunrice\Saas\CustomerResource;
+use Sunrice\Saas\Http\Customer\EnsureVerified;
+use Sunrice\Saas\SaasServiceProvider;
+use Sunrice\Saas\Testing\PanelIsolation;
+use Sunrice\Saas\Workspaces\OwnerStays;
 use Symfony\Component\Finder\Finder;
 
 arch('every file declares strict types')
@@ -13,7 +19,9 @@ arch('every file declares strict types')
 
 arch('works without the packages that are optional')
     ->expect('Sunrice\Saas')
-    ->not->toUse(['Sunrice\Account', 'Sunrice\Cms', 'Sunrice\Commerce']);
+    ->not->toUse(['Sunrice\Account', 'Sunrice\Cms', 'Sunrice\Commerce'])
+    ->ignoring([CustomerPanelProvider::class, CustomerResource::class, EnsureVerified::class, PanelIsolation::class, // The customer panel, which needs Account.
+        SaasServiceProvider::class, OwnerStays::class]); // These only name an event of it, which nobody sends without it.
 
 arch('access is read from the database every time, and never from the Gate, where super admins may do everything')
     ->expect('Sunrice\Saas\Workspaces')

@@ -10,11 +10,14 @@ use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\TestCase as Orchestra;
+use Spatie\Honeypot\HoneypotServiceProvider;
+use Sunrice\Account\AccountServiceProvider;
 use Sunrice\Admin\AdminServiceProvider;
 use Sunrice\Saas\SaasServiceProvider;
 use Workbench\App\Models\User;
 use Workbench\App\Providers\AdminPanelProvider;
 use Workbench\App\Providers\AppServiceProvider;
+use Workbench\App\Providers\CustomerPanelProvider;
 use Workbench\App\Providers\PlainPanelProvider;
 
 /**
@@ -34,6 +37,9 @@ abstract class TestCase extends Orchestra
     protected static int $migrations = 0;
 
     protected bool $multiTenant = false;
+
+    /** @var class-string<\Sunrice\Saas\CustomerPanelProvider> */
+    protected string $customerPanel = CustomerPanelProvider::class;
 
     private bool $installed = true;
 
@@ -56,8 +62,8 @@ abstract class TestCase extends Orchestra
     protected function getPackageProviders($app): array
     {
         return $this->installed
-            ? [AdminServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, AppServiceProvider::class]
-            : [AdminServiceProvider::class, PlainPanelProvider::class];
+            ? [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, $this->customerPanel, AppServiceProvider::class]
+            : [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, PlainPanelProvider::class];
     }
 
     protected function defineEnvironment($app): void

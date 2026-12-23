@@ -27,11 +27,15 @@ final readonly class Entity
         public array $member,
     ) {}
 
-    /** @return list<Role> */
+    /**
+     * Without a trash, deleting is deleting for good, whatever it is called.
+     *
+     * @return list<Role>
+     */
     public function roles(EntityAbility $ability): array
     {
         return match (true) {
-            $ability->isOwnersOnly() => [Role::Owner],
+            $ability->isOwnersOnly(), $ability === EntityAbility::Delete && self::trashColumn(new $this->model) === null => [Role::Owner],
             in_array($ability, $this->member, true) => [Role::Member, Role::Admin, Role::Owner],
             default => [Role::Admin, Role::Owner],
         };
@@ -52,6 +56,12 @@ final readonly class Entity
     public function existing(array $workspaces): Builder
     {
         return $this->outOfTrash()->whereIn('workspace_id', $workspaces);
+    }
+
+    /** @return Builder<Model> all in this workspace, the trash included */
+    public function in(int $workspace): Builder
+    {
+        return (new $this->model)->newQueryWithoutScopes()->where('workspace_id', $workspace);
     }
 
     /** @return Builder<Model> those without a workspace, trash included unless you say so */

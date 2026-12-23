@@ -104,12 +104,19 @@ it('hides its pages while a table is missing, and leaves the rest of the panel',
     Schema::shouldReceive('hasTable')->andReturnFalse();
 
     expect($nav())->not->toContain('saas\/customers');
-    // Every page and form of the package, as the app has them.
-    $ours = array_filter(Route::getRoutes()->getRoutes(), fn ($route): bool => str_starts_with($route->getActionName(), 'Sunrice\\Saas\\'));
+    // Every page and form of the package in the staff panel, as the app has them.
+    $ours = array_filter(Route::getRoutes()->getRoutes(), fn ($route): bool => str_starts_with($route->getActionName(), 'Sunrice\\Saas\\') && str_starts_with((string) $route->getName(), 'sunrice.admin.'));
     expect(count($ours))->toBeGreaterThan(12);
     $this->actingAs(staff('Tess', ...array_column(StaffPermission::cases(), 'value')));
     foreach ($ours as $route) {
         $this->call($route->methods()[0], preg_replace('/\{\w+\}/', '1', $route->uri()))->assertNotFound();
+    }
+});
+
+it('finds nobody and nothing by a number that is too long', function () {
+    $this->actingAs(staff('Sari', 'saas.workspaces.view', 'saas.customers.view'));
+    foreach (['workspaces', 'customers'] as $page) {
+        $this->get("/admin/saas/{$page}/99999999999999999999")->assertNotFound();
     }
 });
 

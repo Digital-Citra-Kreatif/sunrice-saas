@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Sunrice\Account\Profiles\Actions\AnonymizeAccount;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\ActivationChanged;
 use Sunrice\Saas\Limits\Reconcile;
@@ -33,6 +34,14 @@ it('allows everything the owner of an entity could buy', function () {
     foreach ($plans as $plan) {
         expect([$plan->limit('sites'), $plan->remaining('sites'), $plan->limit('workspaces'), $plan->allows('custom_domain')])->toBe([null, null, null, true]);
     }
+});
+
+it('leaves alone what happens to accounts', function () {
+    $olga = user('Olga');
+    DB::table('saas_workspaces')->insert(['owner_id' => $olga->id, 'name' => 'Bakery', 'slug' => 'bakery']);
+    $olga->update(['email' => 'new@example.com']);
+    expect($olga->fresh()->email_verified_at)->not->toBeNull()
+        ->and(app(AnonymizeAccount::class)->handle($olga->fresh()))->toBeTrue();
 });
 
 it('has in use what limits had switched off, and leaves off what someone did', function () {

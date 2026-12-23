@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Limits;
 
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use LogicException;
-use Sunrice\Admin\Panel;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Http\Customer\InCustomerPanel;
 use Sunrice\Saas\Readiness;
+use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -48,6 +51,9 @@ final class Places
         }
 
         [$id, $trashed] = $destination = self::destination($entity, $values);
+        if (InCustomerPanel::now()) {
+            self::authorize($type, $entity, $id, $trashed);
+        }
         if ($trashed) { // The trash takes no place.
             self::destination($entity, $values, lock: true) === $destination || self::refuse(__('This has just been changed. Please try again.'));
 
@@ -60,10 +66,13 @@ final class Places
         }
 
         $owner = Workspace::query()->whereKey($id)->value('owner_id');
-        app(Panel::class)->getUserModel()::query()->whereKey($owner)->lockForUpdate()->first();
-        $workspace = Workspace::query()->whereKey($id)->lockForUpdate()->first() ?? throw (new ModelNotFoundException)->setModel(Workspace::class);
+        [$workspace] = Access::lock(InCustomerPanel::now() ? Auth::user() : null, $id, $owner);
+        $workspace ?? throw (new ModelNotFoundException)->setModel(Workspace::class);
         if ($workspace->owner_id !== $owner || self::destination($entity, $values, lock: true) !== $destination) {
             self::refuse(__('This has just been changed. Please try again.')); // Locking another owner now would break the order.
+        }
+        if (InCustomerPanel::now()) {
+            self::authorize($type, $entity, $id, $trashed, lock: true); // Their role can have ended since the first look.
         }
         $workspace->isActive() || self::refuse(__('This workspace is not in use.'));
 
@@ -72,6 +81,27 @@ final class Places
             && $type->existing($allowance->workspaces())->whereKey(self::key($entity))->lockForUpdate()->first() !== null;
 
         return $counted ? null : fn () => $allowance->requireRoom($type->key, 'workspace_id', Auth::user(), written: true);
+    }
+
+    /**
+     * In the customer panel, whatever form or handler saves it: only where
+     * the one who is signed in may add one, or move it, themselves. With
+     * $lock as it is now, past the snapshot of the transaction.
+     */
+    private static function authorize(Entity $type, Model $entity, mixed $to, bool $trashed, bool $lock = false): void
+    {
+        $from = $entity->exists ? $entity->newQueryWithoutScopes()->whereKey(self::key($entity))->toBase()->when($lock, fn (Query $query) => $query->lockForUpdate())->value('workspace_id') : $to;
+        $moves = $from != $to; // One of them can be the text of a form.
+        if ($to === null || ($trashed && $entity->exists && ! $moves)) {
+            return; // The first is refused below, the second is a delete.
+        }
+        foreach ($moves ? [$from, $to] : [$to] as $id) {
+            [$workspace, $role] = $lock ? Access::lock(Auth::user(), $id) : [$found = Workspace::query()->whereKey($id)->first(), Access::role(Auth::user(), $found)];
+            if ($workspace === null || $role === null) {
+                throw (new ModelNotFoundException)->setModel(Workspace::class);
+            }
+            $type->isFor($role, $moves ? EntityAbility::Move : EntityAbility::Create, $workspace->isActive()) || throw new AuthorizationException;
+        }
     }
 
     /**

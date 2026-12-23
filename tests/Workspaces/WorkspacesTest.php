@@ -219,7 +219,7 @@ describe('invitations', function () {
 
     it('never raise someone who is already in', function () {
         $invitation = workspaces()->invite($this->olga, $this->bakery, 'later@example.com', Role::Admin);
-        $this->mira->update(['email' => 'later@example.com']);
+        $this->mira->update(['email' => 'later@example.com', 'email_verified_at' => now()->addSecond()]); // And proven.
 
         workspaces()->accept($this->mira, $invitation->id);
 
@@ -229,7 +229,7 @@ describe('invitations', function () {
 
     it('never make the owner a member too', function () {
         $invitation = workspaces()->invite($this->adi, $this->bakery, 'later@example.com');
-        $this->olga->update(['email' => 'later@example.com']);
+        $this->olga->update(['email' => 'later@example.com', 'email_verified_at' => now()->addSecond()]); // And proven.
 
         workspaces()->accept($this->olga, $invitation->id);
 

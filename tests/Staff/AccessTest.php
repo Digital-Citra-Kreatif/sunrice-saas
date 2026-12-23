@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -146,7 +147,17 @@ it('lets one save at a time, and refuses a request that still has the settings f
 it('keeps what the app does not declare now, and adds nothing it was sent', function () {
     settings(['freeLimits' => ['workspaces' => 3, 'sites' => 3, 'shops' => 7], 'freeFeatures' => ['old'], 'closedEntities' => ['shops'], 'disabledFeatures' => ['older']]);
     ($this->save)(['limits' => ['sites' => ['to' => 'unlimited'], 'castles' => ['to' => 'unlimited']], 'open' => ['castles' => false], 'features' => ['magic' => 'everyone']])->assertSessionHasNoErrors();
-    expect((new AccessSettings)->toArray())->toBe(['freeLimits' => ['workspaces' => 3, 'sites' => null, 'shops' => 7], 'freeFeatures' => ['old'], 'closedEntities' => ['shops'], 'disabledFeatures' => ['older']]);
+    expect((new AccessSettings)->toArray())->toBe(['freeLimits' => ['workspaces' => 3, 'sites' => null, 'shops' => 7], 'freeFeatures' => ['old'], 'closedEntities' => ['shops'], 'disabledFeatures' => ['older'], 'createWorkspaces' => true]);
+});
+
+it('lets customers make workspaces, or not, and keeps the line', function () {
+    $this->get('/admin/settings/access')->assertInertia(fn (Page $page) => $page->where('customers', ['create' => true]));
+    ($this->save)(['customers' => ['create' => false]])->assertSessionHasNoErrors();
+    expect((new AccessSettings)->createWorkspaces)->toBeFalse()
+        ->and(Activity::query()->latest('id')->first()->properties['values'])->toEqual(['customers create' => ['from' => 'on', 'to' => 'off']]);
+    foreach (['no', 1, null] as $wrong) {
+        ($this->save)(['customers' => ['create' => $wrong]])->assertSessionHasErrors('customers.create');
+    }
 });
 
 describe('the job for everyone', function () {

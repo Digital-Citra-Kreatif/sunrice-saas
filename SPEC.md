@@ -189,18 +189,15 @@ final class AdminPanelProvider extends PanelProvider { /* as today */ }
 // The base class is Sunrice SaaS's: id "customer", and it registers nothing in single tenant.
 final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
 {
-    public function panel(Panel $panel): Panel
+    protected function configure(Panel $panel): void
     {
-        return $panel->path('app')
-            ->guard('account')
-            ->access(fn (User $user): bool => $user->hasVerifiedEmail())
-            ->signIn(fn () => Account::redirectToSignIn())   // remembers the way back
-            ->accountUrls(profile: ..., signOut: ...)
-            ->brand('Acme')->logo('images/logo.svg')->theme('css/customer.css')
+        $panel->path('app')->brand('Acme')->logo('images/logo.svg')->theme('css/customer.css')
             ->resources(SiteResource::class);
     }
 }
 ```
+
+The guard, who gets in, signing in (which remembers the way back), the profile and signing out are Sunrice Account's. The base class sets them after `configure()`, and its `panel()` is final, so an app cannot change them by mistake.
 
 **Two pieces are added:** an internal registry, `Panels`, holding the panels by id, and an id on `Panel`. There is no new config file, table or setting.
 
@@ -482,7 +479,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 
 - The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
-- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it.
+- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
 - **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
 - **What is refused is announced to nobody.** `created`, `updated`, `restored` and `saved` are not sent. Listeners that run before a write (`saving`, `creating`, `updating`, `restoring`) hear of it, as before, and what they put off until after the commit can still run. So those must not tell the outside world. The model can be saved again once there is room.
@@ -680,7 +677,11 @@ A workspace admin manages only people below them. So they cannot raise themselve
 | Reasons and notes written by staff | no | no | no |
 | The text of a rejected proof | no | no | own |
 
-**Inactive.** In an inactive workspace the same people can see, export and delete by the rows above. Nobody can create, edit, invite or give the admin role; it can still be taken away. An inactive entity can be seen, exported and deleted, not edited. What staff switched off, only staff can switch on.
+Someone's role is that of the workspace of the record, never the best one they have. Whoever owns one workspace and is a member of another exports only the first, and sees only its trash: the trash is for who may delete.
+
+**Inactive.** In an inactive workspace the same people can see, export and delete by the rows above. Nobody can create, edit, invite or give the admin role; it can still be taken away. An inactive entity can be seen, exported and deleted, not edited. What staff switched off, only staff can switch on. That stops this one thing and not the person: whoever may delete and create can delete it and make another. To stop a person, staff lock their account. The dialog says so.
+
+**Without a trash.** When the model of an entity has no trash, deleting it is deleting it for good. So it is the owner's alone then, and so is switching it off, which goes with it.
 
 **Everywhere else**
 
@@ -716,6 +717,8 @@ A token follows the person through all their workspaces. Limiting one to a singl
 
 To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace.
 
+**A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. In single tenant the package leaves this alone.
+
 **Email.** The receiver is looked up when the mail is sent, not when it is queued.
 
 | Mail | To | Contains |
@@ -745,10 +748,16 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | What | How it cannot be forgotten |
 |---|---|
 | Resource in the customer panel | Must extend `CustomerResource`, whose `query()` and `can()` are **final**: scope and role are always applied. The app narrows them in `scope()` and `allowed()`. Another class: boot fails |
-| Model that is not an entity | Its resource must define `scope()`. Otherwise boot fails |
+| Export and trash | Narrowed in `query()` to the workspaces where the person may export or delete, since Admin asks once for a whole list |
+| `workspace_id` written by a form or handler of the app | In the customer panel the model refuses to be saved into a workspace where the person may not create, or moved by someone who may not move it |
+| Model that is not an entity | Its resource must define `scope()` and `allowed()`. Otherwise boot fails. A `scope()` that narrows nothing is an error when it is asked |
 | Entity type | Its model must use the trait. Otherwise registering fails |
-| Relation field without `query()`, action without an ability | The isolation test fails |
-| Own route in the customer panel | The isolation test lists every route and fails on one it has no case for |
+| Relation field without `query()` | The isolation test fails |
+| Column, filter or plain field that reads a related record, and a `unique` or `exists` rule | Sunrice Admin refuses it in a named panel. `state()`, `query()` and `requireUnique()` check what the person may see |
+| Action without an ability | Is Sunrice Admin's `update`, which a member has by default. The isolation test tries it as that, and cannot see that another was meant. An action given to the test by hand, with `action()`, does fail without one |
+| Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
+| Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
+| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. Its docblock says what it cannot see |
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
 
@@ -776,6 +785,7 @@ Two things are visible and accepted: entity ids and invoice numbers go up by one
 |---|---|
 | `workspace_id` | Chosen only when creating, only from workspaces where the person may create. Later only by "move" |
 | `owner_id` | Never from a form. Only by transfer |
+| Workspace name | No web address (`://`, `www.`) and no hidden characters: it is in our mail |
 | `role` | Only `member`, unless the owner sends it. Nobody changes their own |
 | `inactive_reason` | Never. Only the switch action, which sets or clears `choice` |
 | Relation ids | Looked up through the field's scope |
@@ -809,7 +819,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way.
 
 **Transfer.** The owner offers the workspace to an existing member. The member accepts through a signed link and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
 
-**Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included.
+**Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included. That makes room, so one that waited comes back.
 
 **Deleting a user**
 
@@ -818,7 +828,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way.
 | Member only | Membership goes. What they made stays |
 | Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant only that is left, since the package may do nothing there: a user who still owns workspaces from before is refused with a database error |
 | Has invoices | Cannot be deleted. They can be anonymized |
-| Account anonymizes them | Refused while they own workspaces: the listener throws, which undoes it (`account:src/Events/`). That listener comes when an Account release has the event: until then staff handle such a request in the admin, where deleting is refused as above. Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
+| Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
 
 ## 9. Changes by staff
 
@@ -907,7 +917,7 @@ Trial length belongs to each product.
 
 | Staff settings | Developer config or code |
 |---|---|
-| **Access** page (`saas.settings.access`): entity types, features, free limits and features. Members, workspaces and transfer join with the customer panel (PLAN 1.6) | The mode, `SUNRICE_MULTI_TENANT` |
+| **Access** page (`saas.settings.access`): entity types, features, free limits and features. creating workspaces. Inviting and transfer join with their pages (PLAN 1.6b) | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |

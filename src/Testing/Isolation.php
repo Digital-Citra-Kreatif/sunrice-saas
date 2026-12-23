@@ -45,7 +45,7 @@ use Throwable;
  *         ->assertIsolated();
  *
  * Put the marker given as the name in every text of the entity. An entity
- * type of the app that isn't named fails, and so does an action without an
+ * type of the app that isn't named fails, and so does an action() without an
  * ability. Its people have no limits. It needs multi-tenant and leaves no
  * rows behind.
  *
@@ -64,6 +64,8 @@ final class Isolation
 
     /** @var array<string, array{Ability|EntityAbility|null, Closure, string|null, int|null}> with the type, and which one of it (live, trashed) */
     private array $actions = [];
+
+    private ?PanelIsolation $panel = null;
 
     private function __construct()
     {
@@ -126,6 +128,36 @@ final class Isolation
         return $this;
     }
 
+    /**
+     * Asks every page of the customer panel over HTTP too, each as everyone:
+     * with the ids of another workspace in the address, in what is sent, in
+     * bulk actions, filters and searches, and for the trash. A route of the
+     * panel that isn't about an entity needs a test of its own: name it in
+     * $covered then, or this fails.
+     *
+     *     ->panel(input: ['sites' => fn () => ['name' => Str::random()]], covered: ['reports.*'])
+     *
+     * Every answer is searched for the marker, so what shows another workspace
+     * without a text of it isn't seen. Nor can this see:
+     *
+     * - what is in $covered, and that is every resource that is no entity
+     * - a route of the app that isn't in the panel, such as a download
+     * - a change in another table of the app: it watches the workspaces, their
+     *   people and the entities
+     * - an action that forgot its ability: that is Sunrice Admin's "update",
+     *   and it is tested as if that was meant
+     * - what a field tells that isn't in $input, or whose text the marker isn't in
+     *
+     * @param  array<string, Closure(): array<string, mixed>>  $input  valid values for a new one, by entity type
+     * @param  list<string>  $covered
+     */
+    public function panel(array $input = [], array $covered = []): self
+    {
+        $this->panel = new PanelIsolation($input, $covered, $this->rows(...));
+
+        return $this;
+    }
+
     public function assertIsolated(): void
     {
         Assert::assertTrue(Saas::multiTenant(), 'Isolation is tested in multi-tenant.');
@@ -149,6 +181,7 @@ final class Isolation
                 $this->assertFinds($who, $user, $role, $ours, $theirs);
                 $this->assertActions($who, $user, $role, $ours, $theirs);
             }
+            $this->panel?->assert($actors, $ours, $theirs);
         } finally {
             DB::rollBack();
         }

@@ -27,6 +27,9 @@ use Sunrice\Saas\Workspaces\OwnerStays;
  */
 final class SaasPlugin extends BasePlugin
 {
+    /** An id in an address. One that is too long for a number is not there either. */
+    public const ID = '[0-9]{1,18}';
+
     public function id(): string
     {
         return 'saas';
@@ -48,25 +51,31 @@ final class SaasPlugin extends BasePlugin
         $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
         $panel->routes(self::routes(...));
         $panel->userContent('saas.workspaces', 'workspaces', OwnerStays::count(...), OwnerStays::refuse(...));
-        $panel->bundle(PluginBundle::make('saas')->named('Sunrice SaaS')
-            ->publishedFrom(dirname(__DIR__).'/dist', public_path('vendor/sunrice-saas'))->module('admin.js')->style('admin.css')->pages('Saas/'));
+        $panel->bundle(self::bundle());
 
         $panel->widgets(Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)));
+    }
+
+    /** The pages of staff and of customers. */
+    public static function bundle(): PluginBundle
+    {
+        return PluginBundle::make('saas')->named('Sunrice SaaS')
+            ->publishedFrom(dirname(__DIR__).'/dist', public_path('vendor/sunrice-saas'))->module('admin.js')->style('admin.css')->pages('Saas/');
     }
 
     private static function routes(): void
     {
         Route::prefix('saas')->name('saas.')->middleware(EnsureTables::class)->group(function (): void {
             Route::get('customers', [CustomersController::class, 'index'])->name('customers.index');
-            Route::get('customers/{customer}', [CustomersController::class, 'show'])->whereNumber('customer')->name('customers.show');
-            Route::post('customers/{customer}/limits', [CustomersController::class, 'override'])->whereNumber('customer')->name('customers.override');
-            Route::post('customers/{customer}/limits/impact', [CustomersController::class, 'impact'])->whereNumber('customer')->name('customers.impact');
+            Route::get('customers/{customer}', [CustomersController::class, 'show'])->where('customer', self::ID)->name('customers.show');
+            Route::post('customers/{customer}/limits', [CustomersController::class, 'override'])->where('customer', self::ID)->name('customers.override');
+            Route::post('customers/{customer}/limits/impact', [CustomersController::class, 'impact'])->where('customer', self::ID)->name('customers.impact');
             Route::get('workspaces', [WorkspacesController::class, 'index'])->name('workspaces.index');
-            Route::get('workspaces/{workspace}', [WorkspacesController::class, 'show'])->whereNumber('workspace')->name('workspaces.show');
-            Route::post('workspaces/{workspace}/switch', [WorkspacesController::class, 'switch'])->whereNumber('workspace')->name('workspaces.switch');
-            Route::post('workspaces/{workspace}/transfer', [WorkspacesController::class, 'transfer'])->whereNumber('workspace')->name('workspaces.transfer');
-            Route::post('workspaces/{workspace}/transfer/impact', [WorkspacesController::class, 'transferImpact'])->whereNumber('workspace')->name('workspaces.impact');
-            Route::post('workspaces/{workspace}/{entity}/{item}/switch', [WorkspacesController::class, 'switchItem'])->whereNumber('workspace')->name('workspaces.switch-item');
+            Route::get('workspaces/{workspace}', [WorkspacesController::class, 'show'])->where('workspace', self::ID)->name('workspaces.show');
+            Route::post('workspaces/{workspace}/switch', [WorkspacesController::class, 'switch'])->where('workspace', self::ID)->name('workspaces.switch');
+            Route::post('workspaces/{workspace}/transfer', [WorkspacesController::class, 'transfer'])->where('workspace', self::ID)->name('workspaces.transfer');
+            Route::post('workspaces/{workspace}/transfer/impact', [WorkspacesController::class, 'transferImpact'])->where('workspace', self::ID)->name('workspaces.impact');
+            Route::post('workspaces/{workspace}/{entity}/{item}/switch', [WorkspacesController::class, 'switchItem'])->where('workspace', self::ID)->name('workspaces.switch-item');
             Route::post('access/impact', [AccessController::class, 'impact'])->name('access.impact');
         });
     }

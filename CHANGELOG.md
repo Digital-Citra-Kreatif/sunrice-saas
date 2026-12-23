@@ -43,4 +43,19 @@
 - New free limits are applied to everyone by queued jobs, so an app needs a queue worker.
 - Whoever owns a workspace cannot be deleted from any screen or by code that deletes the model.
 - The pages are in `dist/`: `php artisan sunrice:assets` publishes them.
+- The customer panel, in multi-tenant only: an app extends `CustomerPanelProvider`, and signing in, the profile and
+  signing out are Sunrice Account's. A first page that says what to do next, workspaces (make, rename, switch off and
+  on, delete an empty one) and what is in use against the limit, with why something is not in use and what to do.
+- `CustomerResource`, the base of an app's screens there. Its `query()` and `can()` are final: what somebody may see,
+  export, restore or delete follows their role in the workspace of each record. The panel does not start with any other
+  resource, nor with one of a model that is no entity and has no `scope()` and `allowed()`. For something that
+  belongs to an entity, `within()` asks the role and state of that one.
+- `Isolation::panel()` asks every route of the customer panel as everybody, and fails for a route without a case. It searches
+  each answer for another workspace, and tries whether a field tells what others have.
+- An address that changes is not verified any more, whoever changes it, in multi-tenant.
+- Sunrice Account cannot take away the personal data of who still owns a workspace.
+- An entity without a trash is deleted, and switched off, by the owner only.
+- The name of a workspace has no web address or hidden characters in it.
+- Settings → Access can close making workspaces for customers. It is then refused on the server too.
+- Texts in Indonesian, the staff screens included.
 - The MIT licence is included as a file.

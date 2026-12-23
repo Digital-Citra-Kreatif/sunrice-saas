@@ -44,13 +44,8 @@ final class Access
         if (! $user instanceof $model || ! $user->exists) {
             return null;
         }
-        // state(), not isLocked(): that one is cached. Unlike the rest, a lock is read when a query
-        // is built, not when it runs: Sunrice Admin has no public query for it.
-        if (app(AccountGuard::class)->state($user)?->locked_at !== null) {
-            return null;
-        }
 
-        return $user->newQuery()->whereKey($user->getKey())->whereNotNull('email_verified_at');
+        return app(AccountGuard::class)->notLocked($user->newQuery()->whereKey($user->getKey())->whereNotNull('email_verified_at'));
     }
 
     /** The key members and owners are kept by, which getAuthIdentifier() needn't be. */

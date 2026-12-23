@@ -8,8 +8,7 @@ use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Settings\Settings;
 
 /**
- * What staff decide for everyone. Its page comes with the staff screens:
- * until then no panel shows it.
+ * What staff decide for everyone, on Settings → Access.
  *
  * @internal
  */
@@ -26,6 +25,9 @@ final class AccessSettings extends Settings
 
     /** @var list<string> the features that are off for everyone, whatever they paid for */
     public array $disabledFeatures = [];
+
+    /** Whether customers can make workspaces themselves. Those that are there stay. */
+    public bool $createWorkspaces = true;
 
     public static function key(): string
     {

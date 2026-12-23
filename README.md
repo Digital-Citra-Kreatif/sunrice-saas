@@ -18,6 +18,31 @@ Add them to the panel in your `PanelProvider`: `return Saas::staff($panel->path(
 - Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
+## The customer panel
+
+Needs `sunrice/account`. Extend the provider, and register it like any service provider:
+
+```php
+final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
+{
+    protected function configure(Panel $panel): void
+    {
+        $panel->path('app')->brand('Acme')->resources(SiteResource::class);
+    }
+}
+```
+
+Each resource extends `CustomerResource`, which narrows its query to what the person may see and checks their role. `scope()` and `allowed()` can only narrow that further. Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
+
+Add this test. It asks every route of the panel as everybody, and fails for one without a case:
+
+```php
+Isolation::make()
+    ->entity('sites', fn (Workspace $workspace, string $name) => /* a site in it, with this name */)
+    ->panel(input: ['sites' => fn () => ['name' => Str::random()]])
+    ->assertIsolated();
+```
+
 ## Requirements
 
 Requires `sunrice/admin`. The customer area also needs `sunrice/account`. `sunrice/cms` is optional.
