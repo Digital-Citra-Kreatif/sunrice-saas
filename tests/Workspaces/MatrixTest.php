@@ -61,7 +61,7 @@ it('allows exactly the matrix', function (string $who) {
     expect(array_column(Ability::cases(), 'name'))->toBe(array_keys(MATRIX));
 
     foreach ([null, 'limit'] as $inactive) {
-        $workspace->forceFill(['inactive_reason' => $inactive])->save();
+        inactive($workspace, $inactive);
         foreach (MATRIX as $ability => [$allowed, $whenInactive]) {
             $may = in_array($who, $allowed, true) && ($inactive === null || $whenInactive);
             expect($workspace->allows($user, constant(Ability::class."::{$ability}")))->toBe($may, "{$who}: {$ability}, ".($inactive ?? 'active'));

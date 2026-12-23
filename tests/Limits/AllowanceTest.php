@@ -104,13 +104,13 @@ describe('what counts', function () {
         override($this->olga, 'sites', 10);
         $garage = workspaces()->create($this->olga, 'Garage');
         site('One', $this->bakery);
-        site('Two', $garage)->update(['inactive_reason' => 'choice']);
+        inactive(site('Two', $garage), 'choice');
         site('Gone', $garage)->delete();
         orphan('Orphan');
         $mira = user('Mira');
         site('Hers', workspaces()->create($mira, 'Hers'));
         admit($mira, $this->bakery);
-        $garage->forceFill(['inactive_reason' => 'choice'])->save();
+        inactive($garage, 'choice');
 
         expect(Saas::for($this->olga)->used('sites'))->toBe(2)
             ->and(Saas::for($this->olga)->remaining('sites'))->toBe(8)

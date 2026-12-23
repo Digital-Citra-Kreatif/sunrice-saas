@@ -466,8 +466,16 @@ Counting and then inserting lets two requests both take the last place. So creat
 - The trait checks right before the row is written, after every listener, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
 - Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it.
-- Writes that go past the model (`insert()`, `upsert()`, `update()` on a query) are not checked. This is documented, and import code must save models.
-- Counting none locks the place in the index where the next new customer's first would go. Two new customers adding their first entity at the same moment can then deadlock, and MySQL ends one of them: nothing wrong is stored, and a transaction that may try again (`DB::transaction(..., 3)`) succeeds. Creating a workspace writes first and counts after, in its own transaction, so sign-ups do not meet this.
+- Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
+- The count also locks the free places in the index around the rows it reads. Two customers can then wait for each other, and MySQL ends one of them with a deadlock: nothing wrong is stored. Measured on MySQL 8.0 and MariaDB 10.11 with neighbouring workspaces, with the same result: it happens when at least the later of the two has nothing in use, so mostly with a first entity, but the other can be a customer who has some already. When both have entities in use, one only waits. How many tries it takes depends on how many come at once: of twenty first entities at the same moment, on an empty table, the last needed 7 on MySQL and 4 on MariaDB. Creating a workspace writes first and counts after, in its own transaction, so sign-ups do not meet this.
+- **Trying again needs a fresh model.** Laravel can run a transaction again after a deadlock, but a model from outside the closure believes after the first try that it was saved. The second try then writes nothing and reports success. Make or load the model inside:
+
+  ```php
+  DB::transaction(function () use ($values) {
+      $site = new Site($values);      // or Site::query()->findOrFail($id)
+      $site->save();
+  }, 3);
+  ```
 - A new, restored or moved entity needs a workspace that is active. If the workspace changed hands since the transaction began, the write is refused and can be tried again.
 
 **What counts.** Creating counts everything that exists, active or not, but not what is in the trash. Otherwise someone could switch items off and keep adding. Activating counts active items only.
@@ -563,15 +571,28 @@ One nullable column says both *whether* and *why*:
 
 **After a downgrade or expiry** one function, `Reconcile`, runs for the owner:
 
-1. Workspaces first, then each entity type in the workspaces that stay.
-2. Keep what is active now, oldest first, up to the limit. The rest becomes `limit`.
-3. When there is room, bring back `limit` items, oldest first.
+1. Workspaces first, then each entity type, counted over all workspaces of the owner that are in use.
+2. What is in an inactive workspace becomes `workspace`. What was `limit`, `choice` or `staff` there stays that.
+3. Keep what is active now, oldest first, up to the limit. The rest becomes `limit`.
+4. When there is room, bring back: first what went with its workspace, then `limit` items, each oldest first. What is `workspace` in a workspace that is in use again and still does not fit, becomes `limit`.
 
-It is safe to run at any time, and runs after every change to a plan, status, override, default limit or ownership.
+Oldest is by `created_at`, and by the key between those of the same moment. So the order is always the same. Raising a limit again brings back what lowering it took. The one exception: when a workspace goes, its places are given to entities that wait in other workspaces, and those keep them when it returns.
 
-**The customer chooses.** Before a downgrade they can switch items off, and those left on are kept. Afterwards they can swap: switch one off, another on, as often as they like. Oldest-first is only what happens when they do nothing.
+It locks as in 5.3, is safe to run at any time, and a second run changes nothing. It runs after every change to a plan, status, override, default limit or ownership, and when an entity that is deleted or moved leaves a place that another waits for. It never holds all entities in memory. Lowering a limit for one type took 17 queries for 10 entities and 19 for 1,000, and each further entity type adds about six.
 
-**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed. A hosting app listens and takes the site offline or publishes it again. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
+A **closed** type is not a limit: nothing in it becomes inactive, and what is there can still be switched off and on.
+
+**The customer chooses.** `Activation` switches a workspace or an entity off and on. Before a downgrade they can switch items off, and those left on are kept. Afterwards they can swap: switch one off, another on, as often as they like. Oldest-first is only what happens when they do nothing.
+
+- Switching off sets `choice`, also over `limit`: it stays off until someone switches it on. The place stays free for the one they choose, until the next `Reconcile` gives it to the oldest that waits.
+- Switching on needs a place among what is **in use**, and the ability of section 8.2.
+- Rotating is allowed, and gives no more than was paid for: at no moment is more in use than the limit. It is only possible with entities from before a downgrade. Switched off, they still count for creating, so nobody can add new ones that way.
+- `staff` cannot be switched on by a customer, nor turned into `choice`.
+- `inactive_reason` is not saved with the model: the trait refuses that.
+
+**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed, however often it did in one transaction. Not when only the reason changed, nor when it ended as it began. A hosting app listens and takes the site offline or publishes it again. A listener that fails is reported: it undoes nothing, and the events of the other items are still sent. As everywhere in Laravel, listeners after it do not hear this one event, so a listener that can fail belongs on the queue. Events of two changes shortly after each other can arrive in the other order, so a listener does what `isActive()` says of the model as it is by then. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
+
+In single tenant `isActive()` and `active()` ignore `limit` and `workspace`.
 
 ## 8. Access and isolation
 

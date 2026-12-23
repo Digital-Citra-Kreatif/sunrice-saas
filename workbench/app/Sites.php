@@ -7,6 +7,7 @@ namespace Workbench\App;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Sunrice\Saas\Limits\Activation;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\Site;
@@ -43,6 +44,16 @@ final class Sites
     public function restore(?Authenticatable $user, int $id): void
     {
         DB::transaction(fn () => $this->find($user, $id, EntityAbility::Create)->restore());
+    }
+
+    public function switchOff(?Authenticatable $user, int $id): void
+    {
+        app(Activation::class)->switchOff($user, Site::query()->accessibleTo($user)->findOrFail($id));
+    }
+
+    public function switchOn(?Authenticatable $user, int $id): void
+    {
+        app(Activation::class)->switchOn($user, Site::query()->accessibleTo($user)->findOrFail($id));
     }
 
     public function deleteForGood(?Authenticatable $user, int $id): void

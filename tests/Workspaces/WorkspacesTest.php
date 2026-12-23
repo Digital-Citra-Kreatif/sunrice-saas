@@ -210,7 +210,7 @@ describe('invitations', function () {
             return $new;
         }],
         'an inactive workspace' => [function ($new) {
-            $this->bakery->forceFill(['inactive_reason' => 'limit'])->save();
+            inactive($this->bakery, 'limit');
 
             return $new;
         }],
@@ -278,7 +278,7 @@ describe('leaving and handing over', function () {
 });
 
 it('gives no invitation, role change or acceptance in an inactive workspace, but lets people out', function () {
-    $this->bakery->forceFill(['inactive_reason' => 'staff'])->save();
+    inactive($this->bakery, 'staff');
 
     expect(fn () => workspaces()->invite($this->olga, $this->bakery, 'new@example.com'))->toThrow(AuthorizationException::class)
         ->and(fn () => workspaces()->changeRole($this->olga, $this->bakery, $this->miraRow, Role::Admin))->toThrow(AuthorizationException::class);

@@ -175,11 +175,11 @@ it('tells numbers to the owner only', function () {
     $this->actingAs($this->mira);
     expect(told($more))->toBe($neutral);
     $this->actingAs($this->olga);
-    expect(told($more))->toBe('You have 1 sites and your limit is 1.');
+    expect(told($more))->toBe('There is no room for more. Sites: 1 of 1.');
 });
 
 it('needs a workspace that is there and in use', function () {
-    $this->bakery->forceFill(['inactive_reason' => 'staff'])->save();
+    inactive($this->bakery, 'staff');
     $site = site('Hers', $this->hers);
 
     expect(fn () => Site::query()->create(['name' => 'New']))->toThrow(ValidationException::class, 'Choose a workspace.')
@@ -234,10 +234,10 @@ it('refuses an entity type nobody declared', function () {
 
 describe('workspaces', function () {
     it('are refused above the limit, and told as the owner\'s own', function () {
-        expect(fn () => workspaces()->create($this->olga, 'Second'))->toThrow(LimitReached::class, 'You have 1 workspaces and your limit is 1.');
+        expect(fn () => workspaces()->create($this->olga, 'Second'))->toThrow(LimitReached::class, 'There is no room for more. Workspaces: 1 of 1.');
 
         override($this->olga, 'workspaces', 2);
-        workspaces()->create($this->olga, 'Second')->forceFill(['inactive_reason' => 'choice'])->save();
+        inactive(workspaces()->create($this->olga, 'Second'), 'choice');
         expect(fn () => workspaces()->create($this->olga, 'Third'))->toThrow(LimitReached::class); // switched off still counts
 
         override($this->mira, 'workspaces', 0);
@@ -271,7 +271,7 @@ describe('a transfer', function () {
     it('needs room for the workspace and everything in it', function (array $limits, bool $possible) {
         override($this->olga, 'sites', 3);
         site('One', $this->bakery);
-        site('Two', $this->bakery)->update(['inactive_reason' => 'choice']);
+        inactive(site('Two', $this->bakery), 'choice');
         site('Gone', $this->bakery)->delete();
         foreach ($limits as $key => $limit) {
             override($this->adi, $key, $limit);

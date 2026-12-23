@@ -31,6 +31,9 @@ final class Places
      */
     public static function claim(Model $entity, array $values): void
     {
+        if (Saas::multiTenant() && $entity->exists && array_key_exists('inactive_reason', $values)) {
+            throw new LogicException('The inactive_reason of '.$entity::class.' is changed with '.Activation::class.', never saved.');
+        }
         if (! Saas::multiTenant() || ($entity->exists && array_intersect_key($values, ['workspace_id' => 1, (string) Entity::trashColumn($entity) => 1]) === [])) {
             return;
         }

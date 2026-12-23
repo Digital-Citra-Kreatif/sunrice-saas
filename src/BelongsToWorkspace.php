@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder as Query;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Places;
+use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -21,13 +23,23 @@ use Sunrice\Saas\Workspaces\Workspace;
  * `workspace_id` and `inactive_reason`, with an index on both.
  *
  * In multi-tenant, creating, restoring and moving one to another owner need
- * room for it, and a transaction. Let that one try again,
- * DB::transaction(..., 3): when two new customers add their first at the same
- * moment, MySQL may end one of the two.
+ * room for it, and a transaction. MySQL may end one of two that come at the
+ * same moment, also of different customers. To try again by itself, make or
+ * load the model inside the closure:
+ *
+ *     DB::transaction(function () use ($values) {
+ *         $site = new Site($values);
+ *         $site->save();
+ *     }, 3);
+ *
+ * One from outside believes after the first try that it was saved: the second
+ * then writes nothing, and reports success.
  *
  * Whoever saves the model can't go around that, not even quietly. Writes that
- * go past the model can: insert(), upsert(), and update() on a query. Don't
- * use those for new rows, or for `workspace_id` and `deleted_at`.
+ * go past the model can: insert(), upsert(), update() on a query, and the
+ * extra columns of increment(). Don't use those for new rows, or for
+ * `workspace_id`, `deleted_at` and `inactive_reason`. That last one is
+ * changed with Limits\Activation only.
  *
  * @phpstan-require-extends Model
  *
@@ -35,6 +47,9 @@ use Sunrice\Saas\Workspaces\Workspace;
  */
 trait BelongsToWorkspace
 {
+    /** The workspace it was in before it was moved or deleted, as the database had it. */
+    private mixed $leftWorkspace = null;
+
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo
     {
@@ -69,7 +84,32 @@ trait BelongsToWorkspace
 
         return $workspace !== null
             && $workspace->allowsEntity($user, Saas::entityOf($this)->key, $ability)
-            && ($entity->getAttribute('inactive_reason') === null || ! $ability->needsActiveEntity());
+            && ($entity->isActive() || ! $ability->needsActiveEntity());
+    }
+
+    /**
+     * Whether it is in use. In single tenant there are no limits, and only
+     * what someone switched off is not.
+     */
+    public function isActive(): bool
+    {
+        $reason = $this->getAttributes()['inactive_reason'] ?? null;
+
+        return $reason === null || (! Saas::multiTenant() && in_array($reason, InactiveReason::automatic(), true));
+    }
+
+    /**
+     * Those that are in use, as isActive() says.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        $reason = $query->getModel()->qualifyColumn('inactive_reason');
+
+        return $query->where(fn (Builder $query) => $query->whereNull($reason)
+            ->when(! Saas::multiTenant(), fn (Builder $query) => $query->orWhereIn($reason, InactiveReason::automatic())));
     }
 
     /** What the owner of its workspace may have, whoever is signed in. No limits in single tenant. */
@@ -100,7 +140,51 @@ trait BelongsToWorkspace
     {
         $values = parent::getDirtyForUpdate();
         Places::claim($this, $values);
+        if (array_key_exists('workspace_id', $values)) {
+            $this->rememberWorkspace();
+        }
 
         return $values;
+    }
+
+    /**
+     * Called by Eloquent after every save, also a quiet one.
+     *
+     * @param  array<mixed>  $options
+     */
+    protected function finishSave(array $options): void
+    {
+        if ($this->wasChanged(['workspace_id', (string) Entity::trashColumn($this)]) || ($this->getAttributes()['inactive_reason'] ?? null) !== null) {
+            $this->giveFreePlaces();
+        }
+        parent::finishSave($options);
+    }
+
+    /** Not with an event: deleteQuietly() has none. */
+    public function delete(): ?bool
+    {
+        $this->rememberWorkspace();
+        $deleted = parent::delete();
+        if ($deleted) {
+            $this->giveFreePlaces();
+        }
+
+        return $deleted;
+    }
+
+    /** A place that comes free is for what waits for one, and so is one that this took while waiting itself. */
+    private function giveFreePlaces(): void
+    {
+        if (Saas::multiTenant()) {
+            Reconcile::afterCommit(Saas::entityOf($this), [$this->leftWorkspace, $this->getAttributes()['workspace_id'] ?? null]);
+        }
+    }
+
+    /** Locked, as the write that follows does, and past the snapshot of a transaction that began earlier. */
+    private function rememberWorkspace(): void
+    {
+        if (Saas::multiTenant()) {
+            $this->leftWorkspace = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->toBase()->value('workspace_id');
+        }
     }
 }

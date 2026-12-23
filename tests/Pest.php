@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -61,4 +62,11 @@ function override(User $user, string $key, mixed $value, ?DateTimeInterface $unt
 function orphan(string $name): Site
 {
     return Site::query()->findOrFail(DB::table('sites')->insertGetId(['name' => $name]));
+}
+
+/** Not in use for this reason (null: in use), as if it had always been so. */
+function inactive(Model $model, ?string $reason): void
+{
+    $model->newQueryWithoutScopes()->whereKey($model->getKey())->toBase()->update(['inactive_reason' => $reason]);
+    $model->refresh();
 }

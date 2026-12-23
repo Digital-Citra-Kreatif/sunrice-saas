@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\ActivationChanged;
+use Sunrice\Saas\Limits\Reconcile;
 use Workbench\App\Models\Site;
 
 it('saves entities without limits, workspaces or a transaction', function () {
@@ -30,4 +33,18 @@ it('allows everything the owner of an entity could buy', function () {
     foreach ($plans as $plan) {
         expect([$plan->limit('sites'), $plan->remaining('sites'), $plan->limit('workspaces'), $plan->allows('custom_domain')])->toBe([null, null, null, true]);
     }
+});
+
+it('has in use what limits had switched off, and leaves off what someone did', function () {
+    $olga = user('Olga');
+    foreach ([null, 'limit', 'workspace', 'choice', 'staff'] as $reason) {
+        inactive(Site::query()->create(['name' => $reason ?? 'on']), $reason);
+    }
+    Event::fake([ActivationChanged::class]);
+    Reconcile::owner($olga->id);
+
+    expect(Site::query()->active()->pluck('name')->all())->toBe(['on', 'limit', 'workspace'])
+        ->and(Site::query()->get()->filter->isActive()->pluck('name')->all())->toBe(['on', 'limit', 'workspace'])
+        ->and(Site::query()->where('name', 'choice')->first()->update(['inactive_reason' => null]))->toBeTrue(); // no rules here
+    Event::assertNothingDispatched();
 });

@@ -88,8 +88,6 @@ final class Workspace extends Model
         $role = Access::role($user, $workspace);
         $type = Saas::entities()[$entity] ?? null;
 
-        return $workspace !== null && $role !== null && $type !== null
-            && in_array($role, $type->roles($ability), true)
-            && ($workspace->isActive() || ! $ability->needsActiveWorkspace());
+        return $workspace !== null && $role !== null && $type !== null && $type->isFor($role, $ability, $workspace->isActive());
     }
 }

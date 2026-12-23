@@ -105,6 +105,23 @@ final class Access
     }
 
     /**
+     * For a write: locks the people, by id, then the workspace, and only then
+     * looks at the role of the one who acts.
+     *
+     * @param  mixed  $workspace  its id
+     * @param  mixed  $other  the id of another user it is about
+     * @return array{Workspace|null, Role|null}
+     */
+    public static function lock(?Authenticatable $actor, mixed $workspace, mixed $other = null): array
+    {
+        $people = app(Panel::class)->getUserModel()::query();
+        $people->whereKey(array_filter([self::id($actor), $other]))->orderBy($people->getModel()->getKeyName())->lockForUpdate()->get();
+        $locked = Workspace::query()->whereKey($workspace)->lockForUpdate()->first();
+
+        return [$locked, self::role($actor, $locked, lock: true)];
+    }
+
+    /**
      * Their role in this workspace, given as read just now. With $lock, for a
      * write: the rows it depends on are locked, and read past the snapshot of
      * a transaction that began earlier.
