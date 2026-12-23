@@ -25,7 +25,7 @@ final class AccessImpact
     public static function of(AccessSettings $now, AccessSettings $new): array
     {
         $people = [];
-        if (self::limits($now) !== self::limits($new)) {
+        if (self::changesLimits($now, $new)) {
             foreach (self::limits($new) as $key => $limit) {
                 $people[$key] = self::over($key, $limit);
             }
@@ -35,6 +35,12 @@ final class AccessImpact
         }
 
         return array_filter($people);
+    }
+
+    /** Whether anybody may have more or less: a default that is written out changes nothing. */
+    public static function changesLimits(AccessSettings $now, AccessSettings $new): bool
+    {
+        return self::limits($now) !== self::limits($new);
     }
 
     /** @return array<string, int|null> what the app declares now, by key */

@@ -76,6 +76,16 @@ it('also counts who was over their limit already, because saving applies it', fu
     expect(inUseNow())->toBe(['Ana 1', 'Ana 2', 'Ben 1', 'Ben 2', 'Cleo 1', 'Cleo 2', 'Cleo 3']);
 });
 
+it('leaves limits alone when only something else is saved, also when they were never saved before', function () {
+    settings(['freeLimits' => []]); // 1 of each, by default
+    Queue::fake();
+    $same = ['limits' => ['workspaces' => ['value' => 1], 'sites' => ['value' => 1]]];
+    ($this->save)([...$same, 'open' => ['sites' => false]])->assertSessionHasNoErrors();
+    Queue::assertNothingPushed();
+    ($this->save)(['limits' => ['workspaces' => ['value' => 1], 'sites' => ['value' => 9]], 'open' => ['sites' => false]])->assertSessionHasNoErrors();
+    Queue::assertPushed(ReconcileOwners::class, 1);
+});
+
 it('counts who loses a feature, also those who were given it', function () {
     settings(['freeFeatures' => ['custom_domain']]);
     override($this->owners[0], 'custom_domain', 1);

@@ -229,10 +229,10 @@ final class StaffChanges
         // Not in a transaction: Admin clears its cache of settings when they are saved, and another
         // request would fill it again with the old ones before the commit.
         $this->record('updated', 'settings', 'access', 'Access settings', $reason, $changes);
-        $changed = $new->save();
+        $new->save();
         Cache::put('saas.access.saved', AccessForm::version($new), 60); // Longer than a request takes.
 
-        return in_array('freeLimits', $changed, true);
+        return AccessImpact::changesLimits($now, $new);
     }
 
     private static function unseen(): ValidationException
