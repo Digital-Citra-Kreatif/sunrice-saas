@@ -2,11 +2,24 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Saas\BelongsToWorkspace;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
 use Workbench\App\Models\Site;
+
+/** The same without a trash. */
+final class LastingSite extends Model
+{
+    use BelongsToWorkspace;
+
+    protected $table = 'sites';
+
+    protected $guarded = [];
+}
 
 beforeEach(function () {
     $this->olga = user('Olga');
@@ -50,6 +63,16 @@ it('allows and refuses every cell', function (string $ability, array $who, bool 
     inactive($this->bakery, 'choice');
     $check($inInactiveWorkspace, true);
 })->with(array_map(fn (string $ability, array $row): array => [$ability, ...$row], array_keys($matrix), $matrix));
+
+it('leaves deleting to the owner when there is no trash, whatever the app declares', function () {
+    Saas::entity('lasting', LastingSite::class, 'Lasting', member: ['view', 'delete']);
+    settings(['freeLimits' => ['lasting' => null]]);
+    $site = DB::transaction(fn () => LastingSite::query()->create(['name' => 'Two', 'workspace_id' => $this->bakery->id]));
+    foreach ($this->people as $role => $person) {
+        expect($site->allows($person, EntityAbility::Delete))->toBe($role === 'owner', $role)
+            ->and($this->bakery->allowsEntity($person, 'lasting', EntityAbility::Delete))->toBe($role === 'owner', $role);
+    }
+});
 
 it('allows nothing to anyone else', function () {
     $superAdmin = user('Sari')->assignRole('super-admin');

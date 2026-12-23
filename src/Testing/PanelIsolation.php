@@ -84,13 +84,16 @@ final class PanelIsolation
             // Guests, and the locked and unverified, get the same answer everywhere: one of each is enough.
             $isIn = $this->send($user, 'GET', $this->url('dashboard'))[0] === 'ok';
             $strangers = $who === 'the owner of another workspace' ? [$ours] : ($role === null ? [$theirs, $ours] : [$theirs]);
+            $assertUnseen = function (string $is, string $text) use ($strangers): void {
+                foreach ($strangers as $side) {
+                    Assert::assertStringNotContainsStringIgnoringCase($side['marker'], $text, "{$is}, shows a workspace they don't belong to.");
+                }
+            };
 
             foreach ($reads as $name => $url) {
                 [$outcome, $text] = $this->send($user, 'GET', $url);
                 $isIn || Assert::assertSame('away', $outcome, "{$name}, read by {$who}, isn't sent away.");
-                foreach ($strangers as $side) {
-                    Assert::assertStringNotContainsString($side['marker'], $text, "{$name}, read by {$who}, shows a workspace they don't belong to.");
-                }
+                $assertUnseen("{$name}, read by {$who}", $text);
                 if ($role === Role::Member) {
                     Assert::assertStringNotContainsString("private-{$ours['marker']}", $text, "{$name}, read by {$who}, shows an email address or invitation.");
                 }
@@ -100,6 +103,7 @@ final class PanelIsolation
                 $is = "{$ask['name']}, asked by {$who}";
                 $all = [$ours['workspace'], $theirs['workspace']];
                 $missing = $this->attempt($user, $ask, $ours['gone'][$ask['of']], $all);
+                $assertUnseen($is, $missing['text']); // And so whatever is answered the same.
                 foreach ($strangers as $side) {
                     foreach ($ask['always'] ? $side['ids'][$ask['of']] : [$side['ids'][$ask['of']][$ask['which']]] as $id) {
                         $answer = $this->attempt($user, $ask, $id, $all);
@@ -114,6 +118,7 @@ final class PanelIsolation
 
                 $may = $ask['ability'] instanceof Ability ? $ask['ability']->roles() : Saas::entities()[$ask['of']]->roles($ask['ability']);
                 $own = $this->attempt($user, $ask, $ours['ids'][$ask['of']][$ask['which']], in_array($role, $may, true) ? [$theirs['workspace']] : $all);
+                $assertUnseen("{$is} about an own one", $own['text']);
                 Assert::assertFalse($own['changed'], in_array($role, $may, true) ? "{$is}, changes another workspace too." : "{$is}, who may not do it, changes something.");
                 in_array($role, $may, true)
                     ? Assert::assertContains($own['outcome'], $ask['always'] ? ['ok', 'invalid'] : ['ok', 'invalid', 'refused'], "{$is}, who may do it, is refused.")
@@ -121,7 +126,7 @@ final class PanelIsolation
             }
 
             foreach ($role === null ? [] : $resources as $key => $class) {
-                $this->assertBody("{$key}, sent by {$who}", $user, $key, $class, $ours, $theirs);
+                $this->assertBody("{$key}, sent by {$who}", $user, $key, $class, $ours, $theirs, $assertUnseen);
             }
         }
     }
@@ -132,8 +137,9 @@ final class PanelIsolation
      * @param  class-string<CustomerResource>  $class
      * @param  Side  $ours
      * @param  Side  $theirs
+     * @param  Closure(string, string): void  $assertUnseen
      */
-    private function assertBody(string $is, ?Authenticatable $user, string $key, string $class, array $ours, array $theirs): void
+    private function assertBody(string $is, ?Authenticatable $user, string $key, string $class, array $ours, array $theirs, Closure $assertUnseen): void
     {
         $area = str_replace('/', '.', $class::path());
         $foreign = $theirs['ids'][$key][0];
@@ -141,11 +147,12 @@ final class PanelIsolation
         $send = fn (string $method, string $url, array $data): array => $this->post($user, $method, $url, $data, $theirs['workspace']);
 
         // Into another workspace, or one that is gone. What lands in their own has another id every time.
-        $answers = array_map(function (Workspace $to) use ($send, $area, $values): array {
-            $answer = $send('POST', $this->url("{$area}.store"), [...$values, 'workspace_id' => $to->id]);
+        $create = function (array $values) use ($send, $area): array {
+            $answer = $send('POST', $this->url("{$area}.store"), $values);
 
             return ['text' => preg_replace('#/\d+(?=/edit\b)#', '/{id}', $answer['text'])] + $answer;
-        }, [$theirs['workspace'], $ours['ghost']]);
+        };
+        $answers = array_map(fn (Workspace $to): array => $create([...$values, 'workspace_id' => $to->id]), [$theirs['workspace'], $ours['ghost']]);
         Assert::assertSame($answers[1], $answers[0], "A new one of {$is}, into a workspace they don't belong to, isn't answered as for one that doesn't exist.");
         Assert::assertFalse($answers[0]['changed'], "A new one of {$is}, lands in another workspace.");
 
@@ -153,9 +160,23 @@ final class PanelIsolation
         $own = $ours['ids'][$key][0];
         $update = $send('PUT', $this->url("{$area}.update", ['record' => $own]), [...$values, 'workspace_id' => $theirs['workspace']->id]);
         Assert::assertFalse($update['changed'], "An own one of {$is}, lands in another workspace.");
+        $assertUnseen("An own one of {$is}", $update['text']);
         foreach (['delete', ...array_keys($this->actions($class, bulk: true))] as $action) {
             $bulk = $send('POST', $this->url("{$area}.bulk"), ['action' => $action, 'ids' => [$own, $foreign], ...$values]);
             Assert::assertFalse($bulk['changed'], "The bulk action \"{$action}\" of {$is}, reaches another workspace.");
+            $assertUnseen("The bulk action \"{$action}\" of {$is}", $bulk['text']);
+        }
+
+        // What another workspace has already, and what nobody has: the form can't tell which is which.
+        foreach ($this->texts($class, $foreign, $theirs['marker'], $values) as $field => $texts) {
+            foreach (['a new one' => $create, 'an own one' => fn (array $values): array => $send('PUT', $this->url("{$area}.update", ['record' => $own]), $values)] as $which => $save) {
+                [$taken, $free] = array_map(function (string $text) use ($save, $values, $field, $ours): array {
+                    $answer = $save([...$values, 'workspace_id' => $ours['workspace']->id, $field => $text]);
+
+                    return ['text' => str_ireplace($text, '{text}', (string) $answer['text'])] + $answer;
+                }, $texts);
+                Assert::assertSame($free, $taken, "The field \"{$field}\" of {$which} of {$is}, tells what another workspace has from what nobody has.");
+            }
         }
 
         // A relation to something of another workspace.
@@ -169,6 +190,23 @@ final class PanelIsolation
             Assert::assertNotSame('ok', $answers[0]['outcome'], "The field \"{$field->name}\" of {$is}, takes one of another workspace.");
             Assert::assertSame($answers[1], $answers[0], "The field \"{$field->name}\" of {$is}, tells one of another workspace from one that doesn't exist.");
         }
+    }
+
+    /**
+     * For each field with a text that tells whose it is: that text, and one
+     * like it that nobody has.
+     *
+     * @param  class-string<CustomerResource>  $class
+     * @param  array<string, mixed>  $values
+     * @return array<string, array{string, string}>
+     */
+    private function texts(string $class, int|string $id, string $marker, array $values): array
+    {
+        $model = new ($class::model());
+        $stored = (array) $model->newQueryWithoutScopes()->toBase()->where($model->getKeyName(), $id)->first();
+        $texts = array_filter(array_intersect_key($stored, $values), fn (mixed $text): bool => is_string($text) && stripos($text, $marker) !== false);
+
+        return array_map(fn (string $text): array => [$text, str_ireplace($marker, strrev($marker), $text)], $texts);
     }
 
     /**
@@ -412,7 +450,7 @@ final class PanelIsolation
 
         $session = app('session.store');
         $errors = $session->get('errors');
-        $said = json_encode([$response->getStatusCode(), $session->get('error'), $errors instanceof ViewErrorBag ? $errors->getBag('default')->toArray() : null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $said = json_encode([$response->getStatusCode(), $session->get('success'), $session->get('error'), $errors instanceof ViewErrorBag ? $errors->getBag('default')->toArray() : null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         ob_start();
         $response instanceof StreamedResponse ? $response->sendContent() : print $response->getContent();
         $body = (string) ob_get_clean();

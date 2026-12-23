@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Role;
 use Workbench\App\Customer\SiteResource;
 use Workbench\App\Models\Note;
@@ -79,6 +80,12 @@ describe('whatever a form or a handler of the app writes', function () {
             ($this->as)($person)->put("/app/sites/{$this->one->id}", ['name' => 'Moved'])->assertStatus($person->is($this->olga) ? 404 : 403);
         }
         expect($this->one->refresh())->name->toBe('One')->workspace_id->toBe($this->bakery->id);
+    });
+
+    it('never starts in the trash of someone else', function () {
+        ($this->write)(fn (Site $site) => $site->forceFill(['workspace_id' => $this->garage->id, 'deleted_at' => now()]));
+        ($this->as)($this->adi)->post('/app/sites', ['name' => 'Two'])->assertNotFound();
+        expect(Site::withTrashed()->where('name', 'Two')->exists())->toBeFalse();
     });
 
     it('may be written outside the request, by the app itself', function () {
@@ -222,8 +229,8 @@ it('asks who they are for each record it writes, also within one request', funct
 });
 
 it('gives a resource that is no entity to nobody else, and in its relations only what they may see', function () {
-    $mine = Note::query()->create(['user_id' => $this->mia->id, 'title' => 'Mine']);
-    $other = Note::query()->create(['user_id' => $this->adi->id, 'title' => 'Not hers']);
+    $mine = Note::query()->create(['user_id' => $this->mia->id, 'title' => 'Mine', 'site_id' => $this->one->id]);
+    $other = Note::query()->create(['user_id' => $this->adi->id, 'title' => 'Not hers', 'site_id' => $this->one->id]);
     ($this->as)($this->mia)->get('/app/notes')->assertInertia(fn (Page $page) => $page->where('rows.total', 1));
     foreach ([$other->id, 999] as $id) {
         $this->get("/app/notes/{$id}/edit")->assertNotFound();
@@ -235,6 +242,44 @@ it('gives a resource that is no entity to nobody else, and in its relations only
     $this->put("/app/notes/{$mine->id}", ['title' => 'Mine', 'site' => $this->theirs->id])->assertSessionHasErrors('site');
     $this->put("/app/notes/{$mine->id}", ['title' => 'Mine', 'site' => $this->one->id])->assertSessionHasNoErrors();
     expect($mine->refresh()->site_id)->toBe($this->one->id)->and(Note::query()->count())->toBe(2);
+});
+
+describe('what belongs to an entity', function () {
+    beforeEach(function () {
+        $this->note = Note::query()->create(['user_id' => $this->mia->id, 'title' => 'About one', 'site_id' => $this->one->id]);
+        $this->total = fn (): int => ($this->as)($this->mia)->get('/app/notes')->viewData('page')['props']['rows']['total'];
+    });
+
+    it('goes with the right to see it', function () {
+        expect(($this->total)())->toBe(1);
+        $garden = workspaces()->create($this->mia, 'Garden');
+        DB::transaction(fn () => site('Hers', $garden));
+        workspaces()->remove($this->olga, $this->bakery, $this->miaRow);
+        expect(($this->total)())->toBe(0);
+        $this->get("/app/notes/{$this->note->id}/edit")->assertNotFound();
+        $this->put("/app/notes/{$this->note->id}", ['title' => 'Still mine', 'site' => $this->one->id])->assertNotFound();
+    });
+
+    it('is seen and not changed while that is not in use', function (Closure $off) {
+        $two = DB::transaction(fn () => site('Two', $this->bakery));
+        $off($this);
+        expect(($this->total)())->toBe(1);
+        $this->put("/app/notes/{$this->note->id}", ['title' => 'Changed', 'site' => $two->id])->assertForbidden();
+        $this->delete("/app/notes/{$this->note->id}")->assertForbidden();
+        $this->post('/app/notes', ['title' => 'New', 'site' => $this->one->id]);
+        expect(Note::query()->pluck('title')->all())->toBe(['About one']);
+    })->with([
+        'by itself' => fn ($test) => inactive($test->one, 'limit'),
+        'with its workspace' => fn ($test) => inactive($test->bakery, 'choice'),
+    ]);
+
+    it('asks the role in the workspace of that one', function () {
+        Saas::swap(new Sunrice\Saas\Saas);
+        Saas::entity('sites', Site::class, 'Sites', member: ['view']);
+        expect(($this->total)())->toBe(1);
+        $this->put("/app/notes/{$this->note->id}", ['title' => 'Changed', 'site' => $this->one->id])->assertForbidden();
+        $this->get('/app/notes/create')->assertForbidden();
+    });
 });
 
 it('asks for the workspaces once for a whole list', function () {

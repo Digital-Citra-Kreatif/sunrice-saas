@@ -34,6 +34,9 @@ use Sunrice\Saas\Limits\Reconcile;
  */
 final class Workspaces
 {
+    /** It is in our mail to strangers: no web address, no control characters, and nothing that turns the text around. */
+    private const NOT_IN_A_NAME = '~://|www\.|[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]~iu';
+
     public const INVITATION_DAYS = 7;
 
     public function create(?Authenticatable $owner, string $name): Workspace
@@ -231,7 +234,7 @@ final class Workspaces
     private static function name(string $name): string
     {
         $name = trim($name);
-        Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255']]);
+        Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255', 'not_regex:'.self::NOT_IN_A_NAME]], ['name.not_regex' => __('A name cannot have a web address or hidden characters in it.')]);
 
         return $name;
     }

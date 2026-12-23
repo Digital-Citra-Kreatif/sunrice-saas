@@ -112,6 +112,25 @@ describe('a workspace', function () {
         expect($this->bakery->refresh()->name)->toBe('Bread');
     });
 
+    it('has a name without a web address or hidden characters', function (string $name) {
+        ($this->as)($this->olga)->put($this->url, ['name' => $name])->assertSessionHasErrors(['name' => 'A name cannot have a web address or hidden characters in it.']);
+        $this->post('/app/workspaces', ['name' => $name])->assertSessionHasErrors('name');
+        expect(Workspace::query()->pluck('name')->all())->toBe(['Bakery']);
+    })->with(['See https://example.org/login', 'See WWW.example.org', "Bakery\r\nand more", "Bak\0ery", "Bakery \u{202E}yrekab"]);
+
+    it('has any other name', function (string $name) {
+        ($this->as)($this->olga)->put($this->url, ['name' => $name])->assertSessionHasNoErrors();
+        expect($this->bakery->refresh()->name)->toBe($name);
+    })->with(['Jansen & Zn. (2nd shop)', 'Toko Kue Bu Ani: enak!', 'باقة الورد', '面包店 🥐']);
+
+    it('is not found, or refused, when what is asked for is no number or no text', function () {
+        ($this->as)($this->olga)->get('/app/workspaces/99999999999999999999')->assertNotFound();
+        $this->get('/app/sites/99999999999999999999/edit')->assertNotFound();
+        foreach ([fn () => $this->post('/app/workspaces', ['name' => ['x']]), fn () => $this->put($this->url, ['name' => ['x']])] as $send) {
+            $send()->assertSessionHasErrors('name');
+        }
+    });
+
     it('goes out of use and comes back, with what is in it, and says to each what they can do', function () {
         $site = DB::transaction(fn () => site('One', $this->bakery));
         ($this->as)($this->olga)->post("{$this->url}/switch", ['on' => false])->assertSessionHasNoErrors();

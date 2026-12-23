@@ -27,11 +27,15 @@ final readonly class Entity
         public array $member,
     ) {}
 
-    /** @return list<Role> */
+    /**
+     * Without a trash, deleting is deleting for good, whatever it is called.
+     *
+     * @return list<Role>
+     */
     public function roles(EntityAbility $ability): array
     {
         return match (true) {
-            $ability->isOwnersOnly() => [Role::Owner],
+            $ability->isOwnersOnly(), $ability === EntityAbility::Delete && self::trashColumn(new $this->model) === null => [Role::Owner],
             in_array($ability, $this->member, true) => [Role::Member, Role::Admin, Role::Owner],
             default => [Role::Admin, Role::Owner],
         };

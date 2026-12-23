@@ -52,7 +52,7 @@ final class CustomerPlugin extends BasePlugin
 
     private static function routes(): void
     {
-        Route::controller(WorkspacesController::class)->prefix('workspaces')->name('workspaces.')->whereNumber('workspace')->group(function (): void {
+        Route::controller(WorkspacesController::class)->prefix('workspaces')->name('workspaces.')->where(['workspace' => SaasPlugin::ID])->group(function (): void {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::get('{workspace}', 'show')->name('show');

@@ -113,6 +113,13 @@ it('hides its pages while a table is missing, and leaves the rest of the panel',
     }
 });
 
+it('finds nobody and nothing by a number that is too long', function () {
+    $this->actingAs(staff('Sari', 'saas.workspaces.view', 'saas.customers.view'));
+    foreach (['workspaces', 'customers'] as $page) {
+        $this->get("/admin/saas/{$page}/99999999999999999999")->assertNotFound();
+    }
+});
+
 describe('deleting a user who owns a workspace', function () {
     beforeEach(function () {
         $this->artisan('migrate')->assertSuccessful();

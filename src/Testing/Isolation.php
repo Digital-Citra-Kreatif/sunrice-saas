@@ -45,7 +45,7 @@ use Throwable;
  *         ->assertIsolated();
  *
  * Put the marker given as the name in every text of the entity. An entity
- * type of the app that isn't named fails, and so does an action without an
+ * type of the app that isn't named fails, and so does an action() without an
  * ability. Its people have no limits. It needs multi-tenant and leaves no
  * rows behind.
  *
@@ -136,6 +136,17 @@ final class Isolation
      * $covered then, or this fails.
      *
      *     ->panel(input: ['sites' => fn () => ['name' => Str::random()]], covered: ['reports.*'])
+     *
+     * Every answer is searched for the marker, so what shows another workspace
+     * without a text of it isn't seen. Nor can this see:
+     *
+     * - what is in $covered, and that is every resource that is no entity
+     * - a route of the app that isn't in the panel, such as a download
+     * - a change in another table of the app: it watches the workspaces, their
+     *   people and the entities
+     * - an action that forgot its ability: that is Sunrice Admin's "update",
+     *   and it is tested as if that was meant
+     * - what a field tells that isn't in $input, or whose text the marker isn't in
      *
      * @param  array<string, Closure(): array<string, mixed>>  $input  valid values for a new one, by entity type
      * @param  list<string>  $covered

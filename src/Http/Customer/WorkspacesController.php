@@ -50,7 +50,7 @@ final class WorkspacesController
 
     public function store(Request $request): RedirectResponse
     {
-        $workspace = $this->workspaces->create($request->user(), $request->string('name')->toString());
+        $workspace = $this->workspaces->create($request->user(), self::typed($request));
 
         return to_route('sunrice.customer.workspaces.show', $workspace->id)->with('success', __('Your workspace is ready.'));
     }
@@ -84,7 +84,7 @@ final class WorkspacesController
 
     public function update(Request $request, int $workspace): RedirectResponse
     {
-        $this->workspaces->rename($request->user(), $this->find($request, $workspace), $request->string('name')->toString());
+        $this->workspaces->rename($request->user(), $this->find($request, $workspace), self::typed($request));
 
         return back()->with('success', __('Saved.'));
     }
@@ -137,6 +137,14 @@ final class WorkspacesController
         };
 
         return ['may' => $why === null, 'why' => $why];
+    }
+
+    /** What a name may be, Workspaces says. */
+    private static function typed(Request $request): string
+    {
+        $request->validate(['name' => ['required', 'string']]);
+
+        return $request->string('name')->toString();
     }
 
     private function find(Request $request, int $workspace): Workspace

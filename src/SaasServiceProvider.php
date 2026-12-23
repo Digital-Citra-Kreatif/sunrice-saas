@@ -6,10 +6,12 @@ namespace Sunrice\Saas;
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Sunrice\Account\Events\Anonymized;
 use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
 use Sunrice\Saas\Workspaces\OwnerStays;
+use Sunrice\Saas\Workspaces\ProvenAddress;
 
 /**
  * Whatever is registered here is also there in single tenant, where the
@@ -34,6 +36,8 @@ final class SaasServiceProvider extends ServiceProvider
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
             $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
             Event::listen('eloquent.deleting: *', OwnerStays::deleting(...));
+            Event::listen(Anonymized::class, OwnerStays::anonymized(...));
+            Event::listen('eloquent.updating: *', ProvenAddress::updating(...));
         }
     }
 }

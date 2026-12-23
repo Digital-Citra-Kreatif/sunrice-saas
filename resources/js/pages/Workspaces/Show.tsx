@@ -103,6 +103,7 @@ function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switch
                         {on ? t('It is in use again as soon as the owner has room for it.')
                             : whole ? t('The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.')
                                 : t('It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.')}
+                        {!on && ' '}{!on && t('This stops only this one: they can make another while they have room. To stop a person, lock their account.')}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">

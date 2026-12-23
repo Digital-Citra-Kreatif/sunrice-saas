@@ -38,6 +38,9 @@ abstract class TestCase extends Orchestra
 
     protected bool $multiTenant = false;
 
+    /** @var class-string<\Sunrice\Saas\CustomerPanelProvider> */
+    protected string $customerPanel = CustomerPanelProvider::class;
+
     private bool $installed = true;
 
     private ?DatabaseManager $database = null;
@@ -59,7 +62,7 @@ abstract class TestCase extends Orchestra
     protected function getPackageProviders($app): array
     {
         return $this->installed
-            ? [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, CustomerPanelProvider::class, AppServiceProvider::class]
+            ? [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, $this->customerPanel, AppServiceProvider::class]
             : [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, PlainPanelProvider::class];
     }
 

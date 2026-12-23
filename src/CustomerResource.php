@@ -152,6 +152,34 @@ abstract class CustomerResource extends Resource
             && ($record->getOriginal('inactive_reason') === null || ! $ability->needsActiveEntity());
     }
 
+    /**
+     * For something that belongs to an entity and isn't one itself, such as a
+     * page of a site: only the sites they may do this with now, by their role
+     * in its workspace, its state and that of its workspace. Where a site is
+     * looked for, this is around it:
+     *
+     *     // scope()
+     *     $query->whereHas('site', fn (Builder $sites) => self::within($sites, EntityAbility::View));
+     *     // allowed(): to change a page is to change its site
+     *     $sites = self::within(Site::query(), $ability === EntityAbility::View ? $ability : EntityAbility::Update);
+     *     return ($record === null ? $sites : $sites->whereKey($record->getOriginal('site_id')))->exists();
+     *     // form()
+     *     BelongsToSelect::make('site')->required()->query(fn (Builder $sites) => self::within($sites, EntityAbility::Update));
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $entities
+     * @return Builder<TModel>
+     */
+    final protected static function within(Builder $entities, EntityAbility $ability): Builder
+    {
+        $entity = Saas::entityOf($entities->getModel());
+        $entities->scopes(['accessibleTo' => [self::user()]]);
+
+        return $entities->whereIn($entities->qualifyColumn('workspace_id'), array_keys(Reach::where(self::user(), $entity, $ability)))
+            ->when($ability->needsActiveEntity() || $ability === EntityAbility::Create, fn (Builder $query) => $query->whereNull($query->qualifyColumn('inactive_reason')));
+    }
+
     /** What it shows, or null when that isn't an entity. */
     private static function entity(): ?Entity
     {

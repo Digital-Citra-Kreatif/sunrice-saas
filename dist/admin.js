@@ -1035,7 +1035,11 @@ function Je({ switching: { url: t, name: n, on: i, whole: r }, onClose: l }) {
   return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (d) => d || l(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
     /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
       /* @__PURE__ */ e.jsx(a.DialogTitle, { children: i ? s("Switch :name on again?", { name: n }) : s("Switch :name off?", { name: n }) }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: s(i ? "It is in use again as soon as the owner has room for it." : r ? "The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again." : "It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.") })
+      /* @__PURE__ */ e.jsxs(a.DialogDescription, { children: [
+        s(i ? "It is in use again as soon as the owner has room for it." : r ? "The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again." : "It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again."),
+        !i && " ",
+        !i && s("This stops only this one: they can make another while they have room. To stop a person, lock their account.")
+      ] })
     ] }),
     /* @__PURE__ */ e.jsxs("form", { onSubmit: c, className: "saas:grid saas:gap-4", children: [
       /* @__PURE__ */ e.jsx(B, { value: o.data.reason, onChange: (d) => o.setData("reason", d), error: o.errors.reason }),

@@ -88,7 +88,7 @@ final class Places
     {
         $from = $entity->exists ? $entity->newQueryWithoutScopes()->whereKey(self::key($entity))->toBase()->value('workspace_id') : $to;
         $moves = $from != $to; // One of them can be the text of a form.
-        if ($to === null || ($trashed && ! $moves)) {
+        if ($to === null || ($trashed && $entity->exists && ! $moves)) {
             return; // The first is refused below, the second is a delete.
         }
         foreach ($moves ? [$from, $to] : [$to] as $id) {
