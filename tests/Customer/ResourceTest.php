@@ -211,6 +211,16 @@ describe('an open session', function () {
     });
 });
 
+it('asks who they are for each record it writes, also within one request', function () {
+    [$two, $three] = DB::transaction(fn () => [site('Two', $this->bakery), site('Three', $this->bakery)]);
+    collect([$two, $three])->each->delete();
+    // Another request gives the workspace away between the first record and the second.
+    app('events')->listen('eloquent.forceDeleted: '.Site::class, fn () => DB::table('saas_workspaces')->where('id', $this->bakery->id)->update(['owner_id' => $this->ben->id]));
+
+    ($this->as)($this->olga)->post('/app/sites/bulk', ['action' => 'force-delete', 'ids' => [$two->id, $three->id]])->assertSessionHas('error');
+    expect(Site::withTrashed()->whereKey($three->id)->exists())->toBeTrue();
+});
+
 it('gives a resource that is no entity to nobody else, and in its relations only what they may see', function () {
     $mine = Note::query()->create(['user_id' => $this->mia->id, 'title' => 'Mine']);
     $other = Note::query()->create(['user_id' => $this->adi->id, 'title' => 'Not hers']);
