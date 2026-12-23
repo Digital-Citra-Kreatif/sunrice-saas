@@ -94,10 +94,17 @@ Leaving the plugin out, instead of adding an empty one, matters. Admin deletes t
 | Step | Who | What happens |
 |---|---|---|
 | 1 | Deploy | Install, `migrate`. Still single tenant |
-| 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables and entity columns, and later package versions, scheduler, log retention and the customer panel, each with the PR that needs it. Counts orphans, and shows who gets them and who has more in use than the limits allow |
-| 3 | Same, without `--dry-run` | Creates a workspace for that owner (or uses `--workspace=slug`) and puts the orphans in it, trash included. The owner gets an unlimited override for them, so nothing they already had is switched off |
+| 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables and entity columns, and later package versions, scheduler, log retention and the customer panel, each with the PR that needs it. Counts orphans, and shows who gets them, how many members will see them, the owner's limit before and after, and who has more in use than the limits allow |
+| 3 | Same, without `--dry-run` | Creates a workspace for that owner (or uses `--workspace=slug`) and puts the orphans in it, trash included. The limit of the owner goes up so that nothing of it is switched off: without a limit in a first preparation, else just high enough (below) |
 | 4 | Operator, every server | Set the value, `config:cache`, restart queue workers |
 | 5 | `saas:on` again, same options | Picks up what was created meanwhile, brings back paused subscriptions, applies limits, says "ready" |
+
+**The owner's limit.** What the orphans need is never taken out of use, and never more is given than that:
+
+- *First preparation*: the mode is off and there is not one workspace yet. The entities are from before there were limits, so the owner gets an unlimited override for those types.
+- *Any other time*: the limit goes up to what the owner then has in use, orphans included, and no further. A limit that is high enough, or unlimited, stays as it is, with its end date and reason.
+
+The mode alone is not enough to tell these apart. An app can be turned off after months with customers and prepared again, and then a customer with a limit would become unlimited for good because staff added something meanwhile. The command prints the old and the new limit and warns when it goes up, because an override goes before any plan (section 5.1). An app that was switched on unprepared gets the second kind: everything stays in use, and staff raise the limit when more is needed.
 
 An app that already has workspaces, copies them with its own migration first. `saas:on` then finds no orphans.
 
@@ -106,11 +113,11 @@ An app that already has workspaces, copies them with its own migration first. `s
 - *Whose are the orphans?* Always named: `--owner` or `--workspace`. An owner without a workspace gets one, an owner with one gets them there, and an owner with more has to be asked for with `--workspace`. The account has to be verified and not locked, and the workspace in use.
 - *What about people who have more in use than the limits allow?* They are listed with what would become inactive. `--keep` gives each an override for what they have in use now, without an end. What an earlier override said is kept in the reason. `--apply-limits` lets it become inactive. To prevent it in another way, raise the free limits first. So turning the mode on never takes something out of use that nobody was told about. Answer this before the switch: from then on limits count. What limits had made inactive before the mode was turned off becomes inactive again: the dry run shows how many, and asks nothing.
 
-The override comes before the entities move, and each thousand of them is one transaction. Stopped halfway, nothing is lost, and running it again finishes it. Orphans change only their `workspace_id`. Measured on MySQL 8.0 for 100,000 entities: 7 seconds to give them to one owner, and with 5,000 owners who have them already, 21 seconds for the dry run, 87 to finish and about two and a half minutes with `--keep`.
+The override comes before the entities move, and each thousand of them is one transaction, which raises it again when one was added meanwhile. Stopped halfway, nothing is lost, and running it again finishes it. Orphans change only their `workspace_id`. Measured on MySQL 8.0 for 100,000 entities: 8 seconds to give them to one owner in a first preparation and 15 later, and with 5,000 owners who have them already, 21 seconds for the dry run, 87 to finish and about two and a half minutes with `--keep`.
 
 **Mode on, but not ready.** Not ready means the package's tables or the entity columns are missing, or the app has entities but not one workspace: `saas:on` was skipped. A new app with neither is ready, so its first customer can start. This is looked up in the data, so no marker can be wrong. Pages of customers ask it first, with the middleware `EnsureReady`. In single tenant that answers 404.
 
-**An orphan never closes the panel.** One row from a bulk import must not lock out every customer. No customer query can match an orphan, so it is hidden, not dangerous. Staff see a notice with the number of orphans, and `saas:on` assigns them.
+**An orphan never closes the panel.** One row from a bulk import must not lock out every customer. No customer query can match an orphan, so it is hidden, not dangerous. Staff see a notice with the number of orphans, and `saas:on` assigns them. Every member of the workspace sees them from then on.
 
 | | Not ready |
 |---|---|

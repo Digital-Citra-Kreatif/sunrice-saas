@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Limits;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Panel;
@@ -23,17 +24,17 @@ final class Excess
      * How many of each Reconcile would make inactive.
      *
      * @param  mixed  $owner  the key of a user
-     * @param  list<string>  $unlimited  the keys to leave out of it
-     * @param  bool  $kept  after keep(): what is in a workspace that isn't in use is still lost
+     * @param  list<string>|null  $kept  the keys whose limit is raised first, null for all: of
+     *                                   those only what is in a workspace that isn't in use is lost
      * @return array<string, int> only what there is
      */
-    public static function of(mixed $owner, array $unlimited = [], bool $kept = false): array
+    public static function of(mixed $owner, ?array $kept = []): array
     {
         $allowance = new Allowance($owner);
-        $limit = fn (string $key, int $now): int => max($kept || in_array($key, $unlimited, true) ? $now : 0, $allowance->limitOnceOn($key) ?? PHP_INT_MAX);
+        $limit = fn (string $key, int $now): int => max($kept === null || in_array($key, $kept, true) ? $now : 0, $allowance->limitOnceOn($key) ?? PHP_INT_MAX);
         $all = $allowance->workspaces();
         $active = Workspace::query()->whereKey($all)->whereNull('inactive_reason')->count();
-        $room = in_array('workspaces', $unlimited, true) ? PHP_INT_MAX : $limit('workspaces', $active);
+        $room = $limit('workspaces', $active);
         $inUse = self::inUse($all, $room);
 
         $excess = ['workspaces' => max(0, $active - $room)];
@@ -46,23 +47,39 @@ final class Excess
         return array_filter($excess);
     }
 
+    /**
+     * Their limits now, and as far up as it takes to keep what they have in
+     * use. Never down.
+     *
+     * @param  array<string, int>  $more  what they are about to get, by key
+     * @return array<string, array{int|null, int|null}>
+     */
+    public static function limits(mixed $owner, array $more = [], bool $locked = false): array
+    {
+        $allowance = new Allowance($owner, $locked);
+        $raise = function (string $key, Builder $inUse) use ($allowance, $more): array {
+            $limit = $allowance->limitOnceOn($key);
+
+            return [$limit, $limit === null ? null : max($limit, $inUse->whereNull('inactive_reason')->count() + ($more[$key] ?? 0))];
+        };
+
+        $all = $allowance->workspaces();
+        $limits = ['workspaces' => $raise('workspaces', Workspace::query()->whereKey($all))];
+        $inUse = self::inUse($all, $limits['workspaces'][1] ?? PHP_INT_MAX);
+        foreach (Saas::entities() as $key => $entity) {
+            $limits[$key] = $raise($key, $entity->existing($inUse)->when($locked, fn (Builder $query) => $query->lockForUpdate()));
+        }
+
+        return $limits;
+    }
+
     /** Lets them keep what they have in use, and no more: an override where their limit is lower. */
     public static function keep(mixed $owner): void
     {
         DB::transaction(function () use ($owner): void {
             app(Panel::class)->getUserModel()::query()->whereKey($owner)->lockForUpdate()->first();
-            $allowance = new Allowance($owner, locked: true);
-            $raise = function (string $key, int $count) use ($allowance, $owner): int {
-                $limit = $allowance->limitOnceOn($key) ?? PHP_INT_MAX;
-                $limit < $count && self::allow($owner, $key, $count);
-
-                return max($limit, $count);
-            };
-
-            $all = $allowance->workspaces();
-            $inUse = self::inUse($all, $raise('workspaces', Workspace::query()->whereKey($all)->whereNull('inactive_reason')->count()));
-            foreach (Saas::entities() as $key => $entity) {
-                $raise($key, $entity->existing($inUse)->whereNull('inactive_reason')->lockForUpdate()->count());
+            foreach (self::limits($owner, locked: true) as $key => [$limit, $raised]) {
+                $limit === $raised || self::allow($owner, $key, $raised);
             }
         }, 3);
     }
@@ -91,7 +108,7 @@ final class Excess
         }
 
         // Rewriting the row would lose what staff had decided, and why.
-        $reason = 'saas:on: in use before there were limits.'.($row === null ? '' : ' Before: '.json_encode($row));
+        $reason = 'saas:on: keeps what was in use.'.($row === null ? '' : ' Before: '.json_encode($row));
         DB::table('saas_overrides')->updateOrInsert(['user_id' => $owner, 'key' => $key], [
             'value' => $value, 'expires_at' => null, 'reason' => Str::limit($reason, 250), 'updated_at' => now(), ...($row === null ? ['created_at' => now()] : []),
         ]);

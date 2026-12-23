@@ -16,6 +16,7 @@ use Sunrice\Saas\Http\EnsureReady;
 use Sunrice\Saas\Limits\ActivationChanged;
 use Sunrice\Saas\Limits\Excess;
 use Sunrice\Saas\Limits\Reconcile;
+use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\Site;
 use Workbench\App\Models\User;
@@ -192,6 +193,121 @@ describe('saas:on, before it is on', function () {
             ->and(Site::query()->whereNull('workspace_id')->count())->toBe(1500);
     });
 
+    describe('and their limit', function () {
+        beforeEach(function () {
+            $this->olga = user('Olga');
+            // Months of customers: hers is one of the workspaces.
+            $this->bakery = Workspace::open($this->olga->id, 'Bakery');
+            $this->limits = fn (): array => array_map(intval(...), DB::table('saas_overrides')->where('user_id', $this->olga->id)->whereNotNull('value')->pluck('value', 'key')->all());
+            $this->unlimited = fn (): array => DB::table('saas_overrides')->whereNull('value')->pluck('key')->all();
+        });
+
+        it('goes up only as far as it must in an app that has customers, on or turned off', function (bool $on) {
+            $this->deploy($on);
+            DB::table('sites')->insert([
+                ['name' => 'Hers', 'workspace_id' => $this->bakery->id, 'inactive_reason' => null, 'deleted_at' => null],
+                ['name' => 'Waits', 'workspace_id' => $this->bakery->id, 'inactive_reason' => 'limit', 'deleted_at' => null],
+                ['name' => 'Stray', 'workspace_id' => null, 'inactive_reason' => null, 'deleted_at' => null],
+                ['name' => 'Off', 'workspace_id' => null, 'inactive_reason' => 'staff', 'deleted_at' => null],
+                ['name' => 'Trash', 'workspace_id' => null, 'inactive_reason' => null, 'deleted_at' => now()],
+            ]);
+            $before = rows();
+            [$said, $ok] = command('saas:on --owner=olga@example.com --dry-run');
+            expect($ok)->toBeTrue()->and($said)->toContain('Their limit for Sites', 'from 1 to 2', 'This raises what they may have')
+                ->not->toContain('unlimited')->and(rows())->toBe($before);
+
+            expect(command('saas:on --owner=olga@example.com')[1])->toBeTrue()
+                ->and(($this->limits)())->toBe(['sites' => 2])->and(($this->unlimited)())->toBe([]);
+            $this->deploy(multiTenant: true);
+            expect(command('saas:on')[1])->toBeTrue()->and(inUse())->toBe(['Hers', 'Stray'])->and(($this->limits)())->toBe(['sites' => 2]);
+        })->with(['on' => [true], 'turned off again' => [false]]);
+
+        it('is never lowered or replaced when there is room', function (?int $limit) {
+            override($this->olga, 'sites', $limit, $until = now()->addMonth()->startOfSecond());
+            sites('A', 'B');
+            $this->deploy(multiTenant: true);
+
+            [$said, $ok] = command('saas:on --owner=olga@example.com');
+            $row = DB::table('saas_overrides')->sole();
+            expect($ok)->toBeTrue()->and($said)->toContain('stays '.($limit ?? 'unlimited'))->not->toContain('This raises')
+                ->and($row->value)->toBe($limit)->and($row->reason)->toBe('A test')->and($row->expires_at)->toEqual($until->toDateTimeString());
+        })->with([2, 9, null]);
+
+        it('doesn\'t bring back a workspace that was over the limit', function () {
+            foreach (['Two', 'Three'] as $name) {
+                inactive(Workspace::open($this->olga->id, $name), 'limit');
+            }
+            sites('A');
+            $this->deploy(multiTenant: true);
+
+            expect(command('saas:on --workspace=bakery')[1])->toBeTrue()
+                ->and(($this->limits)())->toBe([])->and(Workspace::query()->whereNull('inactive_reason')->pluck('name')->all())->toBe(['Bakery']);
+        });
+
+        it('goes up for a new workspace when they may have none, which is not unlimited because there are customers', function () {
+            settings(['freeLimits' => ['workspaces' => 0, 'sites' => 0]]);
+            override($this->olga, 'workspaces', 1);
+            $mira = user('Mira');
+            sites('A', 'B');
+
+            [$said, $ok] = command('saas:on --owner=mira@example.com');
+            expect($ok)->toBeTrue()->and($said)->toContain('from 0 to 1', 'from 0 to 2')
+                ->and(DB::table('saas_overrides')->where('user_id', $mira->id)->orderBy('key')->pluck('value', 'key')->all())->toEqual(['sites' => 2, 'workspaces' => 1]);
+        });
+
+        it('goes up only as needed in a first preparation after the switch', function () {
+            $this->bakery->delete();
+            sites('A', 'B', 'C');
+            $this->deploy(multiTenant: true);
+
+            expect(command('saas:on --owner=olga@example.com')[1])->toBeTrue()
+                ->and(($this->limits)())->toBe(['sites' => 3])->and(($this->unlimited)())->toBe([])->and(inUse())->toBe(['A', 'B', 'C']);
+        });
+
+        it('covers one that is added while it runs', function () {
+            sites('A');
+            $this->deploy(multiTenant: true);
+            $added = false;
+            DB::listen(function (QueryExecuted $query) use (&$added): void {
+                if (! $added && preg_match('/^insert into .saas_overrides/', $query->sql) === 1) {
+                    $added = true;
+                    orphan('Meanwhile');
+                }
+            });
+            site('Hers', $this->bakery);
+
+            expect(command('saas:on --owner=olga@example.com')[1])->toBeTrue()->and($added)->toBeTrue()
+                ->and(inUse())->toBe(['A', 'Hers', 'Meanwhile'])->and(($this->limits)())->toBe(['sites' => 3]);
+        });
+
+        it('is unlimited in the first preparation, and says so', function () {
+            $this->bakery->delete();
+            sites('A');
+
+            [$said] = command('saas:on --owner=olga@example.com --dry-run');
+            expect($said)->toContain('from 1 to unlimited', 'without an end');
+        });
+    });
+
+    it('says how many people will see them', function () {
+        $olga = user('Olga');
+        $this->deploy(multiTenant: true);
+        settings(['freeLimits' => ['sites' => 9]]);
+        $bakery = workspaces()->create($olga, 'Bakery');
+        workspaces()->invite($olga, $bakery, 'later@example.com'); // not in yet
+        orphan('A');
+
+        foreach (['--owner=olga@example.com', '--workspace=bakery'] as $whose) {
+            expect(command("saas:on {$whose} --dry-run")[0])->toMatch('/Who sees them there \.+ only the owner/');
+        }
+        admit(user('Budi'), $bakery);
+        expect(command('saas:on --owner=olga@example.com --dry-run')[0])->toContain('the owner and 1 member ');
+        admit(user('Sari'), $bakery, Role::Admin);
+        foreach (['--owner=olga@example.com --dry-run', '--workspace=bakery --dry-run', '--owner=olga@example.com'] as $options) {
+            expect(command("saas:on {$options}")[0])->toContain('the owner and 2 members');
+        }
+    });
+
     it('needs the tables and the columns', function () {
         $class = new class extends User
         {
@@ -242,7 +358,8 @@ describe('what is over the limits', function () {
     })->with(['before it is on' => [false], 'after' => [true]]);
 
     it('stays in use with --keep, and no more than that', function () {
-        expect(command('saas:on --keep')[1])->toBeTrue();
+        [$said, $ok] = command('saas:on --keep');
+        expect($ok)->toBeTrue()->and($said)->toContain('keeps Sites: 2. Limit for Sites: from 1 to 3');
         $this->deploy(multiTenant: true);
         expect(command('saas:on')[1])->toBeTrue()
             ->and(inUse())->toBe(['A', 'B', 'C'])
@@ -289,7 +406,7 @@ describe('what is over the limits', function () {
         $inUse = fn (): array => [Workspace::query()->whereNull('inactive_reason')->pluck('id')->all(), Site::query()->whereNull('inactive_reason')->pluck('id')->all()];
         $before = $inUse();
         $foreseen = Excess::of($this->olga->id);
-        $alwaysLost = Excess::of($this->olga->id, kept: true);
+        $alwaysLost = Excess::of($this->olga->id, null);
         $lost = fn (): array => array_filter(array_combine(['workspaces', 'sites'], array_map(fn (array $was, array $is): int => count(array_diff($was, $is)), $before, $inUse())));
         $this->deploy(multiTenant: true);
 

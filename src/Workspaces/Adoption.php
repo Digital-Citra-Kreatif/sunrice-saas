@@ -16,8 +16,8 @@ use Sunrice\Saas\Readiness;
 
 /**
  * Puts the entities without a workspace in one, trash included, for saas:on.
- * The owner is always named by the one who runs it, never guessed, and may
- * keep all of them. Stopped halfway, it can be run again.
+ * The owner is always named by the one who runs it, never guessed, and keeps
+ * all of them in use. Stopped halfway, it can be run again.
  *
  * @internal
  */
@@ -63,24 +63,51 @@ final readonly class Adoption
         return new self($owner, $workspace, $workspace->name ?? (is_string($name) && $name !== '' ? $name : 'Workspace'));
     }
 
+    /**
+     * The limits of the owner now, and after this: just high enough to keep
+     * these in use. Unlimited is only for an app that is prepared for the
+     * first time, which had them before there were limits. The mode alone
+     * doesn't say so: an app can be turned off after months with customers,
+     * and one of them would get the product for nothing. So there may not be
+     * a workspace yet either.
+     *
+     * @param  bool  $locked  for run(), which holds the lock on the owner's row
+     * @return array<string, array{int|null, int|null}> by key, of what they get
+     */
+    public function limits(bool $locked = false): array
+    {
+        $orphans = array_filter(Saas::entities(), fn (Entity $entity): bool => $entity->orphans()->exists());
+        $more = array_map(fn (Entity $entity): int => $entity->orphans(trash: false)->whereNull('inactive_reason')->count(), $orphans);
+        $hasOne = Workspace::query()->where('owner_id', $this->owner->getKey())->exists();
+        $isFirst = ! Saas::multiTenant() && Workspace::query()->doesntExist();
+
+        $limits = Excess::limits($this->owner->getKey(), ['workspaces' => $hasOne ? 0 : 1, ...$more], $locked);
+        foreach ($isFirst ? array_keys($orphans) : [] as $key) {
+            $limits[$key] = [$limits[$key][0], null];
+        }
+
+        return array_intersect_key($limits, ['workspaces' => 1, ...$orphans]);
+    }
+
+    /** How many people besides the owner are in the workspace, and see what goes there. */
+    public function members(): int
+    {
+        return $this->workspace?->members()->whereNotNull('user_id')->count() ?? 0;
+    }
+
     /** @return array<string, int> how many of each are in the workspace now that weren't before */
     public function run(): array
     {
         $orphans = array_keys(Readiness::orphans());
 
         // First what lets them keep it all: stopped after this, nothing is lost.
-        $workspace = DB::transaction(function () use ($orphans): Workspace {
-            $workspace = $this->locked() ?? Workspace::open($this->owner->getKey(), $this->name);
-            $count = Workspace::query()->where('owner_id', $this->owner->getKey())->lockForUpdate()->count();
-            $limit = Saas::for($this->owner)->limitOnceOn('workspaces');
-            if ($limit !== null && $limit < $count) {
-                Excess::allow($this->owner->getKey(), 'workspaces', $count);
-            }
-            foreach ($orphans as $key) {
-                Excess::allow($this->owner->getKey(), $key, null);
+        $workspace = DB::transaction(function (): Workspace {
+            $workspace = $this->locked();
+            foreach ($this->limits(locked: true) as $key => [$limit, $raised]) {
+                $limit === $raised || Excess::allow($this->owner->getKey(), $key, $raised);
             }
 
-            return $workspace;
+            return $workspace ?? Workspace::open($this->owner->getKey(), $this->name);
         }, 3);
 
         $adopted = [];
@@ -117,7 +144,12 @@ final readonly class Adoption
                     throw new RuntimeException('The workspace changed meanwhile. Run saas:on again.');
                 }
 
-                return $entity->orphans()->whereIn($key, $ids)->toBase()->update(['workspace_id' => $workspace->id]);
+                $adopted = $entity->orphans()->whereIn($key, $ids)->toBase()->update(['workspace_id' => $workspace->id]);
+                // Again, for one that was added after they were counted. The lock on the owner is enough: this transaction read nothing before it.
+                [$limit, $raised] = Excess::limits($this->owner->getKey())[$entity->key];
+                $limit === $raised || Excess::allow($this->owner->getKey(), $entity->key, $raised);
+
+                return $adopted;
             }, 3);
         }
     }

@@ -93,7 +93,15 @@ final class OnCommand extends Command
         $this->components->twoColumnDetail('Without a workspace, trash included', $counts);
         $this->components->twoColumnDetail('Go to', $this->person($adoption->owner));
         $this->components->twoColumnDetail('In the workspace', $adoption->workspace === null ? "\"{$adoption->name}\", a new one" : "\"{$adoption->name}\" ({$adoption->workspace->slug})");
-        $this->components->twoColumnDetail('Their limit for these', 'none: they had them before there were limits');
+        $members = $adoption->members();
+        $this->components->twoColumnDetail('Who sees them there', $members === 0 ? 'only the owner' : "the owner and {$members} ".($members === 1 ? 'member' : 'members'));
+        $limits = $adoption->limits();
+        foreach ($limits as $key => $limit) {
+            $this->components->twoColumnDetail('Their limit for '.$this->label($key), $this->limit($limit));
+        }
+        if (array_any($limits, fn (array $limit): bool => $limit[0] !== $limit[1])) {
+            $this->components->warn('This raises what they may have, without an end, also when they pay for less.');
+        }
 
         return $adoption;
     }
@@ -101,26 +109,26 @@ final class OnCommand extends Command
     /**
      * Shows who would lose what, and whether that has been answered.
      *
-     * @param  list<string>  $unlimited  the keys the adoption takes the limit from, for its owner
+     * @param  list<string>  $raised  the keys the adoption raises the limit of, for its owner
      */
-    private function mayApplyLimits(?Adoption $adoption, array $unlimited): bool
+    private function mayApplyLimits(?Adoption $adoption, array $raised): bool
     {
         $keep = (bool) $this->option('keep');
         $people = $rest = 0;
         $lost = [];
         foreach ($this->owners() as $owner) {
-            $theirs = $owner === $adoption?->owner->getKey() ? ['workspaces', ...$unlimited] : [];
+            $theirs = $owner === $adoption?->owner->getKey() ? ['workspaces', ...$raised] : [];
             $excess = Excess::of($owner, $theirs);
             if ($excess === []) {
                 continue;
             }
             // An override doesn't help what is in a workspace that isn't in use.
-            $rest += array_sum($keep ? Excess::of($owner, $theirs, kept: true) : $excess);
+            $rest += array_sum($keep ? Excess::of($owner, null) : $excess);
             foreach ($excess as $key => $count) {
                 $lost[$key] = ($lost[$key] ?? 0) + $count;
             }
             if (++$people <= self::LISTED || $this->output->isVerbose()) {
-                $this->components->twoColumnDetail($this->person(app(Panel::class)->getUserModel()::query()->whereKey($owner)->first()), ($keep ? 'keeps ' : 'would lose ').$this->counts($excess));
+                $this->components->twoColumnDetail($this->person(app(Panel::class)->getUserModel()::query()->whereKey($owner)->first()), $keep ? $this->raises($owner, $excess) : 'would lose '.$this->counts($excess));
             }
         }
         if ($people === 0) {
@@ -174,7 +182,32 @@ final class OnCommand extends Command
     /** @param  array<string, int>  $counts */
     private function counts(array $counts): string
     {
-        return implode(', ', array_map(fn (string $key): string => (Saas::entities()[$key]->label ?? 'Workspaces').': '.$counts[$key], array_keys($counts)));
+        return implode(', ', array_map(fn (string $key): string => $this->label($key).': '.$counts[$key], array_keys($counts)));
+    }
+
+    /**
+     * What --keep does to the limits of someone.
+     *
+     * @param  array<string, int>  $excess  what they have over them
+     */
+    private function raises(mixed $owner, array $excess): string
+    {
+        $limits = array_filter(Excess::limits($owner), fn (array $limit): bool => $limit[0] !== $limit[1]);
+
+        return 'keeps '.$this->counts($excess).implode('', array_map(fn (string $key): string => '. Limit for '.$this->label($key).': '.$this->limit($limits[$key]), array_keys($limits)));
+    }
+
+    /** @param  array{int|null, int|null}  $limit  now, and after this */
+    private function limit(array $limit): string
+    {
+        [$now, $then] = array_map(fn (?int $limit): string => $limit === null ? 'unlimited' : (string) $limit, $limit);
+
+        return $now === $then ? "stays {$now}" : "from {$now} to {$then}";
+    }
+
+    private function label(string $key): string
+    {
+        return Saas::entities()[$key]->label ?? 'Workspaces';
     }
 
     private function person(?Model $user): string

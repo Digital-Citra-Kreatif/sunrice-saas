@@ -51,17 +51,22 @@ final readonly class Entity
      */
     public function existing(array $workspaces): Builder
     {
+        return $this->outOfTrash()->whereIn('workspace_id', $workspaces);
+    }
+
+    /** @return Builder<Model> those without a workspace, trash included unless you say so */
+    public function orphans(bool $trash = true): Builder
+    {
+        return ($trash ? (new $this->model)->newQueryWithoutScopes() : $this->outOfTrash())->whereNull('workspace_id');
+    }
+
+    /** @return Builder<Model> */
+    private function outOfTrash(): Builder
+    {
         $model = new $this->model;
         $trash = self::trashColumn($model);
 
-        return $model->newQueryWithoutScopes()->whereIn('workspace_id', $workspaces)
-            ->when($trash !== null, fn (Builder $query) => $query->whereNull((string) $trash));
-    }
-
-    /** @return Builder<Model> those without a workspace, trash included */
-    public function orphans(): Builder
-    {
-        return (new $this->model)->newQueryWithoutScopes()->whereNull('workspace_id');
+        return $model->newQueryWithoutScopes()->when($trash !== null, fn (Builder $query) => $query->whereNull((string) $trash));
     }
 
     /** Where this model keeps when it was deleted, or null when it has no trash. */
