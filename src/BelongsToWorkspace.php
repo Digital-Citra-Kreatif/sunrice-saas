@@ -46,16 +46,20 @@ use Sunrice\Saas\Workspaces\Workspace;
  */
 trait BelongsToWorkspace
 {
+    /** The workspace it was in before it was moved or deleted, as the database had it. */
+    private mixed $leftWorkspace = null;
+
     protected static function bootBelongsToWorkspace(): void
     {
         // A place that comes free is for what waits for one, and so is one that this took while waiting itself.
-        $changed = function (Model $entity): void {
+        $changed = function (self $entity): void {
             if (Saas::multiTenant()) {
-                Reconcile::afterCommit(Saas::entityOf($entity), [$entity->getRawOriginal('workspace_id'), $entity->getAttributes()['workspace_id'] ?? null]);
+                Reconcile::afterCommit(Saas::entityOf($entity), [$entity->leftWorkspace, $entity->getAttributes()['workspace_id'] ?? null]);
             }
         };
+        static::deleting(fn (self $entity) => $entity->rememberWorkspace());
         static::deleted($changed);
-        static::saved(function (Model $entity) use ($changed): void {
+        static::saved(function (self $entity) use ($changed): void {
             if ($entity->wasChanged(['workspace_id', (string) Entity::trashColumn($entity)]) || ($entity->getAttributes()['inactive_reason'] ?? null) !== null) {
                 $changed($entity);
             }
@@ -152,7 +156,18 @@ trait BelongsToWorkspace
     {
         $values = parent::getDirtyForUpdate();
         Places::claim($this, $values);
+        if (array_key_exists('workspace_id', $values)) {
+            $this->rememberWorkspace();
+        }
 
         return $values;
+    }
+
+    /** Locked, as the write that follows does, and past the snapshot of a transaction that began earlier. */
+    private function rememberWorkspace(): void
+    {
+        if (Saas::multiTenant()) {
+            $this->leftWorkspace = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->toBase()->value('workspace_id');
+        }
     }
 }

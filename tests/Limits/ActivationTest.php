@@ -413,6 +413,22 @@ describe('a place that comes free', function () {
         expect(states())->toBe(['S1' => 'on', 'S2' => 'on', 'S3' => 'on']);
     });
 
+    it('is found where it really was, though the model is out of date', function (Closure $leave) {
+        [$old] = ($this->sites)(1);
+        $hers = workspaces()->create($mira = user('Mira'), 'Hers');
+        override($mira, 'sites', 5);
+        $old->fresh()->update(['workspace_id' => $hers->id]);
+        inactive(site('Waiting', $hers), 'limit');
+        override($mira, 'sites', 1);
+
+        $leave($old, $this->bakery); // it still says "Bakery"
+        expect(states()['Waiting'])->toBe('on');
+    })->with([
+        'deleted' => [fn (Site $site) => $site->delete()],
+        'deleted for good' => [fn (Site $site) => $site->forceDelete()],
+        'moved' => [fn (Site $site, Workspace $bakery) => $site->update(['workspace_id' => workspaces()->create($bakery->owner, 'Garage')->id])],
+    ]);
+
     it('is for what is restored or copied, unless someone switched that off', function () {
         [$one, $two, $three] = ($this->sites)(3);
         ($this->limit)('sites', 1);
