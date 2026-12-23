@@ -58,6 +58,12 @@ final readonly class Entity
             ->when($trash !== null, fn (Builder $query) => $query->whereNull((string) $trash));
     }
 
+    /** @return Builder<Model> those without a workspace, trash included */
+    public function orphans(): Builder
+    {
+        return (new $this->model)->newQueryWithoutScopes()->whereNull('workspace_id');
+    }
+
     /** Where this model keeps when it was deleted, or null when it has no trash. */
     public static function trashColumn(Model $model): ?string
     {

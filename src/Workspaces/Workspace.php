@@ -10,7 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
 
@@ -35,6 +37,26 @@ final class Workspace extends Model
     protected $fillable = ['name'];
 
     protected $casts = ['owner_id' => 'integer'];
+
+    /**
+     * Makes one with a free address. It asks nobody: apps use Workspaces::create().
+     *
+     * @internal
+     */
+    public static function open(mixed $owner, string $name): self
+    {
+        $address = Str::limit(Str::slug($name), 80, '') ?: 'workspace';
+        $slug = $address;
+        do {
+            try {
+                $workspace = self::query()->forceCreate(['owner_id' => $owner, 'name' => $name, 'slug' => $slug]);
+            } catch (UniqueConstraintViolationException) {
+                $slug = $address.'-'.random_int(1000, 999_999);
+            }
+        } while (! isset($workspace));
+
+        return $workspace;
+    }
 
     /** @return BelongsTo<Model, $this> */
     public function owner(): BelongsTo

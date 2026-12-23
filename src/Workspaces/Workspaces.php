@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -43,15 +42,7 @@ final class Workspaces
             $person = Access::person($owner)?->lockForUpdate()->first() ?? throw new AuthorizationException;
             Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255']]);
 
-            $address = Str::limit(Str::slug($name), 80, '') ?: 'workspace';
-            $slug = $address;
-            do {
-                try {
-                    $workspace = Workspace::query()->forceCreate(['owner_id' => $person->getKey(), 'name' => $name, 'slug' => $slug]);
-                } catch (UniqueConstraintViolationException) {
-                    $slug = $address.'-'.random_int(1000, 999_999);
-                }
-            } while (! isset($workspace));
+            $workspace = Workspace::open($person->getKey(), $name);
 
             // After it is written: counting none locks the place where the next new customer's would go.
             (new Allowance($person->getKey(), locked: true))->requireRoom('workspaces', 'name', $owner, written: true);

@@ -30,8 +30,18 @@ final class Access
      */
     public static function person(?Authenticatable $user): ?Builder
     {
+        return Saas::multiTenant() ? self::customer($user) : null;
+    }
+
+    /**
+     * The same, whatever the mode: for saas:on, which runs before it is on.
+     *
+     * @return Builder<covariant Model>|null
+     */
+    public static function customer(?Authenticatable $user): ?Builder
+    {
         $model = app(Panel::class)->getUserModel();
-        if (! Saas::multiTenant() || ! $user instanceof $model || ! $user->exists) {
+        if (! $user instanceof $model || ! $user->exists) {
             return null;
         }
         // state(), not isLocked(): that one is cached. Unlike the rest, a lock is read when a query

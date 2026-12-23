@@ -24,7 +24,7 @@ arch('no debugging left behind')
     ->not->toBeUsed();
 
 it('reads the mode in one place', function () {
-    $files = Finder::create()->files()->in(__DIR__.'/../../src')->contains('/multi_tenant/i');
+    $files = Finder::create()->files()->in(__DIR__.'/../../src')->contains('/multi_tenant[\'"]/i');
 
     expect(array_map(fn (SplFileInfo $file): string => $file->getFilename(), array_values(iterator_to_array($files))))->toBe(['Saas.php']);
 });

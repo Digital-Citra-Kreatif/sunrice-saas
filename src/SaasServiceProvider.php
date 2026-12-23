@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Sunrice\Saas;
 
 use Illuminate\Support\ServiceProvider;
+use Sunrice\Saas\Console\OffCommand;
+use Sunrice\Saas\Console\OnCommand;
+use Sunrice\Saas\Facades\Saas as Mode;
 
 /**
  * Whatever is registered here is also there in single tenant, where the
@@ -21,5 +24,11 @@ final class SaasServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        if ($this->app->runningInConsole()) {
+            $this->commands([OnCommand::class, OffCommand::class]);
+        }
+        if (Mode::multiTenant()) {
+            $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
+        }
     }
 }

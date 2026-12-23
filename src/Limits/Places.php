@@ -14,6 +14,7 @@ use LogicException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -53,7 +54,7 @@ final class Places
             return null;
         }
         if ($id === null) {
-            self::isReady() && self::refuse(__('Choose a workspace.'));
+            Readiness::isReady() && self::refuse(__('Choose a workspace.'));
 
             return null;
         }
@@ -100,23 +101,5 @@ final class Places
     private static function refuse(string $why): never
     {
         throw ValidationException::withMessages(['workspace_id' => $why]);
-    }
-
-    /**
-     * An app that turned multi-tenant on, and has entities but not one
-     * workspace, still has to run saas:on. Until then staff go on as before.
-     */
-    private static function isReady(): bool
-    {
-        if (Workspace::query()->exists()) {
-            return true;
-        }
-        foreach (Saas::entities() as $entity) {
-            if ((new $entity->model)->newQueryWithoutScopes()->exists()) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

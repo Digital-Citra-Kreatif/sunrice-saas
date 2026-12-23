@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas;
+
+use Illuminate\Support\Facades\Schema;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Workspaces\Workspace;
+
+/**
+ * Whether customers can be let in (SPEC 2.3). Looked up in the data every
+ * time: there is no marker that could be wrong.
+ *
+ * @internal
+ */
+final class Readiness
+{
+    /** Not when saas:on was skipped: something is missing, or there are entities and not one workspace. */
+    public static function isReady(): bool
+    {
+        return self::missing() === [] && (Workspace::query()->exists() || array_all(
+            Saas::entities(),
+            fn (Entity $entity): bool => (new $entity->model)->newQueryWithoutScopes()->doesntExist(),
+        ));
+    }
+
+    /** @return list<string> the tables, and the columns of entities, that `migrate` has yet to make */
+    public static function missing(): array
+    {
+        $missing = array_filter(['saas_workspaces', 'saas_members', 'saas_overrides'], fn (string $table): bool => ! Schema::hasTable($table));
+        foreach (Saas::entities() as $entity) {
+            $model = new $entity->model;
+            $columns = $model->getConnection()->getSchemaBuilder()->getColumnListing($model->getTable());
+            foreach (array_diff(['workspace_id', 'inactive_reason'], $columns) as $column) {
+                $missing[] = $model->getTable().'.'.$column;
+            }
+        }
+
+        return array_values($missing);
+    }
+
+    /** @return array<string, int> how many entities have no workspace, trash included, by key and only where there are */
+    public static function orphans(): array
+    {
+        return array_filter(array_map(fn (Entity $entity): int => $entity->orphans()->count(), Saas::entities()));
+    }
+}

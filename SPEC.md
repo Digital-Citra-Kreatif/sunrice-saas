@@ -94,14 +94,21 @@ Leaving the plugin out, instead of adding an empty one, matters. Admin deletes t
 | Step | Who | What happens |
 |---|---|---|
 | 1 | Deploy | Install, `migrate`. Still single tenant |
-| 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables, entity columns, package versions, scheduler, log retention and the customer panel. Counts orphans |
+| 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables and entity columns, and later package versions, scheduler, log retention and the customer panel, each with the PR that needs it. Counts orphans, and shows who gets them and who has more in use than the limits allow |
 | 3 | Same, without `--dry-run` | Creates a workspace for that owner (or uses `--workspace=slug`) and puts the orphans in it, trash included. The owner gets an unlimited override for them, so nothing they already had is switched off |
 | 4 | Operator, every server | Set the value, `config:cache`, restart queue workers |
-| 5 | `saas:on` again | Picks up what was created meanwhile, brings back paused subscriptions, applies limits, says "ready" |
+| 5 | `saas:on` again, same options | Picks up what was created meanwhile, brings back paused subscriptions, applies limits, says "ready" |
 
 An app that already has workspaces, copies them with its own migration first. `saas:on` then finds no orphans.
 
-**Mode on, but not ready.** Not ready means the package's tables or the entity columns are missing, or the app has entities but not one workspace: `saas:on` was skipped. A new app with neither is ready, so its first customer can start. This is looked up in the data, so no marker can be wrong.
+**It never guesses, and looks before it changes anything.** When an answer is missing it says so, exits with an error, and has changed nothing:
+
+- *Whose are the orphans?* Always named: `--owner` or `--workspace`. An owner without a workspace gets one, an owner with one gets them there, and an owner with more has to be asked for with `--workspace`. The account has to be verified and not locked, and the workspace in use.
+- *What about people who have more in use than the limits allow?* They are listed with what would become inactive. `--keep` gives each an override for what they have in use now, without an end. What an earlier override said is kept in the reason. `--apply-limits` lets it become inactive. To prevent it in another way, raise the free limits first. So turning the mode on never takes something out of use that nobody was told about. Answer this before the switch: from then on limits count. What limits had made inactive before the mode was turned off becomes inactive again: the dry run shows how many, and asks nothing.
+
+The override comes before the entities move, and each thousand of them is one transaction. Stopped halfway, nothing is lost, and running it again finishes it. Orphans change only their `workspace_id`. Measured on MySQL 8.0 for 100,000 entities: 7 seconds to give them to one owner, and with 5,000 owners who have them already, 21 seconds for the dry run, 87 to finish and about two and a half minutes with `--keep`.
+
+**Mode on, but not ready.** Not ready means the package's tables or the entity columns are missing, or the app has entities but not one workspace: `saas:on` was skipped. A new app with neither is ready, so its first customer can start. This is looked up in the data, so no marker can be wrong. Pages of customers ask it first, with the middleware `EnsureReady`. In single tenant that answers 404.
 
 **An orphan never closes the panel.** One row from a bulk import must not lock out every customer. No customer query can match an orphan, so it is hidden, not dangerous. Staff see a notice with the number of orphans, and `saas:on` assigns them.
 
@@ -109,7 +116,7 @@ An app that already has workspaces, copies them with its own migration first. `s
 |---|---|
 | Customer panel and its MCP endpoint | A 503 page: "We are still setting this up." No data |
 | Staff panel | Works. A notice says to run `saas:on`. SaaS screens stay hidden while their tables are missing |
-| Public site | Works. An entity without a workspace counts as active, in this state and after |
+| Public site | Works. An entity without a workspace counts as active, in this state and after. Only `active()` needs the app's own column, in either mode, so the app migrates before it uses it |
 | Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
 
 **Turning off**
@@ -120,6 +127,8 @@ An app that already has workspaces, copies them with its own migration first. `s
 | 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while proofs wait for review. Marks subscriptions as paused |
 | 3 | Operator, every server | Set the value to false, `config:cache`, restart workers |
 | 4 | `saas:off` again | Confirms, and tells the app about entities that are in use again |
+
+`--paying`, subscriptions and payments come with plans and invoices (PLAN 2.5 and 3.5). Until then `saas:off` changes no row at all.
 
 **What happens to what exists**
 
@@ -581,6 +590,8 @@ One nullable column says both *whether* and *why*:
 
 Oldest is by `created_at`, and by the key between those of the same moment. So the order is always the same. Raising a limit again brings back what lowering it took. The one exception: when a workspace goes, its places are given to entities that wait in other workspaces, and those keep them when it returns.
 
+Who runs it when nobody saves a workspace or entity: `saas:tick` for an override or plan that expired (PLAN 2.2), and saving the Access settings, with a job for all owners (PLAN 1.7). Until those are there, `saas:on` does it for everyone.
+
 It locks as in 5.3, is safe to run at any time, and a second run changes nothing. It runs after every change to a plan, status, override, default limit or ownership, and when an entity that is deleted or moved leaves a place that another waits for. It never holds all entities in memory. Lowering a limit for one type took 17 queries for 10 entities and 19 for 1,000, and each further entity type adds about six.
 
 A **closed** type is not a limit: nothing in it becomes inactive, and what is there can still be switched off and on.
@@ -593,7 +604,7 @@ A **closed** type is not a limit: nothing in it becomes inactive, and what is th
 - `staff` cannot be switched on by a customer, nor turned into `choice`.
 - `inactive_reason` is not saved with the model: the trait refuses that.
 
-**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed, however often it did in one transaction. Not when only the reason changed, nor when it ended as it began. A hosting app listens and takes the site offline or publishes it again. A listener that fails is reported: it undoes nothing, and the events of the other items are still sent. As everywhere in Laravel, listeners after it do not hear this one event, so a listener that can fail belongs on the queue. Events of two changes shortly after each other can arrive in the other order, so a listener does what `isActive()` says of the model as it is by then. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
+**The hook.** `ActivationChanged($model, $active, $reason)` is sent after commit, once for each model that changed, however often it did in one transaction. Not when only the reason changed, nor when it ended as it began. A hosting app listens and takes the site offline or publishes it again. A listener that fails is reported: it undoes nothing, and the events of the other items are still sent. As everywhere in Laravel, listeners after it do not hear this one event, so a listener that can fail belongs on the queue. Events of two changes shortly after each other can arrive in the other order, so a listener does what `isActive()` says of the model as it is by then. The mode changes what is in use without changing a row, so `saas:on` and `saas:off` send it for everything limits had switched off, each time they run. The app also checks `isActive()` where the entity is used, so a lost event delays the change but cannot leave the site open for ever.
 
 In single tenant `isActive()` and `active()` ignore `limit` and `workspace`.
 

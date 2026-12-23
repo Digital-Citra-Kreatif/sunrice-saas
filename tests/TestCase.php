@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Tests;
 
+use Illuminate\Console\Application as Artisan;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,6 +49,7 @@ abstract class TestCase extends Orchestra
         $this->database ??= $this->app->make('db');
         $this->multiTenant = $multiTenant;
         $this->installed = $installed;
+        Artisan::forgetBootstrappers(); // The commands of the app before, which Laravel keeps for the process.
         $this->refreshApplication();
     }
 
