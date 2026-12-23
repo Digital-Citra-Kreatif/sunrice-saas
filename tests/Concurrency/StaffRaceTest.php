@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Activation;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Staff\StaffChanges;
@@ -78,6 +82,25 @@ it('takes no more from a new owner than was shown, though they add something whi
     expect($results[0])->toBeIn(['ok', ValidationException::class])->and($results[1])->toBe('ok')
         ->and(DB::table('saas_workspaces')->where('id', $this->bakery->id)->value('owner_id'))->toBe($results[0] === 'ok' ? $adi->id : $this->olga->id)
         ->and(DB::table('sites')->whereIn('workspace_id', [$this->bakery->id, $his->id])->whereNotNull('inactive_reason')->count())->toBe(0);
+});
+
+it('saves the Access settings of one of ten colleagues who save the same page at once', function () {
+    config(['cache.default' => 'file', 'cache.stores.file.path' => $path = sys_get_temp_dir().'/saas-race-'.Str::random(8)]);
+    $stored = DB::table('sunrice_settings')->where('key', AccessSettings::key());
+    $before = $stored->clone()->first();
+    $this->rina->givePermissionTo(Permission::findOrCreate('saas.settings.access'));
+
+    try {
+        $results = $this->race('users', $this->olga->id, array_map(fn (int $value) => fn () => app(StaffChanges::class)->access($this->rina, accessForm([
+            'limits' => ['workspaces' => ['value' => 100], 'sites' => ['value' => 100 + $value]],
+        ])), range(1, 10)));
+
+        expect(array_count_values($results))->toEqual(['ok' => 1, ValidationException::class => 9])
+            ->and(DB::table('sunrice_activity')->where('user_id', $this->rina->id)->count())->toBe(1);
+    } finally {
+        $before === null ? $stored->delete() : $stored->update(['values' => $before->values]);
+        File::deleteDirectory($path);
+    }
 });
 
 it('stays off when staff switch it off while the customer switches it on', function () {

@@ -133,6 +133,15 @@ describe('deleting a user who owns a workspace', function () {
         ($this->stays)();
     });
 
+    it('does not stand in the way before the tables are there', function () {
+        $ben = user('Ben');
+        Schema::shouldReceive('hasTable')->andReturnFalse();
+        DB::enableQueryLog();
+        $ben->delete();
+        expect(User::query()->whereKey($ben->id)->exists())->toBeFalse()
+            ->and(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'saas_')))->toBe([]);
+    });
+
     it('works once someone else has the workspaces', function () {
         user('Ben');
         foreach (DB::table('saas_workspaces')->pluck('id') as $id) {

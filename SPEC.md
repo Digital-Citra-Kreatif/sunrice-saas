@@ -597,7 +597,7 @@ One nullable column says both *whether* and *why*:
 
 Oldest is by `created_at`, and by the key between those of the same moment. So the order is always the same. Raising a limit again brings back what lowering it took. The one exception: when a workspace goes, its places are given to entities that wait in other workspaces, and those keep them when it returns.
 
-Who runs it when nobody saves a workspace or entity: saving the Access settings, with a job for all owners, and `saas:tick` for an override or plan that expired (PLAN 2.2). Until that is there, an override that expired is reconciled by the next change to that person's things or limits, by saving a free limit, or by `saas:on --apply-limits`. It gives nothing from the second it expires: only what was in use already stays in use until then.
+Who runs it when nobody saves a workspace or entity: saving the Access settings, with a job for all owners, and `saas:tick` for an override or plan that expired (PLAN 2.2). Until that is there, an override that expired is reconciled by the next change to that person's things or limits (a feature is neither), by saving a free limit, or by `saas:on --apply-limits`. It gives nothing from the second it expires: only what was in use already stays in use until then.
 
 The job does 50 owners and sends the next one. It goes by the settings of the moment it runs, so it may stop, run again or run twice at once. An owner it fails for is reported and gets a job of their own a minute later. If the settings were saved and the job could not be sent, `saas:on --apply-limits` does the same work.
 

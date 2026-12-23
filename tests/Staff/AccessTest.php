@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Sunrice\Admin\Activity\Activity;
@@ -98,6 +99,19 @@ it('saves nothing over a change the person has not seen', function () {
     settings(['disabledFeatures' => ['custom_domain']]);
     $this->put('/admin/settings/access', $old)->assertSessionHasErrors('version');
     expect((new AccessSettings)->disabledFeatures)->toBe(['custom_domain']);
+});
+
+it('lets one save at a time, and refuses a request that still has the settings from before', function () {
+    $lock = Cache::lock('saas.access', 60);
+    $lock->get();
+    ($this->save)(['open' => ['sites' => false]])->assertSessionHasErrors('version');
+    $lock->release();
+
+    ($this->save)(['open' => ['sites' => false]])->assertSessionHasNoErrors();
+    settings(['closedEntities' => []]); // what a request that began before still sees
+    ($this->save)(['limits' => ['sites' => ['value' => 9]]])->assertSessionHasErrors('version');
+    $this->travel(61)->seconds();
+    ($this->save)(['limits' => ['sites' => ['value' => 9]]])->assertSessionHasNoErrors();
 });
 
 it('keeps what the app does not declare now, and adds nothing it was sent', function () {

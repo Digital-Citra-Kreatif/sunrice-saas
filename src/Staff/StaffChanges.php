@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -73,9 +74,10 @@ final class StaffChanges
             $before?->delete();
             $after?->save();
 
-            $this->confirm(Excess::of($id), $input);
+            $isLimit = ! isset(Saas::features()[$key]);
+            $isLimit && $this->confirm(Excess::of($id), $input);
             $this->record('changed the limits of', 'customer', $id, Words::person($customer)['name'], $reason, [$key => [$from, $to]]);
-            Reconcile::owner($id);
+            $isLimit && Reconcile::owner($id);
         }, 3);
     }
 
@@ -192,9 +194,30 @@ final class StaffChanges
         StaffPermission::Access->require($staff);
         $reason = $this->reason($input);
 
+        // One at a time, and nobody waits: whoever comes second has not seen what the first one saves.
+        $saving = Cache::lock('saas.access', 60);
+        $saving->get() || throw self::unseen();
+        try {
+            $limits = $this->saveAccess($input, $reason);
+        } finally {
+            $saving->release();
+        }
+        if ($limits) {
+            ReconcileOwners::dispatch();
+        }
+    }
+
+    /**
+     * @param  array<mixed>  $input
+     * @return bool whether limits changed
+     */
+    private function saveAccess(array $input, string $reason): bool
+    {
         $now = new AccessSettings;
-        if (($input['version'] ?? null) !== AccessForm::version($now)) {
-            throw ValidationException::withMessages(['version' => __('Someone else changed this meanwhile. Load the page again.')]);
+        $version = AccessForm::version($now);
+        // Admin reads the settings once for a request: one that began before the last save still has the old ones.
+        if (($input['version'] ?? null) !== $version || Cache::get('saas.access.saved', $version) !== $version) {
+            throw self::unseen();
         }
         $new = AccessForm::fill($input);
         $changes = AccessForm::changes($now, $new);
@@ -206,9 +229,15 @@ final class StaffChanges
         // Not in a transaction: Admin clears its cache of settings when they are saved, and another
         // request would fill it again with the old ones before the commit.
         $this->record('updated', 'settings', 'access', 'Access settings', $reason, $changes);
-        if (in_array('freeLimits', $new->save(), true)) {
-            ReconcileOwners::dispatch();
-        }
+        $changed = $new->save();
+        Cache::put('saas.access.saved', AccessForm::version($new), 60); // Longer than a request takes.
+
+        return in_array('freeLimits', $changed, true);
+    }
+
+    private static function unseen(): ValidationException
+    {
+        return ValidationException::withMessages(['version' => __('Someone else changed this meanwhile. Load the page again.')]);
     }
 
     /**

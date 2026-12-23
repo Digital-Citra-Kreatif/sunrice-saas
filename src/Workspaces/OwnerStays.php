@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Workspaces;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
@@ -20,7 +21,8 @@ final class OwnerStays
 {
     public static function count(Model $user): int
     {
-        return Workspace::query()->where('owner_id', $user->getKey())->count();
+        // Without the table, multi-tenant is on and `migrate` has yet to run: nobody owns anything, and staff go on working.
+        return Schema::hasTable('saas_workspaces') ? Workspace::query()->where('owner_id', $user->getKey())->count() : 0;
     }
 
     /** What the panel shows as a message. */

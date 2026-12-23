@@ -126,6 +126,16 @@ describe('a limit of their own', function () {
         expect(Saas::for($this->olga)->allows('custom_domain'))->toBeFalse();
     });
 
+    it('leaves limits alone when it is about a feature, also one that expired', function () {
+        override($this->olga, 'sites', 1, now()->subMinute());
+        settings(['freeLimits' => ['workspaces' => 3, 'sites' => 2]]);
+        $form = ['key' => 'custom_domain', 'to' => 'on', 'until' => null, 'reason' => 'A favour'];
+
+        expect($this->postJson("{$this->limits}/impact", $form)->json())->toBe([]);
+        $this->post($this->limits, $form)->assertSessionHasNoErrors();
+        expect(Saas::for($this->olga)->allows('custom_domain'))->toBeTrue()->and(array_filter(whyOff()))->toBe([]);
+    });
+
     it('is not saved again when nothing is different', function () {
         $this->post($this->limits, [...$this->form, 'to' => 'default'])->assertSessionHasErrors('to');
         $this->post($this->limits, $this->form)->assertSessionHasNoErrors();
