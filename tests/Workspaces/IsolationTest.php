@@ -10,12 +10,14 @@ use PHPUnit\Framework\AssertionFailedError;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Testing\Isolation;
 use Sunrice\Saas\Workspaces\Ability;
+use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
 use Sunrice\Saas\Workspaces\Workspaces;
 use Workbench\App\Models\Site;
 use Workbench\App\Models\User;
+use Workbench\App\Sites;
 
 function isolation(): Isolation
 {
@@ -43,6 +45,30 @@ function membershipActions(): array
     ];
 }
 
+/** Every public way to do something with a site: what it is, whether with one from the trash, and how. */
+function siteActions(): array
+{
+    $sites = app(Sites::class);
+
+    return [
+        'create' => [EntityAbility::Create, null, fn (?User $user, Workspace $w) => $sites->create($user, $w->id, 'New')],
+        'export' => [EntityAbility::Export, null, fn (?User $user, Workspace $w) => $sites->export($user, $w->id)],
+        'rename' => [EntityAbility::Update, false, fn (?User $user, int $id) => $sites->rename($user, $id, 'New')],
+        'copy' => [EntityAbility::Create, false, fn (?User $user, int $id) => $sites->copy($user, $id)->name],
+        'delete' => [EntityAbility::Delete, false, fn (?User $user, int $id) => $sites->delete($user, $id)],
+        'restore' => [EntityAbility::Create, true, fn (?User $user, int $id) => $sites->restore($user, $id)],
+        'deleteForGood' => [EntityAbility::ForceDelete, true, fn (?User $user, int $id) => $sites->deleteForGood($user, $id)],
+        // To a second workspace of their own, which whoever has a verified account can make.
+        'move' => [EntityAbility::Move, false, function (?User $user, int $id) use ($sites) {
+            $user === null || ! Workspace::query()->accessibleTo($user)->exists() && throw (new ModelNotFoundException)->setModel(Site::class, [$id]);
+            $sites->move($user, $id, $user === null ? 0 : workspaces()->create($user, 'Second')->id);
+        }],
+    ];
+}
+
+/** The isolation test at the limits an app starts with. */
+beforeEach(fn () => settings(['freeLimits' => []]));
+
 it('keeps workspaces, people, entities and every action apart', function () {
     $isolation = isolation()
         ->read('people', fn (?User $user) => Member::query()->accessibleTo($user)->with('workspace')->get())
@@ -53,17 +79,21 @@ it('keeps workspaces, people, entities and every action apart', function () {
     foreach (membershipActions() as $name => [$ability, $action]) {
         $isolation->action($name, $ability, $action);
     }
+    foreach (siteActions() as $name => [$ability, $trashed, $action]) {
+        $trashed === null ? $isolation->action("{$name} site", $ability, $action, of: 'sites') : $isolation->entityAction("{$name} site", 'sites', $ability, $action, $trashed);
+    }
 
     $isolation->assertIsolated();
 
-    expect(User::query()->count() + Workspace::query()->count() + Site::query()->withTrashed()->count())->toBe(0);
+    expect(User::query()->count() + Workspace::query()->count() + Site::query()->withTrashed()->count() + DB::table('saas_overrides')->count())->toBe(0);
 });
 
 it('has a case for every action on a workspace', function () {
     $methods = array_diff(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Workspaces::class))->getMethods(ReflectionMethod::IS_PUBLIC)), ['create', 'accept']);
 
     // create() is in no workspace yet, accept() is about an invitation: both in WorkspacesTest.
-    expect(array_values(array_diff($methods, array_keys(membershipActions()))))->toBe([]);
+    expect(array_values(array_diff($methods, array_keys(membershipActions()))))->toBe([])
+        ->and(array_keys(siteActions()))->toEqualCanonicalizing(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Sites::class))->getMethods(ReflectionMethod::IS_PUBLIC)));
 });
 
 /** Each of these is a mistake someone could make. */
@@ -110,7 +140,49 @@ it('catches a planted leak', function (Closure $plant, string $message) {
         $w->allows($user, Ability::Delete) || abort(403);
         Site::query()->withTrashed()->forceDelete();
     }), 'changes another workspace too'],
+    'an entity action without an ability' => [fn (Isolation $i) => $i->entityAction('rename', 'sites', null, fn () => null), 'names no ability'],
+    'an entity action of an unknown type' => [fn (Isolation $i) => $i->entityAction('rename', 'shops', EntityAbility::Update, fn () => null), 'needs an entity type'],
+    'an entity action by id alone' => [fn (Isolation $i) => $i->entityAction('delete', 'sites', EntityAbility::Delete, fn (?User $user, int $id) => Site::query()->findOrFail($id)->delete()),
+        'changes a workspace they don\'t belong to'],
+    'an entity action every member may do' => [fn (Isolation $i) => $i->entityAction('delete', 'sites', EntityAbility::Delete, fn (?User $user, int $id) => Site::query()->accessibleTo($user)->findOrFail($id)->delete()),
+        'done by a member, who may not do it, changes something'],
+    'an entity action an admin may do too' => [fn (Isolation $i) => $i->entityAction('forget', 'sites', EntityAbility::ForceDelete, function (?User $user, int $id) {
+        $site = Site::query()->accessibleTo($user)->findOrFail($id);
+        $site->allows($user, EntityAbility::Delete) ? $site->forceDelete() : abort(403);
+    }), 'done by a workspace admin, who may not do it, changes something'],
+    'an entity action that says "forbidden" to strangers' => [fn (Isolation $i) => $i->entityAction('delete', 'sites', EntityAbility::Delete, function (?User $user, int $id) {
+        $site = Site::query()->findOrFail($id);
+        $site->allows($user, EntityAbility::Delete) ? $site->delete() : abort(403);
+    }), 'isn\'t "not found"'],
+    'an entity action that refuses quietly' => [fn (Isolation $i) => $i->entityAction('delete', 'sites', EntityAbility::Delete, function (?User $user, int $id) {
+        $site = Site::query()->accessibleTo($user)->findOrFail($id);
+        $site->allows($user, EntityAbility::Delete) && $site->delete();
+    }), 'isn\'t refused'],
+    'a restore without scope' => [fn (Isolation $i) => $i->entityAction('restore', 'sites', EntityAbility::Create, fn (?User $user, int $id) => Site::query()->onlyTrashed()->findOrFail($id)->restore(), trashed: true),
+        'changes a workspace they don\'t belong to'],
+    'creating in any workspace' => [fn (Isolation $i) => $i->action('create', EntityAbility::Create, fn (?User $user, Workspace $w) => site('New', Workspace::query()->findOrFail($w->id)), of: 'sites'),
+        'changes a workspace they don\'t belong to'],
+    'creating by a member' => [fn (Isolation $i) => $i->action('create', EntityAbility::Create, fn (?User $user, Workspace $w) => site('New', Workspace::query()->accessibleTo($user)->findOrFail($w->id)), of: 'sites'),
+        'done by a member, who may not do it, changes something'],
+    'an export for members' => [fn (Isolation $i) => $i->action('export', EntityAbility::Export, fn (?User $user, Workspace $w) => Site::query()
+        ->where('workspace_id', Workspace::query()->accessibleTo($user)->findOrFail($w->id)->id)->pluck('name')->all(), of: 'sites'), 'done by a member, who may not do it, isn\'t refused'],
 ]);
+
+it('follows the list of what members may do', function (array $member) {
+    $this->app->instance(Sunrice\Saas\Saas::class, $saas = new Sunrice\Saas\Saas);
+    Saas::clearResolvedInstances();
+    $saas->entity('sites', Site::class, member: $member);
+    $isolation = isolation();
+    foreach (siteActions() as $name => [$ability, $trashed, $action]) {
+        $trashed === null ? $isolation->action($name, $ability, $action, of: 'sites') : $isolation->entityAction($name, 'sites', $ability, $action, $trashed);
+    }
+    $isolation->assertIsolated();
+
+    if ($member === []) {
+        expect(fn () => $isolation->read('all', fn (?User $user) => Site::query()->whereIn('workspace_id', Workspace::query()->accessibleTo($user)->select('id'))->get())->assertIsolated())
+            ->toThrow(AssertionFailedError::class, 'shows an entity type that isn\'t for them');
+    }
+})->with([[[]], [['view']], [['view', 'update', 'create', 'delete', 'export']]]);
 
 it('lets no model replace the scope unnoticed', function () {
     $open = new class extends Site

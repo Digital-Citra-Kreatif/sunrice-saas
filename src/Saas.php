@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
+use LogicException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Workspaces\EntityAbility;
 
 /** What apps call, through the Facades\Saas facade. */
 final class Saas
 {
-    /** @var array<string, class-string<Model>> */
+    /** @var array<string, Entity> */
     private array $entities = [];
+
+    /** @var array<string, string> */
+    private array $features = [];
 
     /**
      * Whether customers exist in this app. The only place that reads the
@@ -40,22 +48,77 @@ final class Saas
     /**
      * Something the app keeps in workspaces, declared in a service provider:
      *
-     *     Saas::entity('sites', Site::class);
+     *     Saas::entity('sites', Site::class, 'Sites', member: ['view', 'update']);
+     *
+     * Members may do what the list says: "create", "delete" and "export" can
+     * be added, on purpose. Without "view" the type isn't there for them.
+     *
+     * @param  list<string>  $member
      */
-    public function entity(string $key, string $model): void
+    public function entity(string $key, string $model, ?string $label = null, array $member = ['view', 'update']): void
     {
         if (! is_a($model, Model::class, true) || ! in_array(BelongsToWorkspace::class, class_uses_recursive($model), true)) {
             throw new InvalidArgumentException("The entity \"{$key}\" needs a model that uses ".BelongsToWorkspace::class.", which {$model} isn't.");
         }
-        if ($key === 'workspaces' || isset($this->entities[$key])) {
-            throw new InvalidArgumentException("The entity key \"{$key}\" is taken.");
+        $abilities = array_map(fn (string $name): ?EntityAbility => EntityAbility::tryFrom($name), $member);
+        foreach ($abilities as $i => $ability) {
+            if ($ability === null || $ability->isOwnersOnly()) {
+                throw new InvalidArgumentException("Members can't be given \"{$member[$i]}\" on \"{$key}\": only view, update, create, delete and export.");
+            }
         }
-        $this->entities[$key] = $model;
+        if ($abilities !== [] && ! in_array(EntityAbility::View, $abilities, true)) {
+            throw new InvalidArgumentException("Members who may do something with \"{$key}\" need \"view\" too.");
+        }
+
+        $this->reserve($key);
+        $this->entities[$key] = new Entity($key, $model, $label ?? Str::headline($key), $abilities);
     }
 
-    /** @return array<string, class-string<Model>> the entity models by key */
+    /** Something a plan can include, declared in a service provider: Saas::feature('custom_domain', 'Custom domain'). */
+    public function feature(string $key, ?string $label = null): void
+    {
+        $this->reserve($key);
+        $this->features[$key] = $label ?? Str::headline($key);
+    }
+
+    /** @return array<string, Entity> by key */
     public function entities(): array
     {
         return $this->entities;
+    }
+
+    /** @return array<string, string> the labels by key */
+    public function features(): array
+    {
+        return $this->features;
+    }
+
+    /** @internal the type of this entity, also for a class that extends the declared one */
+    public function entityOf(Model $model): Entity
+    {
+        $match = fn (Closure $is): ?Entity => array_find($this->entities, $is);
+
+        return $match(fn (Entity $entity): bool => $entity->model === $model::class)
+            ?? $match(fn (Entity $entity): bool => $model instanceof $entity->model)
+            ?? throw new LogicException($model::class.' uses '.BelongsToWorkspace::class.' and isn\'t declared with Saas::entity().');
+    }
+
+    /** What this owner of workspaces may have. Ask it for the owner, whoever is signed in. */
+    public function for(?Model $owner): Allowance
+    {
+        $user = app(Panel::class)->getUserModel();
+
+        return new Allowance($owner instanceof $user && $owner->exists ? $owner->getKey() : null);
+    }
+
+    /** Limits, features and overrides share their keys, and the database doesn't tell "Sites" from "sites". */
+    private function reserve(string $key): void
+    {
+        if (preg_match('/^[a-z0-9_-]{1,64}$/D', $key) !== 1) {
+            throw new InvalidArgumentException("The key \"{$key}\" may have lowercase letters, digits, _ and -, and 64 of them.");
+        }
+        if (in_array($key, ['workspaces', 'grace_days'], true) || isset($this->entities[$key]) || isset($this->features[$key])) {
+            throw new InvalidArgumentException("The key \"{$key}\" is taken.");
+        }
     }
 }

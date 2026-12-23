@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Limits;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Workspace;
+
+/**
+ * What one person may have, and has, as the database has it now: the answer
+ * of Saas::for($owner). In single tenant there are no limits.
+ *
+ * @api
+ */
+final readonly class Allowance
+{
+    /**
+     * @internal use Saas::for()
+     *
+     * @param  mixed  $owner  the key of a user. Nobody (null) has nothing
+     * @param  bool  $locked  for a write that holds the lock on the owner's row: reads past the
+     *                        snapshot of a transaction that began earlier, and locks what it counts
+     */
+    public function __construct(private mixed $owner, private bool $locked = false) {}
+
+    /** How many "workspaces", or of an entity type, they may have. Null is unlimited. */
+    public function limit(string $key): ?int
+    {
+        if (! Saas::multiTenant()) {
+            return null;
+        }
+        if ($this->owner === null || ($key !== 'workspaces' && ! isset(Saas::entities()[$key]))) {
+            return 0;
+        }
+
+        return $this->value($key, function (AccessSettings $settings) use ($key): mixed {
+            return array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1;
+        });
+    }
+
+    /** How many they have in all the workspaces they own: active or not, but not in the trash. */
+    public function used(string $key): int
+    {
+        if ($this->owner === null) {
+            return 0;
+        }
+        $workspaces = $this->workspaces();
+
+        return $key === 'workspaces' ? count($workspaces) : (Saas::entities()[$key] ?? null)
+            ?->existing($workspaces)->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->count() ?? 0;
+    }
+
+    /** How many more they can add now. Null is unlimited. */
+    public function remaining(string $key): ?int
+    {
+        $limit = $this->limit($key);
+        if (Saas::multiTenant() && $this->isClosed($key)) {
+            return 0;
+        }
+
+        return $limit === null ? null : max(0, $limit - $this->used($key));
+    }
+
+    public function allows(string $feature): bool
+    {
+        if (! Saas::multiTenant()) {
+            return true;
+        }
+        if ($this->owner === null || ! isset(Saas::features()[$feature]) || in_array($feature, app(AccessSettings::class)->disabledFeatures, true)) {
+            return false;
+        }
+
+        return $this->value($feature, fn (AccessSettings $settings): int => (int) in_array($feature, $settings->freeFeatures, true)) === 1;
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<int> the ids of the workspaces they own
+     */
+    public function workspaces(): array
+    {
+        return array_values(Workspace::query()->where('owner_id', $this->owner)
+            ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->get(['id'])->map(fn (Workspace $workspace): int => $workspace->id)->all());
+    }
+
+    /**
+     * Refuses when there is no room for one more.
+     *
+     * @internal
+     *
+     * @param  Authenticatable|null  $asker  who is told: only the owner hears numbers
+     * @param  bool  $written  the one it is about has been written already, and is refused with its transaction
+     */
+    public function requireRoom(string $key, string $field, ?Authenticatable $asker, bool $written = false): void
+    {
+        $things = Str::lower(__(Saas::entities()[$key]->label ?? 'Workspaces'));
+        if ($this->isClosed($key)) {
+            throw LimitReached::withMessages([$field => __('No new :things can be added at the moment.', ['things' => $things])]);
+        }
+
+        $limit = $this->limit($key);
+        $used = $limit === null ? 0 : $this->used($key) - (int) $written;
+        if ($limit !== null && $used >= $limit) {
+            throw LimitReached::withMessages([$field => $this->owner === Access::id($asker)
+                ? __('You have :used :things and your limit is :limit.', ['used' => $used, 'things' => $things, 'limit' => $limit])
+                : __('This workspace cannot take more :things. Ask its owner.', ['things' => $things])]);
+        }
+    }
+
+    /** Whether nobody can add to this entity type. The limit stays what it is. */
+    private function isClosed(string $key): bool
+    {
+        return in_array($key, app(AccessSettings::class)->closedEntities, true);
+    }
+
+    /**
+     * The first that answers: the override, the plan, the free default.
+     *
+     * @param  callable(AccessSettings): mixed  $default
+     */
+    private function value(string $key, callable $default): ?int
+    {
+        $override = DB::table('saas_overrides')->where('user_id', $this->owner)->where('key', $key)
+            ->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
+
+        // The snapshot of the subscription answers here, once there are plans (phase 2).
+        $value = $override === null ? $default(app(AccessSettings::class)) : $override->value;
+
+        // Whatever can't be read as a limit is none at all, never unlimited.
+        return $value === null ? null : max(0, (int) filter_var($value, FILTER_VALIDATE_INT));
+    }
+}

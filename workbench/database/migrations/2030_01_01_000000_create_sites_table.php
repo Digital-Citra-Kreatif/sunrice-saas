@@ -13,9 +13,11 @@ return new class extends Migration
         Schema::create('sites', function (Blueprint $table) {
             $table->id();
             $table->foreignId('workspace_id')->nullable()->constrained('saas_workspaces')->restrictOnDelete();
+            $table->string('inactive_reason', 20)->nullable();
             $table->string('name');
             $table->softDeletes();
             $table->timestamps();
+            $table->index(['workspace_id', 'inactive_reason']);
         });
     }
 };

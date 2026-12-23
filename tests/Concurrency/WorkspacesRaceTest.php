@@ -65,6 +65,7 @@ it('stops an admin who is removed at the same moment, or lets them finish first'
 });
 
 it('gives simultaneous workspaces of one name different addresses', function () {
+    override($this->olga, 'workspaces', 5);
     $results = $this->race('users', $this->olga->id, array_fill(0, 4, fn () => workspaces()->create($this->olga, 'Same race')));
 
     expect($results)->toBe(['ok', 'ok', 'ok', 'ok'])

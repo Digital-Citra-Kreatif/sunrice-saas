@@ -56,9 +56,9 @@ final class Member extends Model
         $member = $query->getModel();
 
         return Access::narrow($query, fn (Query $rows) => $rows
-            ->whereIn($member->qualifyColumn('workspace_id'), Access::workspaces($user))
+            ->whereIn($member->qualifyColumn('workspace_id'), Access::workspaces($user, Ability::View->roles()))
             ->where(fn (Query $visible) => $visible
                 ->whereNotNull($member->qualifyColumn('user_id'))
-                ->orWhereIn($member->qualifyColumn('workspace_id'), Access::workspaces($user, Ability::SeeContacts))));
+                ->orWhereIn($member->qualifyColumn('workspace_id'), Access::workspaces($user, Ability::SeeContacts->roles()))));
     }
 }

@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Limits;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
+use LogicException;
+use Sunrice\Admin\Panel;
+use Sunrice\Saas\Entity;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Workspaces\Workspace;
+
+/**
+ * An entity takes a place of the owner of its workspace when it is created,
+ * restored or moved there. This decides whether it may, one write at a time
+ * for each owner.
+ *
+ * @internal
+ */
+final class Places
+{
+    /**
+     * Before the entity is written.
+     *
+     * @param  array<mixed>  $values  the columns about to be written
+     */
+    public static function claim(Model $entity, array $values): void
+    {
+        if (! Saas::multiTenant() || ($entity->exists && array_intersect_key($values, ['workspace_id' => 1, (string) Entity::trashColumn($entity) => 1]) === [])) {
+            return;
+        }
+        $type = Saas::entityOf($entity);
+        if ($entity->getConnection()->transactionLevel() === 0) {
+            throw new LogicException('Creating, restoring or moving '.$entity::class.' needs a transaction: DB::transaction(fn () => ...). Without one, two at once could both take the last place.');
+        }
+
+        [$id, $trashed] = $destination = self::destination($entity, $values);
+        if ($trashed) { // The trash takes no place.
+            self::destination($entity, $values, lock: true) === $destination || self::refuse(__('This has just been changed. Please try again.'));
+
+            return;
+        }
+        if ($id === null) {
+            self::isReady() && self::refuse(__('Choose a workspace.'));
+
+            return;
+        }
+
+        $owner = Workspace::query()->whereKey($id)->value('owner_id');
+        app(Panel::class)->getUserModel()::query()->whereKey($owner)->lockForUpdate()->first();
+        $workspace = Workspace::query()->whereKey($id)->lockForUpdate()->first() ?? throw (new ModelNotFoundException)->setModel(Workspace::class);
+        if ($workspace->owner_id !== $owner || self::destination($entity, $values, lock: true) !== $destination) {
+            self::refuse(__('This has just been changed. Please try again.')); // Locking another owner now would break the order.
+        }
+        $workspace->isActive() || self::refuse(__('This workspace is not in use.'));
+
+        $allowance = new Allowance($owner, locked: true);
+        $counted = $entity->exists
+            && $type->existing($allowance->workspaces())->whereKey(self::key($entity))->lockForUpdate()->first() !== null;
+        if (! $counted) {
+            $allowance->requireRoom($type->key, 'workspace_id', Auth::user());
+        }
+    }
+
+    /**
+     * The workspace it will be in, and whether in the trash. What isn't
+     * written stays as the database has it: the model may be long out of date.
+     *
+     * @param  array<mixed>  $values
+     * @return array{mixed, bool}
+     */
+    private static function destination(Model $entity, array $values, bool $lock = false): array
+    {
+        $trash = Entity::trashColumn($entity);
+        if ($entity->exists) {
+            $values += (array) $entity->newQueryWithoutScopes()->toBase()->where($entity->getKeyName(), self::key($entity))
+                ->when($lock, fn (Query $query) => $query->lockForUpdate())->first();
+        }
+
+        return [$values['workspace_id'] ?? null, $trash !== null && ($values[$trash] ?? null) !== null];
+    }
+
+    /** The key it is saved under, as Laravel does. */
+    private static function key(Model $entity): mixed
+    {
+        return $entity->getRawOriginal($entity->getKeyName()) ?? $entity->getKey();
+    }
+
+    private static function refuse(string $why): never
+    {
+        throw ValidationException::withMessages(['workspace_id' => $why]);
+    }
+
+    /**
+     * An app that turned multi-tenant on, and has entities but not one
+     * workspace, still has to run saas:on. Until then staff go on as before.
+     */
+    private static function isReady(): bool
+    {
+        if (Workspace::query()->exists()) {
+            return true;
+        }
+        foreach (Saas::entities() as $entity) {
+            if ((new $entity->model)->newQueryWithoutScopes()->exists()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
