@@ -13,6 +13,8 @@ interface Props {
     /** `value` null is unlimited; `open` is null for workspaces, which can't be closed here. */
     limits: { key: string; label: string; value: number | null; open: boolean | null }[];
     features: { key: string; label: string; state: string }[];
+    /** What customers can do themselves. */
+    customers: Record<string, boolean>;
     settingsNav: SettingsNavEntry[];
 }
 
@@ -20,15 +22,21 @@ interface Answers {
     limits: Record<string, { to: string; value: string }>;
     open: Record<string, boolean>;
     features: Record<string, string>;
+    customers: Record<string, boolean>;
     reason: string;
 }
 
-const answers = ({ limits, features }: Props): Answers => ({
+const answers = ({ limits, features, customers }: Props): Answers => ({
     limits: Object.fromEntries(limits.map(({ key, value }) => [key, { to: value === null ? 'unlimited' : 'number', value: value === null ? '' : String(value) }])),
     open: Object.fromEntries(limits.filter(({ open }) => open !== null).map(({ key, open }) => [key, open === true])),
     features: Object.fromEntries(features.map(({ key, state }) => [key, state])),
+    customers,
     reason: '',
 });
+
+const switches = () => [
+    { key: 'create', label: t('Make workspaces'), help: t('Off: customers work in the workspaces they have now.') },
+];
 
 /** Starts afresh with what was saved: the version is another one then. */
 export default function Access(props: Props) {
@@ -36,7 +44,7 @@ export default function Access(props: Props) {
 }
 
 function AccessForm(props: Props) {
-    const { version, limits, features, settingsNav } = props;
+    const { version, limits, features, customers, settingsNav } = props;
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Access') }]);
     const form = useForm<Answers>(answers(props));
     const errors = form.errors as Record<string, string | undefined>;
@@ -45,6 +53,7 @@ function AccessForm(props: Props) {
         limits: Object.fromEntries(Object.entries(form.data.limits).map(([key, { to, value }]) => [key, { to, value: whole(value) }])),
         open: form.data.open,
         features: form.data.features,
+        customers: form.data.customers,
     };
     const impact = useImpact(adminUrl('saas/access/impact'), values, form.errors);
     const save = () => {
@@ -88,15 +97,23 @@ function AccessForm(props: Props) {
                                 </div>
                                 {people(key) > 0 && <Warning>{people(key) === 1 ? t('1 person has more in use. The newest go out of use for them, and nothing is deleted.') : t(':count people have more in use. The newest go out of use for them, and nothing is deleted.', { count: people(key) })}</Warning>}
                                 {open !== null && (
-                                    <div className="saas:flex saas:items-start saas:gap-3">
-                                        <Switch id={`open-${key}`} checked={form.data.open[key]} onCheckedChange={(checked: boolean) => form.setData('open', { ...form.data.open, [key]: checked })} />
-                                        <div className="saas:grid saas:gap-0.5">
-                                            <Label htmlFor={`open-${key}`} className="saas:font-normal">{t('New ones can be added')}</Label>
-                                            <p className="saas:text-[13px] saas:text-muted-foreground">{t('Off closes this for everyone. What is there already stays in use.')}</p>
-                                        </div>
-                                    </div>
+                                    <Choice id={`open-${key}`} label={t('New ones can be added')} help={t('Off closes this for everyone. What is there already stays in use.')}
+                                        checked={form.data.open[key] === true} onChange={(checked) => form.setData('open', { ...form.data.open, [key]: checked })} />
                                 )}
                             </div>
+                        ))}
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t('What customers can do themselves')}</CardTitle>
+                        <CardDescription>{t('Off stops new ones only. Nothing that is there goes away, and staff can still do it.')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="saas:grid saas:gap-5">
+                        {switches().filter(({ key }) => key in customers).map(({ key, label, help }) => (
+                            <Choice key={key} id={`customers-${key}`} label={label} help={help}
+                                checked={form.data.customers[key] === true} onChange={(checked) => form.setData('customers', { ...form.data.customers, [key]: checked })} />
                         ))}
                     </CardContent>
                 </Card>
@@ -138,5 +155,17 @@ function AccessForm(props: Props) {
                 </Card>
             </form>
         </SettingsLayout>
+    );
+}
+
+function Choice({ id, label, help, checked, onChange }: { id: string; label: string; help: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <div className="saas:flex saas:items-start saas:gap-3">
+            <Switch id={id} checked={checked} onCheckedChange={onChange} />
+            <div className="saas:grid saas:gap-0.5">
+                <Label htmlFor={id} className="saas:font-normal">{label}</Label>
+                <p className="saas:text-[13px] saas:text-muted-foreground">{help}</p>
+            </div>
+        </div>
     );
 }

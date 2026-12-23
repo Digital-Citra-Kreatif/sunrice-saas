@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\Reconcile;
@@ -39,7 +40,8 @@ final class Workspaces
     {
         return DB::transaction(function () use ($owner, $name): Workspace {
             $person = Access::person($owner)?->lockForUpdate()->first() ?? throw new AuthorizationException;
-            Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255']]);
+            app(AccessSettings::class)->createWorkspaces || throw (new ModelNotFoundException)->setModel(Workspace::class);
+            $name = self::name($name);
 
             $workspace = Workspace::open($person->getKey(), $name);
 
@@ -48,6 +50,26 @@ final class Workspaces
 
             return $workspace;
         }, 3);
+    }
+
+    /** Its address stays: links to it go on working. */
+    public function rename(?Authenticatable $actor, Workspace $workspace, string $name): void
+    {
+        $this->change($actor, $workspace, Ability::Rename, fn (Workspace $workspace) => $workspace->forceFill(['name' => self::name($name)])->save());
+    }
+
+    /** Only an empty one: nothing of a customer is deleted along with it. */
+    public function delete(?Authenticatable $actor, Workspace $workspace): void
+    {
+        $this->change($actor, $workspace, Ability::Delete, function (Workspace $workspace): void {
+            foreach (Saas::entities() as $entity) {
+                if ($entity->in($workspace->id)->lockForUpdate()->exists()) {
+                    throw ValidationException::withMessages(['workspace' => __('This workspace is not empty. Move or delete what is in it for good first, also what is in the trash.')]);
+                }
+            }
+            $workspace->delete();
+            Reconcile::owner($workspace->owner_id);
+        });
     }
 
     /**
@@ -204,6 +226,14 @@ final class Workspaces
 
         return $users->whereRaw('lower(email) = ?', [$email])
             ->whereKey([$workspace->owner_id, ...$workspace->members()->whereNotNull('user_id')->pluck('user_id')->all()])->exists();
+    }
+
+    private static function name(string $name): string
+    {
+        $name = trim($name);
+        Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255']]);
+
+        return $name;
     }
 
     /** Addresses are kept and compared in lowercase. */

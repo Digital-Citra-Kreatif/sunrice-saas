@@ -65,6 +65,8 @@ final class Isolation
     /** @var array<string, array{Ability|EntityAbility|null, Closure, string|null, int|null}> with the type, and which one of it (live, trashed) */
     private array $actions = [];
 
+    private ?PanelIsolation $panel = null;
+
     private function __construct()
     {
         $this->find('workspaces by id', 'workspaces', fn (?Authenticatable $user, int|string $id) => Workspace::query()->accessibleTo($user)->findOrFail($id));
@@ -126,6 +128,25 @@ final class Isolation
         return $this;
     }
 
+    /**
+     * Asks every page of the customer panel over HTTP too, each as everyone:
+     * with the ids of another workspace in the address, in what is sent, in
+     * bulk actions, filters and searches, and for the trash. A route of the
+     * panel that isn't about an entity needs a test of its own: name it in
+     * $covered then, or this fails.
+     *
+     *     ->panel(input: ['sites' => fn () => ['name' => Str::random()]], covered: ['reports.*'])
+     *
+     * @param  array<string, Closure(): array<string, mixed>>  $input  valid values for a new one, by entity type
+     * @param  list<string>  $covered
+     */
+    public function panel(array $input = [], array $covered = []): self
+    {
+        $this->panel = new PanelIsolation($input, $covered, $this->rows(...));
+
+        return $this;
+    }
+
     public function assertIsolated(): void
     {
         Assert::assertTrue(Saas::multiTenant(), 'Isolation is tested in multi-tenant.');
@@ -149,6 +170,7 @@ final class Isolation
                 $this->assertFinds($who, $user, $role, $ours, $theirs);
                 $this->assertActions($who, $user, $role, $ours, $theirs);
             }
+            $this->panel?->assert($actors, $ours, $theirs);
         } finally {
             DB::rollBack();
         }

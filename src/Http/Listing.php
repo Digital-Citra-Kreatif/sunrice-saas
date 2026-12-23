@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Sunrice\Saas\Http\Staff;
+namespace Sunrice\Saas\Http;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;

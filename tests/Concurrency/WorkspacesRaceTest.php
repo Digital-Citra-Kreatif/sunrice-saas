@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -91,3 +92,20 @@ it('decides on what is true now, inside a transaction that read before the chang
     }, fn () => $this->olga],
     'an address no longer verified' => [fn ($db) => $db->table('users')->where('id', $this->mira->id)->update(['email_verified_at' => null]), fn () => $this->mira],
 ]);
+
+it('never deletes a workspace that somebody adds something to at the same moment', function () {
+    override($this->olga, 'sites', null);
+    override($this->olga, 'workspaces', 2);
+    foreach (range(1, 4) as $round) {
+        $bakery = workspaces()->create($this->olga, "Race bakery {$round}");
+        $add = fn () => DB::transaction(fn () => site('New', $bakery));
+        $results = $this->race('users', $this->olga->id, [$add, fn () => workspaces()->delete($this->olga, $bakery), $add]);
+
+        $left = DB::table('sites')->where('workspace_id', $bakery->id)->count();
+        expect($left)->toBe(count(array_filter([$results[0], $results[2]], fn (string $result): bool => $result === 'ok')))
+            ->and(Workspace::query()->whereKey($bakery->id)->exists())->toBe($left > 0)
+            ->and($results[1])->toBe($left > 0 ? ValidationException::class : 'ok');
+        DB::table('sites')->where('workspace_id', $bakery->id)->delete();
+        Workspace::query()->whereKey($bakery->id)->delete();
+    }
+});

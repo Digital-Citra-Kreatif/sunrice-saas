@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Saas\Staff\StaffPermission;
+use Sunrice\Saas\Workspaces\Role;
+
+/*
+ * The matrix of SPEC 8.2, written out by hand: IsolationTest asks more, but
+ * takes who may do what from the code. "yes" is done, "no" is refused, and
+ * everyone who doesn't belong to the workspace hears that it isn't there.
+ */
+
+beforeEach(function () {
+    settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]);
+    $olga = user('Olga');
+    [$bakery, $empty] = [workspaces()->create($olga, 'Bakery'), workspaces()->create($olga, 'Empty')];
+    [$one, $gone] = DB::transaction(fn () => [site('One', $bakery), site('Gone', $bakery)]);
+    $gone->delete();
+
+    $inside = ['member' => user('Mia'), 'workspace admin' => user('Adi'), 'owner' => $olga];
+    foreach ([$bakery, $empty] as $workspace) {
+        admit($inside['member'], $workspace);
+        admit($inside['workspace admin'], $workspace, Role::Admin);
+    }
+
+    $strangers = [
+        'former member' => user('Fay'), 'former admin' => user('Fred'), 'invited' => user('Ivy'), 'other' => user('Ben'),
+        'staff' => staff('Tess', ...array_column(StaffPermission::cases(), 'value')),
+        'super admin' => user('Rina')->assignRole('super-admin'),
+    ];
+    foreach (['former member' => Role::Member, 'former admin' => Role::Admin] as $who => $role) {
+        workspaces()->remove($olga, $bakery, admit($strangers[$who], $bakery, $role));
+        workspaces()->remove($olga, $empty, admit($strangers[$who], $empty, $role));
+    }
+    workspaces()->invite($olga, $bakery, $strangers['invited']->email, Role::Admin);
+    foreach ($strangers as $who => $stranger) {
+        workspaces()->create($stranger, "Of {$who}"); // So that nothing is refused for having no workspace at all.
+    }
+
+    $away = ['guest' => null, 'unverified' => user('Uma'), 'locked' => user('Leo')];
+    foreach (['unverified', 'locked'] as $who) {
+        admit($away[$who], $bakery, Role::Admin);
+        admit($away[$who], $empty, Role::Admin);
+    }
+    $away['unverified']->forceFill(['email_verified_at' => null])->save();
+    app(AccountGuard::class)->lock($away['locked']);
+
+    [$this->inside, $this->strangers, $this->away] = [$inside, $strangers, $away];
+    [$this->bakery, $this->one] = [$bakery, $one];
+    $this->ids = ['{bakery}' => $bakery->id, '{empty}' => $empty->id, '{one}' => $one->id, '{gone}' => $gone->id];
+    $this->stored = fn (): string => (string) json_encode(array_map(fn (string $table) => DB::table($table)->orderBy('id')->get(), ['saas_workspaces', 'saas_members', 'sites']));
+
+    /** What someone hears, and whether anything changed by it. */
+    $this->ask = function ($user, string $request, array $data): string {
+        [$method, $path] = explode(' ', strtr($request, $this->ids));
+        array_walk_recursive($data, fn (&$value) => $value = $this->ids[$value] ?? $value);
+        DB::beginTransaction();
+        try {
+            $this->flushSession();
+            app('auth')->forgetGuards();
+            $user === null || $this->actingAs($user->fresh(), 'account');
+            $before = ($this->stored)();
+            $response = $this->call($method, "/app/{$path}", $data);
+            $answer = match (true) {
+                $response->isNotFound() => 'not there',
+                $response->isRedirect() && Str::contains((string) $response->headers->get('Location'), '/account/') => 'away',
+                $response->isForbidden(), session()->has('error'), session()->has('errors') => 'no',
+                $response->isOk(), $response->isRedirect() => 'yes',
+                default => "status {$response->getStatusCode()}",
+            };
+            $changed = ($this->stored)() !== $before;
+
+            return $changed === ($answer === 'yes' && $method !== 'GET') ? $answer : "{$answer}, but ".($changed ? 'something changed' : 'nothing changed');
+        } finally {
+            DB::rollBack();
+        }
+    };
+});
+
+const NOBODY = ['no', 'no', 'no'];
+const OWNER = ['no', 'no', 'yes'];
+const MANAGERS = ['no', 'yes', 'yes'];
+const EVERYONE = ['yes', 'yes', 'yes'];
+
+it('answers each as the matrix says', function (string $request, array $data, array $active, array $siteOff, array $workspaceOff, string $stranger = 'not there') {
+    $states = [
+        'all in use' => [$active, fn () => null],
+        'the site not in use' => [$siteOff, fn () => inactive($this->one, 'choice')],
+        'the workspace not in use' => [$workspaceOff, function () {
+            foreach (['{bakery}', '{empty}'] as $id) {
+                DB::table('saas_workspaces')->where('id', $this->ids[$id])->update(['inactive_reason' => 'choice']);
+            }
+            inactive($this->one, 'workspace');
+        }],
+    ];
+    [$heard, $expected] = [[], []];
+    foreach ($states as $state => [$answers, $make]) {
+        $make();
+        foreach (array_combine(array_keys($this->inside), $answers) + array_fill_keys(array_keys($this->strangers), $stranger) + array_fill_keys(array_keys($this->away), 'away') as $who => $answer) {
+            $expected["{$state}: {$who}"] = $answer;
+            $heard["{$state}: {$who}"] = ($this->ask)(($this->inside + $this->strangers + $this->away)[$who], $request, $data);
+        }
+    }
+    expect($heard)->toBe($expected);
+})->with([
+    // What is asked, with what, and who may: member, workspace admin and owner, for each state.
+    'see the workspace' => ['GET workspaces/{bakery}', [], EVERYONE, EVERYONE, EVERYONE],
+    'rename it' => ['PUT workspaces/{bakery}', ['name' => 'Bread'], MANAGERS, MANAGERS, NOBODY],
+    'switch it off' => ['POST workspaces/{empty}/switch', ['on' => false], OWNER, OWNER, ['no', 'no', 'yes, but nothing changed']], // It is off.
+    'delete it' => ['DELETE workspaces/{empty}', [], OWNER, OWNER, OWNER],
+    'open a site' => ['GET sites/{one}/edit', [], EVERYONE, NOBODY, NOBODY],
+    'edit it' => ['PUT sites/{one}', ['name' => 'Two'], EVERYONE, NOBODY, NOBODY],
+    'delete a site' => ['DELETE sites/{one}', [], MANAGERS, MANAGERS, MANAGERS],
+    'delete a few' => ['POST sites/bulk', ['action' => 'delete', 'ids' => ['{one}']], MANAGERS, MANAGERS, MANAGERS, 'no'],
+    'change a few' => ['POST sites/bulk', ['action' => 'mark', 'ids' => ['{one}']], EVERYONE, NOBODY, NOBODY, 'no'],
+    'switch a site off' => ['POST sites/{one}/actions/switch-off', [], MANAGERS, NOBODY, NOBODY],
+    'switch a site on' => ['POST sites/{one}/actions/switch-on', [], NOBODY, MANAGERS, NOBODY],
+    // The trash is for who may delete: a member doesn't hear what is in it.
+    'restore a site' => ['POST sites/{gone}/restore', [], ['not there', 'yes', 'yes'], ['not there', 'yes', 'yes'], ['not there', 'no', 'no']],
+    'restore a few' => ['POST sites/bulk', ['action' => 'restore', 'ids' => ['{gone}']], MANAGERS, MANAGERS, NOBODY, 'no'],
+    'delete for good' => ['DELETE sites/{gone}/force', [], ...array_fill(0, 3, ['not there', 'no', 'yes'])],
+    'delete a few for good' => ['POST sites/bulk', ['action' => 'force-delete', 'ids' => ['{gone}']], OWNER, OWNER, OWNER, 'no'],
+    // Strangers have a workspace of their own, where they may, and where a new one goes whatever they send.
+    'list the sites' => ['GET sites', [], EVERYONE, EVERYONE, EVERYONE, 'yes'],
+    'export the list' => ['GET sites/export', [], MANAGERS, MANAGERS, MANAGERS, 'yes'],
+    'ask for a new site' => ['GET sites/create', [], MANAGERS, MANAGERS, NOBODY, 'yes'],
+    'make a new site' => ['POST sites', ['name' => 'New', 'workspace_id' => '{bakery}'], MANAGERS, MANAGERS, NOBODY, 'yes'],
+]);

@@ -19,6 +19,9 @@ use Sunrice\Saas\Limits\Allowance;
  */
 final class AccessForm
 {
+    /** What customers can do themselves: the settings by the names of the page. */
+    private const CUSTOMERS = ['create' => 'createWorkspaces'];
+
     /** @return array<string, mixed> */
     public static function props(): array
     {
@@ -32,6 +35,7 @@ final class AccessForm
                 'open' => $key === 'workspaces' ? null : ! in_array($key, $settings->closedEntities, true),
             ], ['workspaces', ...array_keys(Saas::entities())]),
             'features' => array_map(fn (string $key): array => ['key' => $key, 'label' => Words::key($key), 'state' => self::feature($settings, $key)], $features),
+            'customers' => array_map(fn (string $property): mixed => $settings->{$property}, self::CUSTOMERS),
         ];
     }
 
@@ -49,6 +53,9 @@ final class AccessForm
     public static function fill(array $input): AccessSettings
     {
         $rules = ['limits' => ['required', 'array'], 'open' => ['present', 'array'], 'features' => ['present', 'array']];
+        foreach (array_keys(self::CUSTOMERS) as $key) {
+            $rules["customers.{$key}"] = ['required', 'boolean:strict'];
+        }
         $names = [];
         foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
             $rules["limits.{$key}.to"] = ['required', 'string', Rule::in(['number', 'unlimited'])];
@@ -62,7 +69,7 @@ final class AccessForm
             $rules["features.{$key}"] = ['required', 'string', Rule::in(['everyone', 'own', 'off'])];
             $names["features.{$key}"] = Words::key($key);
         }
-        /** @var array{limits: array<string, array{to: string, value?: int}>, open?: array<string, bool>, features?: array<string, string>} $valid */
+        /** @var array{limits: array<string, array{to: string, value?: int}>, open?: array<string, bool>, features?: array<string, string>, customers: array<string, bool>} $valid */
         $valid = Validator::validate($input, $rules, [], $names);
 
         $settings = new AccessSettings;
@@ -74,6 +81,7 @@ final class AccessForm
             'closedEntities' => [...$others($settings->closedEntities, Saas::entities()), ...array_keys($valid['open'] ?? [], false, true)],
             'freeFeatures' => [...$others($settings->freeFeatures, Saas::features()), ...array_keys($features, 'everyone', true)],
             'disabledFeatures' => [...$others($settings->disabledFeatures, Saas::features()), ...array_keys($features, 'off', true)],
+            ...array_combine(self::CUSTOMERS, array_map(fn (string $key): bool => $valid['customers'][$key], array_keys(self::CUSTOMERS))),
         ]);
     }
 
@@ -97,6 +105,10 @@ final class AccessForm
                 'own' => 'only who was given it',
                 default => 'off for everyone',
             }, [$now, $new]);
+        }
+
+        foreach (self::CUSTOMERS as $key => $property) {
+            $changes["customers {$key}"] = array_map(fn (AccessSettings $settings): string => $settings->{$property} === true ? 'on' : 'off', [$now, $new]);
         }
 
         /** @var array<string, array{string, string}> */

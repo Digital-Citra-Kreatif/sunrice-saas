@@ -35,6 +35,11 @@ function rowWith(Workspace $workspace, Role $role): int
 function membershipActions(): array
 {
     return [
+        'rename' => [Ability::Rename, fn (?User $user, Workspace $w) => workspaces()->rename($user, $w, 'Another name')],
+        'delete' => [Ability::Delete, function (?User $user, Workspace $w) {
+            $w->owner->is($user) && Site::query()->withTrashed()->where('workspace_id', $w->id)->forceDelete(); // Only an empty one can go.
+            workspaces()->delete($user, $w);
+        }],
         'invite' => [Ability::Invite, fn (?User $user, Workspace $w) => workspaces()->invite($user, $w, 'new@example.com')],
         'invite an admin' => [Ability::GiveAdmin, fn (?User $user, Workspace $w) => workspaces()->invite($user, $w, 'new@example.com', Role::Admin)],
         'changeRole' => [Ability::RemoveAdmin, fn (?User $user, Workspace $w) => workspaces()->changeRole($user, $w, rowWith($w, Role::Admin), Role::Member)],

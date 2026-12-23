@@ -48,10 +48,16 @@ final class SaasPlugin extends BasePlugin
         $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
         $panel->routes(self::routes(...));
         $panel->userContent('saas.workspaces', 'workspaces', OwnerStays::count(...), OwnerStays::refuse(...));
-        $panel->bundle(PluginBundle::make('saas')->named('Sunrice SaaS')
-            ->publishedFrom(dirname(__DIR__).'/dist', public_path('vendor/sunrice-saas'))->module('admin.js')->style('admin.css')->pages('Saas/'));
+        $panel->bundle(self::bundle());
 
         $panel->widgets(Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)));
+    }
+
+    /** The pages of staff and of customers. */
+    public static function bundle(): PluginBundle
+    {
+        return PluginBundle::make('saas')->named('Sunrice SaaS')
+            ->publishedFrom(dirname(__DIR__).'/dist', public_path('vendor/sunrice-saas'))->module('admin.js')->style('admin.css')->pages('Saas/');
     }
 
     private static function routes(): void

@@ -23,6 +23,7 @@ This repository is public. Never name clients, private repositories or live site
 - Manual approval and gateways end in the same `SettlePayment` step, which is safe to repeat.
 - Every change staff make to a customer needs its permission, a reason, and the old and new values in the log. `Staff\StaffChanges` is the only place that makes them.
 - The package never knows what an entity is.
+- Every text has a line in `lang/id.json`, with the same placeholders.
 
 ## How to work
 
@@ -42,7 +43,7 @@ This repository is public. Never name clients, private repositories or live site
 composer test      # Pest, on SQLite in memory
 composer lint      # Pint (test mode); composer format fixes
 composer analyse   # Larastan, level max
-npm ci && npm run build   # the staff pages, into dist/: commit both
+npm ci && npm run build   # the staff and customer pages, into dist/: commit both
 ```
 
 For MySQL, set `DB_CONNECTION=mysql`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. **Its tables are dropped once at the start**, so use a database of its own. Do run it: a schema change inside a test ends the test's transaction on MySQL only, and `tests/TestCase.php` then fails that test.

@@ -189,18 +189,15 @@ final class AdminPanelProvider extends PanelProvider { /* as today */ }
 // The base class is Sunrice SaaS's: id "customer", and it registers nothing in single tenant.
 final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
 {
-    public function panel(Panel $panel): Panel
+    protected function configure(Panel $panel): void
     {
-        return $panel->path('app')
-            ->guard('account')
-            ->access(fn (User $user): bool => $user->hasVerifiedEmail())
-            ->signIn(fn () => Account::redirectToSignIn())   // remembers the way back
-            ->accountUrls(profile: ..., signOut: ...)
-            ->brand('Acme')->logo('images/logo.svg')->theme('css/customer.css')
+        $panel->path('app')->brand('Acme')->logo('images/logo.svg')->theme('css/customer.css')
             ->resources(SiteResource::class);
     }
 }
 ```
+
+The guard, who gets in, signing in (which remembers the way back), the profile and signing out are Sunrice Account's. The base class sets them after `configure()`, and its `panel()` is final, so an app cannot change them by mistake.
 
 **Two pieces are added:** an internal registry, `Panels`, holding the panels by id, and an id on `Panel`. There is no new config file, table or setting.
 
@@ -680,6 +677,8 @@ A workspace admin manages only people below them. So they cannot raise themselve
 | Reasons and notes written by staff | no | no | no |
 | The text of a rejected proof | no | no | own |
 
+Someone's role is that of the workspace of the record, never the best one they have. Whoever owns one workspace and is a member of another exports only the first, and sees only its trash: the trash is for who may delete.
+
 **Inactive.** In an inactive workspace the same people can see, export and delete by the rows above. Nobody can create, edit, invite or give the admin role; it can still be taken away. An inactive entity can be seen, exported and deleted, not edited. What staff switched off, only staff can switch on.
 
 **Everywhere else**
@@ -745,10 +744,12 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | What | How it cannot be forgotten |
 |---|---|
 | Resource in the customer panel | Must extend `CustomerResource`, whose `query()` and `can()` are **final**: scope and role are always applied. The app narrows them in `scope()` and `allowed()`. Another class: boot fails |
-| Model that is not an entity | Its resource must define `scope()`. Otherwise boot fails |
+| Export and trash | Narrowed in `query()` to the workspaces where the person may export or delete, since Admin asks once for a whole list |
+| `workspace_id` written by a form or handler of the app | In the customer panel the model refuses to be saved into a workspace where the person may not create, or moved by someone who may not move it |
+| Model that is not an entity | Its resource must define `scope()` and `allowed()`. Otherwise boot fails. A `scope()` that narrows nothing is an error when it is asked |
 | Entity type | Its model must use the trait. Otherwise registering fails |
 | Relation field without `query()`, action without an ability | The isolation test fails |
-| Own route in the customer panel | The isolation test lists every route and fails on one it has no case for |
+| Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
 
@@ -809,7 +810,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way.
 
 **Transfer.** The owner offers the workspace to an existing member. The member accepts through a signed link and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
 
-**Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included.
+**Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included. That makes room, so one that waited comes back.
 
 **Deleting a user**
 
@@ -907,7 +908,7 @@ Trial length belongs to each product.
 
 | Staff settings | Developer config or code |
 |---|---|
-| **Access** page (`saas.settings.access`): entity types, features, free limits and features. Members, workspaces and transfer join with the customer panel (PLAN 1.6) | The mode, `SUNRICE_MULTI_TENANT` |
+| **Access** page (`saas.settings.access`): entity types, features, free limits and features. creating workspaces. Inviting and transfer join with their pages (PLAN 1.6b) | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |

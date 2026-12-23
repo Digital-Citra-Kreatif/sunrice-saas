@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** One page of a list (PHP: Http\Staff\Listing). */
+/** One page of a list (PHP: Http\Listing). */
 export interface Listing<T> {
     rows: T[];
     total: number;

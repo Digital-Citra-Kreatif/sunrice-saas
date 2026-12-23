@@ -32,6 +32,7 @@ final class SaasServiceProvider extends ServiceProvider
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
+            $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
             Event::listen('eloquent.deleting: *', OwnerStays::deleting(...));
         }
     }

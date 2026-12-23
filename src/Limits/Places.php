@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Limits;
 
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as Query;
@@ -14,7 +15,9 @@ use LogicException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Http\Customer\InCustomerPanel;
 use Sunrice\Saas\Readiness;
+use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -48,6 +51,9 @@ final class Places
         }
 
         [$id, $trashed] = $destination = self::destination($entity, $values);
+        if (InCustomerPanel::now()) {
+            self::authorize($type, $entity, $id, $trashed);
+        }
         if ($trashed) { // The trash takes no place.
             self::destination($entity, $values, lock: true) === $destination || self::refuse(__('This has just been changed. Please try again.'));
 
@@ -72,6 +78,23 @@ final class Places
             && $type->existing($allowance->workspaces())->whereKey(self::key($entity))->lockForUpdate()->first() !== null;
 
         return $counted ? null : fn () => $allowance->requireRoom($type->key, 'workspace_id', Auth::user(), written: true);
+    }
+
+    /**
+     * In the customer panel, whatever form or handler saves it: only where
+     * the one who is signed in may add one, or move it, themselves.
+     */
+    private static function authorize(Entity $type, Model $entity, mixed $to, bool $trashed): void
+    {
+        $from = $entity->exists ? $entity->newQueryWithoutScopes()->whereKey(self::key($entity))->toBase()->value('workspace_id') : $to;
+        $moves = $from != $to; // One of them can be the text of a form.
+        if ($to === null || ($trashed && ! $moves)) {
+            return; // The first is refused below, the second is a delete.
+        }
+        foreach ($moves ? [$from, $to] : [$to] as $id) {
+            $workspace = Workspace::query()->accessibleTo(Auth::user())->whereKey($id)->firstOrFail();
+            $workspace->allowsEntity(Auth::user(), $type->key, $moves ? EntityAbility::Move : EntityAbility::Create) || throw new AuthorizationException;
+        }
     }
 
     /**

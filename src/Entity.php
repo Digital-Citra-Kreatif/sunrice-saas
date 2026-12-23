@@ -54,6 +54,12 @@ final readonly class Entity
         return $this->outOfTrash()->whereIn('workspace_id', $workspaces);
     }
 
+    /** @return Builder<Model> all in this workspace, the trash included */
+    public function in(int $workspace): Builder
+    {
+        return (new $this->model)->newQueryWithoutScopes()->where('workspace_id', $workspace);
+    }
+
     /** @return Builder<Model> those without a workspace, trash included unless you say so */
     public function orphans(bool $trash = true): Builder
     {
