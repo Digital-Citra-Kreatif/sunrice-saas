@@ -262,7 +262,7 @@ A named panel starts **empty**. It has the dashboard, its resources, a 404 page 
 - **Locked accounts** are refused in both panels: the existing check (`admin:src/Http/Middleware/EnsureAccountActive.php`) also runs here and signs them out to Account's page.
 - **Impersonation** stays a staff-panel feature and always uses the default panel, even when its middleware runs on a customer page (it is in the `web` group: `admin:src/AdminServiceProvider.php`).
 - **Activity.** Changes made in a named panel are recorded, with the panel's id in the line's `via`.
-- **MCP.** Today a token needs `sunrice.access` (`admin:src/Http/Middleware/AuthenticateAiToken.php`) and the server always offers media, activity, error log and command tools (`admin:src/Ai/PanelServer.php`). An opted-in named panel gets its own endpoint (`{path}/mcp`, or an address the app gives) with only the tools it lists plus its own resources. Tokens gain a `panel` column (default `admin`) and work only at that panel's endpoint. The local stdio server stays staff only.
+- **MCP.** Today a token needs `sunrice.access` (`admin:src/Http/Middleware/AuthenticateAiToken.php`) and the server always offers media, activity, error log and command tools (`admin:src/Ai/PanelServer.php`). An opted-in named panel gets its own endpoint (`{path}/mcp`, or an address the app gives) with only the tools it lists. Tokens gain a `panel` column (default `admin`) and work only at that panel's endpoint. The local stdio server stays staff only.
 
 ### 3.5 What a panel can replace
 
