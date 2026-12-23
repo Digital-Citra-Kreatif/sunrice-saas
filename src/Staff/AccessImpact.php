@@ -13,7 +13,9 @@ use Sunrice\Saas\Limits\Override;
 
 /**
  * How many people a change of the Access settings takes something from.
- * Counted by the database, in one query for each key that is lowered.
+ * Counted by the database, in one query for each key. When a limit changes,
+ * the limits of everyone are applied, so also what was over them already
+ * goes: with an override that expired, for one.
  *
  * @internal
  */
@@ -23,10 +25,9 @@ final class AccessImpact
     public static function of(AccessSettings $now, AccessSettings $new): array
     {
         $people = [];
-        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
-            [$from, $to] = array_map(fn (AccessSettings $settings): ?int => array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1, [$now, $new]);
-            if ($to !== null && ($from === null || $to < $from)) {
-                $people[$key] = self::over($key, $to);
+        if (self::limits($now) !== self::limits($new)) {
+            foreach (self::limits($new) as $key => $limit) {
+                $people[$key] = self::over($key, $limit);
             }
         }
         foreach (array_keys(Saas::features()) as $key) {
@@ -36,15 +37,29 @@ final class AccessImpact
         return array_filter($people);
     }
 
-    /** People with more in use, who have nothing of their own for it. */
-    private static function over(string $key, int $limit): int
+    /** @return array<string, int|null> what the app declares now, by key */
+    private static function limits(AccessSettings $settings): array
+    {
+        $limits = [];
+        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
+            $limits[$key] = array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1;
+        }
+
+        return $limits;
+    }
+
+    /** People with more in use than this, or than what they have of their own. Null is unlimited in both: nothing is more. */
+    private static function over(string $key, ?int $limit): int
     {
         $inUse = $key === 'workspaces'
             ? DB::table('saas_workspaces')->whereNull('inactive_reason')
             : DB::query()->fromSub(Saas::entities()[$key]->outOfTrash()->whereNull('inactive_reason')->select('workspace_id')->toBase(), 'used')
                 ->join('saas_workspaces', 'saas_workspaces.id', '=', 'used.workspace_id');
 
-        return DB::query()->fromSub(self::withOwn($inUse, $key, false)->select('saas_workspaces.owner_id')->groupBy('saas_workspaces.owner_id')->havingRaw('count(*) > ?', [$limit]), 'people')->count();
+        return DB::query()->fromSub($inUse
+            ->leftJoinSub(Override::query()->current()->where('key', $key)->select('user_id', 'value')->toBase(), 'own', 'own.user_id', '=', 'saas_workspaces.owner_id')
+            ->select('saas_workspaces.owner_id')->groupBy('saas_workspaces.owner_id')
+            ->havingRaw('count(*) > case when max(own.user_id) is null then ? else max(own.value) end', [$limit]), 'people')->count();
     }
 
     /** Owners who have a feature now and lose it. */

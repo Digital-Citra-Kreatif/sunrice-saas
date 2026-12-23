@@ -57,6 +57,25 @@ it('counts people, not things, and only those with more than the limit', functio
     ($this->impact)(['limits' => ['sites' => ['value' => 2]]])->assertExactJson(['sites' => 1]);
 });
 
+it('also counts who was over their limit already, because saving applies it', function () {
+    [$ana, $ben, $cleo] = $this->owners;
+    settings(['freeLimits' => ['workspaces' => 3, 'sites' => 1]]);
+    override($ana, 'sites', 3, now()->subMinute());
+    override($ben, 'sites', 2);
+    override($cleo, 'sites', null);
+
+    // Ana has 3 and may have 2, Ben has 3 and may have 2 whatever everyone may have, Cleo has no limit.
+    foreach ([['sites' => ['value' => 2]], ['workspaces' => ['value' => 4], 'sites' => ['value' => 1]]] as $limits) {
+        ($this->impact)(['limits' => $limits])->assertExactJson(['sites' => 2]);
+        ($this->save)(['limits' => $limits])->assertSessionHasErrors('confirmed');
+    }
+    ($this->impact)(['limits' => ['sites' => ['to' => 'unlimited']]])->assertExactJson(['sites' => 1]);
+    ($this->impact)(['limits' => ['sites' => ['value' => 1]], 'open' => ['sites' => false]])->assertExactJson([]);
+
+    ($this->save)(['limits' => ['sites' => ['value' => 2]], 'confirmed' => ['sites' => 2]])->assertSessionHasNoErrors();
+    expect(inUseNow())->toBe(['Ana 1', 'Ana 2', 'Ben 1', 'Ben 2', 'Cleo 1', 'Cleo 2', 'Cleo 3']);
+});
+
 it('counts who loses a feature, also those who were given it', function () {
     settings(['freeFeatures' => ['custom_domain']]);
     override($this->owners[0], 'custom_domain', 1);
