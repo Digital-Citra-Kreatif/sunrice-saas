@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\CustomerPanelProvider;
+use Sunrice\Saas\Facades\Saas;
 
 /**
  * A mail about somebody's workspace. It is sent after the commit, and only if
- * it is still true by then: `shouldSend()` asks again. A queued one is
+ * the app is still multi-tenant and it is still true by then. A queued one is
  * encrypted, since the table of the queue would show the link of an invitation.
  *
  * @internal
@@ -42,6 +43,17 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
     final public function via(): array
     {
         return ['mail'];
+    }
+
+    final public function shouldSend(object $person): bool
+    {
+        return Saas::multiTenant() && $this->isTrue($person);
+    }
+
+    /** @param  object  $person  who gets it: an account, or only an address */
+    protected function isTrue(object $person): bool
+    {
+        return true;
     }
 
     final protected function message(string $subject): MailMessage

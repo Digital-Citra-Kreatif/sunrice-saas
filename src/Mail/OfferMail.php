@@ -28,7 +28,7 @@ final class OfferMail extends CustomerMail
         [$this->member, $this->workspaceId, $this->workspace, $this->contents] = [$to->id, $workspace->id, self::plain($workspace->name), Contents::of($workspace)];
     }
 
-    public function shouldSend(): bool
+    protected function isTrue(object $person): bool
     {
         return Member::query()->offered()->whereKey($this->member)->exists();
     }

@@ -9,9 +9,11 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Saas\Mail\CustomerMail;
 use Sunrice\Saas\Mail\InvitationMail;
 use Sunrice\Saas\Mail\OfferMail;
 use Sunrice\Saas\Mail\RemovedMail;
+use Sunrice\Saas\Mail\TransferredMail;
 use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
@@ -285,7 +287,7 @@ describe('who is in it', function () {
         $invitation = workspaces()->invite($this->adi, $this->bakery, 'new@example.com');
         $mail = new InvitationMail($invitation, 'Bakery', 'Adi');
         $ends->call($this);
-        expect($mail->shouldSend())->toBeFalse();
+        expect($mail->shouldSend($this->mia))->toBeFalse();
         ($this->as)(user('New'))->post("/app/invitations/{$invitation->plainToken}")->assertNotFound();
     })->with([
         'locked' => [fn () => app(AccountGuard::class)->lock($this->adi)],
@@ -396,11 +398,23 @@ describe('a mail', function () {
         $invitation = workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
         workspaces()->offer($this->olga, $this->bakery, $this->miaRow);
         [$invited, $offered, $removed] = [new InvitationMail($invitation, 'Bakery', 'Olga'), new OfferMail(Member::query()->findOrFail($this->miaRow), $this->bakery), new RemovedMail($this->bakery)];
-        expect($invited->shouldSend())->toBeTrue()->and($offered->shouldSend())->toBeTrue()->and($removed->shouldSend($this->mia))->toBeFalse();
+        expect($invited->shouldSend($this->mia))->toBeTrue()->and($offered->shouldSend($this->mia))->toBeTrue()->and($removed->shouldSend($this->mia))->toBeFalse();
 
         workspaces()->remove($this->olga, $this->bakery, $invitation->id);
         workspaces()->remove($this->olga, $this->bakery, $this->miaRow);
-        expect($invited->shouldSend())->toBeFalse()->and($offered->shouldSend())->toBeFalse()->and($removed->shouldSend($this->mia))->toBeTrue();
+        expect($invited->shouldSend($this->mia))->toBeFalse()->and($offered->shouldSend($this->mia))->toBeFalse()->and($removed->shouldSend($this->mia))->toBeTrue();
+    });
+
+    it('is not sent once the app is single tenant', function () {
+        $garden = workspaces()->create(user('Ben'), 'Garden'); // Mia isn't in it.
+        $invitation = workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
+        workspaces()->offer($this->olga, $this->bakery, $this->miaRow);
+        $mails = [new InvitationMail($invitation, 'Bakery', 'Olga'), new OfferMail(Member::query()->findOrFail($this->miaRow), $this->bakery), new RemovedMail($garden), new TransferredMail($this->bakery, $this->olga)];
+        $sent = fn (): array => array_map(fn (CustomerMail $mail): bool => $mail->shouldSend($this->mia), $mails);
+        expect($sent())->toBe([true, true, true, true]);
+
+        config(['sunrice-saas.multi_tenant' => false]);
+        expect($sent())->toBe([false, false, false, false]);
     });
 
     it('waits for the commit', function () {

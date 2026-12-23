@@ -24,9 +24,9 @@ final class RemovedMail extends CustomerMail
     }
 
     /** Not when they are back already. */
-    public function shouldSend(Authenticatable $person): bool
+    protected function isTrue(object $person): bool
     {
-        return Access::role($person, Workspace::query()->find($this->workspaceId)) === null;
+        return $person instanceof Authenticatable && Access::role($person, Workspace::query()->find($this->workspaceId)) === null;
     }
 
     public function toMail(): MailMessage

@@ -25,7 +25,7 @@ final class InvitationMail extends CustomerMail
         $this->token = (string) $invitation->plainToken;
     }
 
-    public function shouldSend(): bool
+    protected function isTrue(object $person): bool
     {
         return Workspaces::invitation($this->token)->exists();
     }
