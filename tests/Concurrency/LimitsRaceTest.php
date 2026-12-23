@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\LimitReached;
+use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\Site;
 use Workbench\App\Models\User;
 
@@ -165,13 +166,22 @@ it('lets twenty new customers make their workspace at the same moment', function
     expect(array_count_values($this->race('users', $this->olga->id, $requests)))->toBe(['ok' => 20]);
 });
 
-it('lets twenty owners create their first at the same moment, each in a transaction that may try again', function () {
-    $requests = array_map(function (int $i): Closure {
-        $workspace = workspaces()->create(($this->person)("owner{$i}"), "Race {$i}");
+it('lets twenty owners each write into an empty place at the same moment, at the first try', function (string $what) {
+    // All made first, so that the empty places lie side by side.
+    $workspaces = array_map(fn (int $i) => workspaces()->create(($this->person)("owner{$i}"), "Race {$i}"), range(1, 20));
+    $requests = array_map(function (Workspace $workspace) use ($what): Closure {
+        $id = match ($what) {
+            'create' => null,
+            'restore' => import($workspace->id, 1, trashed: true)[0],
+            'move' => import($this->hers->id, 1)[0],
+        };
 
-        // MySQL 8 needed up to 7 tries for the last of twenty (SPEC 5.3).
-        return fn () => DB::transaction(fn () => site('First', $workspace), 20);
-    }, range(1, 20));
+        return fn () => DB::transaction(fn () => match ($what) {
+            'create' => site('First', $workspace),
+            'restore' => Site::query()->withTrashed()->findOrFail($id)->restore(),
+            'move' => Site::query()->findOrFail($id)->update(['workspace_id' => $workspace->id]),
+        });
+    }, $workspaces);
 
     expect(array_count_values($this->race('users', $this->olga->id, $requests)))->toBe(['ok' => 20]);
-});
+})->with(['create', 'restore', 'move']);

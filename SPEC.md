@@ -460,14 +460,17 @@ The entity model uses one trait, `BelongsToWorkspace`: the relation, `active()`,
 Counting and then inserting lets two requests both take the last place. So creating, restoring, moving to another owner's workspace and activating each run in one transaction:
 
 1. Lock the owner's `users` row (`SELECT … FOR UPDATE`).
-2. Count with a locking read. MySQL's default isolation would otherwise count from an old snapshot.
-3. Refuse or save.
+2. Write the row, inside a savepoint. Activating counts first: it adds nothing to the index that others wait for.
+3. Count with a locking read. MySQL's default isolation would otherwise count from an old snapshot.
+4. Too many: back to the savepoint, and refuse. The row is as it was, or not there, also when the caller catches the refusal and commits.
 
-- The trait checks right before the row is written, after every listener, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
+- The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
 - Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
-- The count also locks the free places in the index around the rows it reads. Two customers can then wait for each other, and MySQL ends one of them with a deadlock: nothing wrong is stored. Measured on MySQL 8.0 and MariaDB 10.11 with neighbouring workspaces, with the same result: it happens when at least the later of the two has nothing in use, so mostly with a first entity, but the other can be a customer who has some already. When both have entities in use, one only waits. How many tries it takes depends on how many come at once: of twenty first entities at the same moment, on an empty table, the last needed 7 on MySQL and 4 on MariaDB. Creating a workspace writes first and counts after, in its own transaction, so sign-ups do not meet this.
+- **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
+- **What is refused is announced to nobody.** `created`, `updated`, `restored` and `saved` are not sent. Listeners that run before a write (`saving`, `creating`, `updating`, `restoring`) hear of it, as before, and what they put off until after the commit can still run. So those must not tell the outside world. The model can be saved again once there is room.
+- A move or a restore is written twice: once to count it, and once by Eloquent. A trigger of the database sees both.
 - **Trying again needs a fresh model.** Laravel can run a transaction again after a deadlock, but a model from outside the closure believes after the first try that it was saved. The second try then writes nothing and reports success. Make or load the model inside:
 
   ```php

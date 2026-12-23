@@ -125,16 +125,16 @@ it('brings nothing back into places taken since its transaction began', function
     expect(($this->active)())->toHaveCount(2)->not->toContain($waiting);
 });
 
-it('can meet a deadlock beside a neighbour with nothing in use, and gets through it by trying again', function () {
-    // The count locks the place after its own rows, up to the first of the next workspace.
+it('creates beside a neighbour with nothing in use at the first try', function () {
+    // Counting first locked the place after its own rows, up to the first of the next workspace.
     $mira = ($this->person)('mira');
     override($mira, 'sites', 5);
     $next = workspaces()->create($mira, 'Race next');
     ($this->import)(1);
 
     $results = $this->race('users', $this->olga->id, [
-        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $this->bakery), 20)),
-        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $next), 20)),
+        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $this->bakery))),
+        ...array_fill(0, 3, fn () => DB::transaction(fn () => site('New', $next))),
     ]);
 
     expect(array_count_values($results))->toBe(['ok' => 6]);

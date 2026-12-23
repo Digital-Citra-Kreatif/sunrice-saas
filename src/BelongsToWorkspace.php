@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -17,15 +18,16 @@ use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
+use Throwable;
 
 /**
  * For the model of an entity (Saas::entity()). Its table has a nullable
  * `workspace_id` and `inactive_reason`, with an index on both.
  *
  * In multi-tenant, creating, restoring and moving one to another owner need
- * room for it, and a transaction. MySQL may end one of two that come at the
- * same moment, also of different customers. To try again by itself, make or
- * load the model inside the closure:
+ * room for it, and a transaction. MySQL can end one of two transactions that
+ * wait for each other. To try again by itself, make or load the model inside
+ * the closure:
  *
  *     DB::transaction(function () use ($values) {
  *         $site = new Site($values);
@@ -49,6 +51,9 @@ trait BelongsToWorkspace
 {
     /** The workspace it was in before it was moved or deleted, as the database had it. */
     private mixed $leftWorkspace = null;
+
+    /** @var (Closure(): void)|null what Places::claim() left to do, until the row is written */
+    private ?Closure $placeToCount = null;
 
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo
@@ -126,9 +131,76 @@ trait BelongsToWorkspace
     protected function getAttributesForInsert(): array
     {
         $values = parent::getAttributesForInsert();
-        Places::claim($this, $values);
+        $this->placeToCount = Places::claim($this, $values);
 
         return $values;
+    }
+
+    /** @param  Builder<static>  $query */
+    protected function performInsert(Builder $query): bool
+    {
+        return $this->insertAndCount(fn (): bool => parent::performInsert($query));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @param  array<mixed>|string|null  $uniqueBy
+     */
+    protected function performInsertOrIgnore(Builder $query, array|string|null $uniqueBy): bool
+    {
+        return $this->insertAndCount(fn (): bool => parent::performInsertOrIgnore($query, $uniqueBy));
+    }
+
+    /**
+     * Called by Eloquent right after the row is written, also for a quiet
+     * save. Nobody hears of one that there is no room for.
+     *
+     * @param  string  $event
+     * @param  bool  $halt
+     */
+    protected function fireModelEvent($event, $halt = true): mixed
+    {
+        if ($event === 'created') {
+            $this->countPlace();
+        }
+
+        return parent::fireModelEvent($event, $halt);
+    }
+
+    /**
+     * What is refused leaves no row, also when the caller goes on and
+     * commits, and a model that can be saved again.
+     *
+     * @param  Closure(): bool  $insert
+     */
+    private function insertAndCount(Closure $insert): bool
+    {
+        if (! Saas::multiTenant() || $this->getConnection()->transactionLevel() === 0) {
+            return $insert(); // Places refuses the second.
+        }
+
+        $attributes = $this->getAttributes();
+        try {
+            return $this->getConnection()->transaction(function () use ($insert): bool {
+                $inserted = $insert();
+                $this->countPlace(); // For a model with a fireModelEvent() of its own.
+
+                return $inserted;
+            });
+        } catch (Throwable $e) {
+            $this->setRawAttributes($attributes);
+            $this->exists = $this->wasRecentlyCreated = false;
+
+            throw $e;
+        } finally {
+            $this->placeToCount = null;
+        }
+    }
+
+    private function countPlace(): void
+    {
+        [$count, $this->placeToCount] = [$this->placeToCount, null];
+        $count && $count();
     }
 
     /**
@@ -139,9 +211,15 @@ trait BelongsToWorkspace
     protected function getDirtyForUpdate(): array
     {
         $values = parent::getDirtyForUpdate();
-        Places::claim($this, $values);
+        $count = Places::claim($this, $values);
         if (array_key_exists('workspace_id', $values)) {
             $this->rememberWorkspace();
+        }
+        if ($count !== null) { // Written here to count it, then once more by Eloquent.
+            $this->getConnection()->transaction(function () use ($values, $count): void {
+                $this->setKeysForSaveQuery($this->newModelQuery())->update($values);
+                $count();
+            });
         }
 
         return $values;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Limits;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as Query;
@@ -25,17 +26,20 @@ use Sunrice\Saas\Workspaces\Workspace;
 final class Places
 {
     /**
-     * Before the entity is written.
+     * Before the entity is written. Gives what is left to do once it is: to
+     * count. Counting first would lock the place in the index where the next
+     * customer's goes, and two of them would wait for each other (SPEC 5.3).
      *
      * @param  array<mixed>  $values  the columns about to be written
+     * @return (Closure(): void)|null
      */
-    public static function claim(Model $entity, array $values): void
+    public static function claim(Model $entity, array $values): ?Closure
     {
         if (Saas::multiTenant() && $entity->exists && array_key_exists('inactive_reason', $values)) {
             throw new LogicException('The inactive_reason of '.$entity::class.' is changed with '.Activation::class.', never saved.');
         }
         if (! Saas::multiTenant() || ($entity->exists && array_intersect_key($values, ['workspace_id' => 1, (string) Entity::trashColumn($entity) => 1]) === [])) {
-            return;
+            return null;
         }
         $type = Saas::entityOf($entity);
         if ($entity->getConnection()->transactionLevel() === 0) {
@@ -46,12 +50,12 @@ final class Places
         if ($trashed) { // The trash takes no place.
             self::destination($entity, $values, lock: true) === $destination || self::refuse(__('This has just been changed. Please try again.'));
 
-            return;
+            return null;
         }
         if ($id === null) {
             self::isReady() && self::refuse(__('Choose a workspace.'));
 
-            return;
+            return null;
         }
 
         $owner = Workspace::query()->whereKey($id)->value('owner_id');
@@ -65,9 +69,8 @@ final class Places
         $allowance = new Allowance($owner, locked: true);
         $counted = $entity->exists
             && $type->existing($allowance->workspaces())->whereKey(self::key($entity))->lockForUpdate()->first() !== null;
-        if (! $counted) {
-            $allowance->requireRoom($type->key, 'workspace_id', Auth::user());
-        }
+
+        return $counted ? null : fn () => $allowance->requireRoom($type->key, 'workspace_id', Auth::user(), written: true);
     }
 
     /**

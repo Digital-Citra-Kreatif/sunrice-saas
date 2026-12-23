@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\BelongsToWorkspace;
 use Sunrice\Saas\Facades\Saas;
@@ -36,10 +39,34 @@ it('refuses every way to have one more', function (Closure $attempt) {
     $trashed = Site::query()->findOrFail(DB::table('sites')->insertGetId(['name' => 'Two', 'workspace_id' => $this->bakery->id])); // an import, over the limit
     $trashed->delete();
 
-    expect(fn () => DB::transaction(fn () => $attempt->call($this, $site, $trashed)))->toThrow(LimitReached::class)
-        ->and(Saas::for($this->olga)->used('sites'))->toBe(1);
+    // No transaction of its own: the caller catches it, goes on, and commits what is there.
+    expect(fn () => $attempt->call($this, $site, $trashed))->toThrow(LimitReached::class)
+        ->and(Saas::for($this->olga)->used('sites'))->toBe(1)
+        ->and(DB::table('sites')->where('name', 'New')->exists())->toBeFalse()
+        ->and(DB::table('sites')->where('name', 'Hers')->where('workspace_id', '!=', $this->hers->id)->exists())->toBeFalse();
 })->with([
     'create' => [fn () => site('New', $this->bakery)],
+    'with a key of its own' => [function () {
+        $class = new class extends Site
+        {
+            protected $table = 'sites';
+
+            public $incrementing = false;
+        };
+        $class::query()->create(['id' => 999_999, 'name' => 'New', 'workspace_id' => $this->bakery->id]);
+    }],
+    'a class that sends its events itself' => [function () {
+        $class = new class extends Site
+        {
+            protected $table = 'sites';
+
+            protected function fireModelEvent($event, $halt = true): mixed
+            {
+                return true;
+            }
+        };
+        $class::query()->create(['name' => 'New', 'workspace_id' => $this->bakery->id]);
+    }],
     'create quietly' => [fn () => Site::query()->createQuietly(['name' => 'New', 'workspace_id' => $this->bakery->id])],
     'without events' => [fn () => Site::withoutEvents(fn () => site('New', $this->bakery))],
     'firstOrCreate' => [fn () => Site::query()->firstOrCreate(['name' => 'New', 'workspace_id' => $this->bakery->id])],
@@ -85,6 +112,77 @@ it('refuses every way to have one more', function (Closure $attempt) {
         $site->forceFill(['workspace_id' => $this->bakery->id, 'deleted_at' => null])->save();
     }],
 ]);
+
+it('refuses it to saveOrIgnore() as well, which inserts in its own way', function () {
+    site('One', $this->bakery);
+
+    expect(fn () => (new Site(['name' => 'New', 'workspace_id' => $this->bakery->id]))->saveOrIgnore())->toThrow(LimitReached::class)
+        ->and(Saas::for($this->olga)->used('sites'))->toBe(1)
+        ->and((new Site(['name' => 'Hers', 'workspace_id' => $this->hers->id]))->saveOrIgnore())->toBeTrue();
+})->skip(fn () => DB::getDriverName() === 'mysql', 'Laravel has no saveOrIgnore() on MySQL.');
+
+describe('what is refused', function () {
+    beforeEach(function () {
+        $this->heard = [];
+        Event::listen('eloquent.*: '.Site::class, function (string $event): void {
+            $this->heard[] = Str::between($event, 'eloquent.', ':');
+        });
+        Event::listen('eloquent.*: '.Site::class, fn (string $event) => DB::afterCommit(fn () => $this->heard[] = 'after the commit of '.Str::between($event, 'eloquent.', ':')));
+    });
+
+    it('is announced to nobody', function () {
+        $trashed = site('One', $this->bakery);
+        $trashed->delete();
+        site('Two', $this->bakery);
+        $moved = site('Hers', $this->hers);
+
+        $refused = function (Closure $write): array {
+            $this->heard = [];
+            DB::transaction(fn () => expect($write)->toThrow(LimitReached::class));
+
+            return array_values(array_diff($this->heard, ['booting', 'booted']));
+        };
+
+        // What comes before a write has always come before the answer, too.
+        expect($refused(fn () => site('New', $this->bakery)))->toBe(['saving', 'creating', 'after the commit of saving'])
+            ->and($refused(fn () => $trashed->restore()))->toBe(['restoring', 'saving', 'updating', 'after the commit of restoring', 'after the commit of saving', 'after the commit of updating'])
+            ->and($refused(fn () => $moved->update(['workspace_id' => $this->bakery->id])))->toBe(['saving', 'updating', 'after the commit of saving', 'after the commit of updating']);
+    });
+
+    it('can be saved again once there is room, with the same model', function () {
+        site('One', $this->bakery);
+        $new = new Site(['name' => 'New', 'workspace_id' => $this->bakery->id]);
+        $moved = site('Hers', $this->hers);
+
+        expect(fn () => $new->save())->toThrow(LimitReached::class)
+            ->and([$new->exists, $new->wasRecentlyCreated, $new->getKey()])->toBe([false, false, null])
+            ->and(fn () => $moved->update(['workspace_id' => $this->bakery->id]))->toThrow(LimitReached::class);
+
+        override($this->olga, 'sites', 3);
+        $new->save();
+        $moved->save();
+        expect(Site::query()->where('workspace_id', $this->bakery->id)->pluck('name')->all())->toEqualCanonicalizing(['One', 'New', 'Hers']);
+    });
+});
+
+it('writes all of it or nothing, when something else fails and the caller goes on', function () {
+    $trashed = site('One', $this->bakery);
+    $trashed->delete();
+    $moved = site('Hers', $this->hers);
+
+    expect(fn () => $moved->update(['workspace_id' => $this->bakery->id, 'name' => null]))->toThrow(QueryException::class)
+        ->and($moved->fresh()->workspace_id)->toBe($this->hers->id)
+        ->and(fn () => $trashed->forceFill(['deleted_at' => null, 'name' => null])->save())->toThrow(QueryException::class)
+        ->and(Saas::for($this->olga)->used('sites'))->toBe(0);
+
+    Site::created(fn () => throw new DomainException('A listener that fails'));
+    try {
+        expect(fn () => site('New', $this->bakery))->toThrow(DomainException::class);
+    } finally {
+        Site::flushEventListeners();
+    }
+    expect(Saas::for($this->olga)->used('sites'))->toBe(0);
+});
 
 it('refuses a move of something it takes for trash, and that was restored meanwhile', function () {
     site('One', $this->bakery);
