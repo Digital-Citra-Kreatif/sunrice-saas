@@ -55,7 +55,7 @@ final class Paper
         return str_replace('.', app()->getLocale() === 'id' ? ',' : '.', Tax::percent($rate)).'%';
     }
 
-    private static function day(CarbonInterface $moment): string
+    public static function day(CarbonInterface $moment): string
     {
         return $moment->toImmutable()->setTimezone(Calendar::zone())->translatedFormat('j F Y');
     }

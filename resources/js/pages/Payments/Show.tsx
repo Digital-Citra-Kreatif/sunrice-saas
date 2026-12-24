@@ -1,0 +1,89 @@
+import { adminUrl, t } from '@imajiner/admin-sdk';
+import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, PageHeader, Textarea, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState, type ChangeEvent } from 'react';
+import { Confirm } from '../../confirm';
+import { day, Field, Warning } from '../../form';
+import { Facts, forWhat, InvoiceState, PaymentState, PrintButton, type Account, type Invoice } from '../../invoices';
+import { money } from '../../state';
+import type { Payment } from './Index';
+
+interface Props {
+    payment: Payment & { account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
+    invoice: Invoice & { end: string | null };
+    customer: { id: number; name: string; email: string };
+    /** The plan they have now, which this one replaces. */
+    has: { name: string; status: string; end: string | null } | null;
+    may: { review: boolean; invoices: boolean; customers: boolean };
+}
+
+export default function PaymentsShow({ payment, invoice, customer, has, may }: Props) {
+    useBreadcrumbs([{ label: t('Payments'), href: adminUrl('saas/payments') }, { label: payment.invoice }]);
+    const [choice, setChoice] = useState<'approve' | 'reject' | null>(null);
+    const [note, setNote] = useState('');
+    const url = adminUrl(`saas/payments/${payment.id}`);
+    const amount = money(payment.amount, payment.currency);
+    const waits = payment.status === 'review';
+
+    return (
+        <div className="saas:flex saas:flex-col saas:gap-6">
+            <Head title={payment.invoice} />
+            <PageHeader title={t('Payment of :number', { number: payment.invoice })} description={forWhat(payment)} actions={may.invoices && <PrintButton href={adminUrl(`saas/invoices/${invoice.id}/print`)} number={invoice.number} />} />
+
+            <div className="saas:grid saas:items-start saas:gap-6 saas:lg:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{waits ? t('Is the money there?') : t('Payment')}</CardTitle>
+                        {waits && <CardDescription>{t('Look in your bank for this amount. A proof alone shows no money.')}</CardDescription>}
+                    </CardHeader>
+                    <CardContent className="saas:grid saas:gap-5">
+                        <Facts facts={[
+                            [t('State'), <PaymentState status={payment.status} />],
+                            [t('Amount'), amount],
+                            ...(payment.account ? [[t('To the account'), `${payment.account.bank} ${payment.account.number}, ${payment.account.holder}`] as [string, string]] : []),
+                            [t('Customer'), <>{may.customers ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name} ({customer.email})</>],
+                            [t('Name on the invoice'), payment.customer],
+                            [t('Invoice'), <InvoiceState status={invoice.status} />],
+                            ...(invoice.end ? [[t('Paid until'), day(invoice.end)] as [string, string]] : []),
+                        ]} />
+                        {payment.message && <Field id="said" label={t('What we told the customer')}><p id="said" className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p></Field>}
+                        {waits && has && (
+                            <Warning>
+                                {has.status === 'grace'
+                                    ? t('The period of :plan is over, and they keep it while this waits. The new period follows on that one.', { plan: has.name })
+                                    : has.end ? t('They have :plan now, until :day. Approving this starts the new plan at once, in its place.', { plan: has.name, day: day(has.end) }) : t('They have :plan now, without an end. Approving this starts the new plan at once, in its place.', { plan: has.name })}
+                            </Warning>
+                        )}
+                    </CardContent>
+                    {waits && may.review && (
+                        <CardFooter className="saas:gap-2">
+                            <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>
+                            <Button variant="outline" onClick={() => setChoice('reject')}>{t('Reject')}</Button>
+                        </CardFooter>
+                    )}
+                </Card>
+
+                <Card>
+                    <CardHeader><CardTitle>{t('Proof')}</CardTitle></CardHeader>
+                    <CardContent>
+                        {payment.proof === 'picture' && <a href={`${url}/proof`} target="_blank" rel="noopener"><img src={`${url}/proof`} alt={t('The proof of :customer', { customer: customer.name })} className="saas:max-h-[36rem] saas:max-w-full saas:rounded-md saas:border saas:border-border" /></a>}
+                        {payment.proof === 'pdf' && <Button variant="outline" asChild><a href={`${url}/proof`}>{t('Download the PDF')}</a></Button>}
+                        {payment.proof === null && <p className="saas:text-sm saas:text-muted-foreground">{payment.status === 'pending' ? t('The customer has not sent one yet.') : t('There is none. The proof of a rejected payment is not kept.')}</p>}
+                    </CardContent>
+                </Card>
+            </div>
+
+            {choice && (
+                <Confirm title={choice === 'approve' ? t('Approve :amount?', { amount }) : t('Reject this payment?')} action={choice === 'approve' ? t('Yes, the money is there') : t('Reject')} destructive={choice === 'reject'} onClose={() => setChoice(null)}
+                    more={(
+                        <Field id="note" label={choice === 'approve' ? t('Note for the customer (optional)') : t('What is wrong')} help={t('The customer reads this in the mail and on the invoice.')}>
+                            <Textarea id="note" rows={3} maxLength={500} value={note} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setNote(e.target.value)} />
+                        </Field>
+                    )}
+                    send={(options) => router.post(`${url}/${choice}`, { note }, options)}>
+                    {choice === 'approve' ? t(':customer gets :plan. This can\'t be undone here.', { customer: customer.name, plan: payment.plan }) : t(':customer can send another proof. This one is deleted.', { customer: customer.name })}
+                </Confirm>
+            )}
+        </div>
+    );
+}

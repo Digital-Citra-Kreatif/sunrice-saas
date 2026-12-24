@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Saas\Customer\OwnPlan;
+use Sunrice\Saas\CustomerPanelProvider;
 
 /**
  * The plan of who is signed in. With plans off it isn't there.
@@ -29,14 +30,17 @@ final class PlanController
     public function change(Request $request, OwnPlan $own, string $what): RedirectResponse
     {
         abort_unless(OwnPlan::isOpen(), 404);
-        $own->change($request->user(), $what, $request->all());
+        $invoice = $own->change($request->user(), $what, $request->all());
+        if ($invoice !== null) {
+            return redirect()->to(route('sunrice.'.CustomerPanelProvider::ID.'.invoices.show', ['invoice' => $invoice->id], absolute: false));
+        }
 
         return back()->with('success', match ($what) {
             'trial' => __('Your trial has started.'),
             'start' => __('Saved. This is your plan now.'),
             'next' => __('Saved. It starts when this period ends.'),
             'cancel' => __('Your plan is cancelled. You keep it until the end.'),
-            'keep' => __('Saved. Your plan stays as it was.'),
+            default => __('Saved. Your plan stays as it was.'),
         });
     }
 

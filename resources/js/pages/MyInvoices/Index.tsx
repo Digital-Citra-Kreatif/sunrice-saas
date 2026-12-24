@@ -1,6 +1,6 @@
 import { t } from '@imajiner/admin-sdk';
 import { Card, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { columns, type Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
 
@@ -13,7 +13,7 @@ export default function MyInvoicesIndex({ url, invoices }: { url: string; invoic
             <Head title={t('Invoices')} />
             <PageHeader title={t('Your invoices')} description={t('Nobody else in your workspaces sees them.')} />
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
-                <List list={invoices} empty={t('No invoices yet.')} columns={[{ label: t('Number'), cell: (row) => <span className="saas:font-medium">{row.number}</span> }, ...columns<Invoice>((row) => `${url}/${row.id}/print`)]} />
+                <List list={invoices} empty={t('No invoices yet.')} columns={[{ label: t('Number'), cell: (row) => <Link href={`${url}/${row.id}`} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link> }, ...columns<Invoice>((row) => `${url}/${row.id}/print`)]} />
             </Card>
         </div>
     );

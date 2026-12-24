@@ -22,4 +22,11 @@ return [
      * page of their plan. Without one that page only says "us".
      */
     'contact' => null,
+
+    /*
+     * Where proofs of payment are kept: a disk that the web server can't hand
+     * out by itself, and how large one can be. PHP has limits of its own
+     * (upload_max_filesize, post_max_size), and the smallest counts.
+     */
+    'proofs' => ['disk' => 'local', 'max_kilobytes' => 5120],
 ];

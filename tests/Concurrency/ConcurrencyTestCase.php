@@ -37,9 +37,11 @@ abstract class ConcurrencyTestCase extends MultiTenantTestCase
             $workspaces = DB::table('saas_workspaces')->whereIn('owner_id', $people);
             DB::table('sites')->whereIn('workspace_id', $workspaces->clone()->select('id'))->delete();
             $workspaces->delete();
-            DB::table('saas_invoices')->whereIn('user_id', $people)->delete();
-            DB::table('saas_sequences')->delete();
             DB::table('saas_subscriptions')->whereIn('user_id', $people)->delete();
+            $invoices = DB::table('saas_invoices')->whereIn('user_id', $people);
+            DB::table('saas_payments')->whereIn('invoice_id', $invoices->clone()->select('id'))->delete();
+            $invoices->delete();
+            DB::table('saas_sequences')->delete();
             DB::table('saas_products')->delete();
             User::query()->whereKey($people)->delete();
         }

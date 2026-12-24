@@ -10,6 +10,7 @@ import { Choice, Field, Problem, Reason, useAnswer, Warning, whole } from '../fo
 interface Values {
     billing: boolean;
     sellerName: string; sellerAddress: string; sellerTaxNumber: string; sellerEmail: string;
+    bankTransfer: boolean; bankName: string; bankNumber: string; bankHolder: string; bankInstructions: string;
     /** In percent: "11" or "11.5". */
     taxRate: string; taxIncluded: boolean;
     numberFormat: string; numberDigits: number; numberYearly: boolean;
@@ -23,6 +24,8 @@ interface Props {
     plans: boolean;
     /** How many invoices are still to be paid. */
     open: number;
+    /** How many payments somebody has to look at. */
+    waiting: number;
     settingsNav: SettingsNavEntry[];
 }
 
@@ -31,9 +34,9 @@ export default function Billing(props: Props) {
     return <BillingForm key={props.version} {...props} />;
 }
 
-type Text = 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits';
+type Text = 'bankName' | 'bankNumber' | 'bankHolder' | 'bankInstructions' | 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits';
 
-function BillingForm({ version, values, plans, open, settingsNav }: Props) {
+function BillingForm({ version, values, plans, open, waiting, settingsNav }: Props) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Billing') }]);
     const form = useForm({ ...values, numberDigits: String(values.numberDigits), reason: '' });
     const { data } = form;
@@ -54,15 +57,31 @@ function BillingForm({ version, values, plans, open, settingsNav }: Props) {
         <SettingsLayout items={settingsNav} current="billing">
             <Head title={t('Billing')} />
             <form className="saas:flex saas:flex-col saas:gap-6" onSubmit={(event) => { event.preventDefault(); save(); }}>
-                <PageHeader title={t('Billing')} description={t('What is on an invoice. An invoice that was issued stays as it is, whatever you change here.')} />
+                <PageHeader title={t('Billing')} description={t('How customers pay, and what is on an invoice. An invoice that was issued stays as it is, whatever you change here.')} />
 
                 <Card>
                     <CardContent className="saas:grid saas:gap-5">
-                        <Choice id="billing" label={t('Billing')} help={t('On: invoices can be made for plans that have a price. Off: no new ones. Those there are stay, and customers still see theirs.')}
+                        <Choice id="billing" label={t('Billing')} help={t('On: customers can buy a plan that has a price. Off: no new invoices. Those there are stay, and what was paid or sent still counts.')}
                             checked={data.billing} onChange={(checked) => form.setData('billing', checked)} />
                         <Problem message={errors.billing} />
                         {!plans && <Warning>{t('Plans are off. Turn them on first, under Plan rules.')}</Warning>}
                         {values.billing && !data.billing && open > 0 && <Warning>{open === 1 ? t('1 invoice is still to be paid, and stays.') : t(':count invoices are still to be paid, and stay.', { count: open })}</Warning>}
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader><CardTitle>{t('Ways to pay')}</CardTitle></CardHeader>
+                    <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
+                        <div className="saas:sm:col-span-2 saas:grid saas:gap-5">
+                            <Choice id="bankTransfer" label={t('Bank transfer')} help={t('Customers transfer the amount and send a proof. You look whether the money is there, and approve it under Payments.')}
+                                checked={data.bankTransfer} onChange={(checked) => form.setData('bankTransfer', checked)} />
+                            <Problem message={errors.bankTransfer} />
+                            {values.bankTransfer && !data.bankTransfer && waiting > 0 && <Warning>{waiting === 1 ? t('1 payment waits for you. You can still approve it.') : t(':count payments wait for you. You can still approve them.', { count: waiting })}</Warning>}
+                        </div>
+                        <Field id="bankName" label={t('Bank')} error={errors.bankName}><Input maxLength={100} {...text('bankName')} /></Field>
+                        <Field id="bankNumber" label={t('Account number')} error={errors.bankNumber}><Input maxLength={50} inputMode="numeric" autoComplete="off" {...text('bankNumber')} /></Field>
+                        <Field id="bankHolder" label={t('Account holder')} error={errors.bankHolder}><Input maxLength={100} {...text('bankHolder')} /></Field>
+                        <Field id="bankInstructions" label={t('What else to know (optional)')} help={t('Shown under the account. A new account is for new invoices: who was told this one keeps it.')} error={errors.bankInstructions}><Textarea rows={2} maxLength={500} {...text('bankInstructions')} /></Field>
                     </CardContent>
                 </Card>
 

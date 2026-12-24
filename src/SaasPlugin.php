@@ -10,12 +10,14 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Dashboard\Widget;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Http\Staff\AccessController;
 use Sunrice\Saas\Http\Staff\BillingController;
 use Sunrice\Saas\Http\Staff\CustomersController;
 use Sunrice\Saas\Http\Staff\InvoicesController;
+use Sunrice\Saas\Http\Staff\PaymentsController;
 use Sunrice\Saas\Http\Staff\PlanRulesController;
 use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
@@ -46,7 +48,7 @@ final class SaasPlugin extends BasePlugin
         $panel->permissions(...StaffPermission::all());
         // Admin's "administrator" gets every permission there is. These wait until someone gives them.
         $panel->defaultRole('administrator', ['!saas.*']);
-        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.products.*', 'saas.invoices.*', 'saas.settings.*');
+        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.products.*', 'saas.invoices.*', 'saas.payments.*', 'saas.settings.*');
 
         $hasTables = fn (): bool => Readiness::missing() === [];
         $panel->navigation(
@@ -54,6 +56,7 @@ final class SaasPlugin extends BasePlugin
             NavigationItem::make('saas.workspaces')->label('Workspaces')->url('saas/workspaces')->icon('briefcase')->group('SaaS')->permission(StaffPermission::ViewWorkspaces->value)->visible($hasTables),
             NavigationItem::make('saas.products')->label('Plans')->url('saas/products')->icon('package')->group('SaaS')->permission(StaffPermission::ViewProducts->value)->visible($hasTables),
             NavigationItem::make('saas.invoices')->label('Invoices')->url('saas/invoices')->icon('receipt')->group('SaaS')->permission(StaffPermission::ViewInvoices->value)->visible(Readiness::hasInvoices(...)),
+            NavigationItem::make('saas.payments')->label('Payments')->url('saas/payments')->icon('credit-card')->group('SaaS')->permission(StaffPermission::ViewPayments->value)->visible(Readiness::hasInvoices(...)),
         );
         // Without `fields`, or an AI agent could change them without a reason.
         $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
@@ -66,6 +69,7 @@ final class SaasPlugin extends BasePlugin
         $panel->widgets(
             Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)),
             Widget::notice('saas.tick')->title('Plans and limits of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::late(...)),
+            Widget::notice('saas.payments')->title('Payments of customers')->permission(StaffPermission::ReviewPayments->value)->data(self::waiting(...)),
         );
     }
 
@@ -103,6 +107,13 @@ final class SaasPlugin extends BasePlugin
         Route::prefix('saas')->name('saas.')->middleware(EnsureTables::class.':invoices')->group(function (): void {
             Route::get('invoices', [InvoicesController::class, 'index'])->name('invoices.index');
             Route::get('invoices/{invoice}/print', [InvoicesController::class, 'print'])->where('invoice', self::ID)->name('invoices.print');
+            Route::controller(PaymentsController::class)->prefix('payments')->name('payments.')->where(['payment' => self::ID])->group(function (): void {
+                Route::get('/', 'index')->name('index');
+                Route::get('{payment}', 'show')->name('show');
+                Route::get('{payment}/proof', 'proof')->name('proof');
+                Route::post('{payment}/approve', 'approve')->name('approve');
+                Route::post('{payment}/reject', 'reject')->name('reject');
+            });
             Route::post('billing/number', [BillingController::class, 'number'])->name('billing.number');
         });
     }
@@ -115,6 +126,17 @@ final class SaasPlugin extends BasePlugin
             Pause::isWaiting() => ['text' => __('This app was single tenant for a while. Until you run "php artisan saas:on", the plans and limits from before don\'t end.')],
             default => null,
         };
+    }
+
+    /** @return array{text: string, url: string, label: string}|null */
+    private static function waiting(): ?array
+    {
+        $count = Readiness::hasInvoices() ? Payment::query()->waiting()->count() : 0;
+
+        return $count === 0 ? null : [
+            'text' => $count === 1 ? __('1 payment waits for you to look at it.') : __(':count payments wait for you to look at them.', ['count' => $count]),
+            'url' => 'saas/payments', 'label' => __('Open payments'),
+        ];
     }
 
     /** @return array{text: string, tone: string}|null */

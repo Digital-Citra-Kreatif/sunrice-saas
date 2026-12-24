@@ -473,7 +473,7 @@ describe('the app', function () {
         $sari = user('Sari')->assignRole('super-admin');
         $this->deploy(multiTenant: true);
         pages();
-        Schema::partialMock()->shouldReceive('hasTable')->andReturn(false);
+        Schema::partialMock()->shouldReceive('hasTable', 'hasColumn')->andReturn(false);
 
         $this->get('/customer')->assertStatus(503);
         expect(notice($sari))->toContain('saas:on')

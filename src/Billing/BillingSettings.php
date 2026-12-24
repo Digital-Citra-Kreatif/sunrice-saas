@@ -29,6 +29,19 @@ final class BillingSettings extends Settings
 
     public string $sellerEmail = '';
 
+    /** Whether customers can pay by transfer. Off: not offered. Who was told where to transfer still can, and staff look at it. */
+    public bool $bankTransfer = false;
+
+    /** Where to. A payment has a copy, so who was told one account isn't shown another. */
+    public string $bankName = '';
+
+    public string $bankNumber = '';
+
+    public string $bankHolder = '';
+
+    /** What else to know, such as another bank. */
+    public string $bankInstructions = '';
+
     /** In hundredths of a percent: 1100 is 11%. */
     public int $taxRate = 0;
 

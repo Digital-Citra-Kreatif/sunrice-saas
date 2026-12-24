@@ -6,8 +6,14 @@ namespace Sunrice\Saas\Customer;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Route;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\Transfers;
+use Sunrice\Saas\Calendar;
+use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
 
@@ -23,6 +29,28 @@ final class OwnInvoices
     public static function isOpen(?Authenticatable $user): bool
     {
         return Readiness::hasInvoices() && (BillingSettings::isOn() || self::of($user)->exists());
+    }
+
+    /** Whether a plan can be bought now: there is a way to pay, and a page to do it on. */
+    public static function canPay(): bool
+    {
+        return Transfers::isOn() && Route::has('sunrice.'.CustomerPanelProvider::ID.'.invoices.show');
+    }
+
+    /**
+     * The one they have to pay, for the page of their plan.
+     *
+     * @return array{number: string, total: int, currency: string, due: string, waits: bool, url: string}|null
+     */
+    public static function due(?Authenticatable $user): ?array
+    {
+        $route = 'sunrice.'.CustomerPanelProvider::ID.'.invoices.show';
+        $invoice = Readiness::hasInvoices() && Route::has($route) ? self::of($user)->where('status', InvoiceStatus::Open)->latest('id')->first() : null;
+
+        return $invoice === null ? null : [
+            'number' => $invoice->number, 'total' => $invoice->total, 'currency' => $invoice->currency, 'due' => Calendar::day($invoice->due_at),
+            'waits' => Payment::query()->where('invoice_id', $invoice->id)->waiting()->exists(), 'url' => route($route, ['invoice' => $invoice->id], absolute: false),
+        ];
     }
 
     /** @return Builder<Invoice> */

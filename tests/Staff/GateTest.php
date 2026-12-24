@@ -9,6 +9,7 @@ use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
@@ -40,11 +41,11 @@ function everything(): array
     $rows = fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all();
 
     return [
-        ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'sites']),
+        ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'saas_invoices', 'saas_payments', 'sites']),
         (new AccessSettings)->toArray(),
         (new PlanSettings)->toArray(),
         (new BillingSettings)->toArray(),
-        Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan'])->count(),
+        Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan', 'payment'])->count(),
     ];
 }
 
@@ -135,9 +136,10 @@ it('asks for the permission itself, whichever code calls it', function () {
         ],
         'saas.settings.plans' => [fn (StaffChanges $changes, $staff) => $changes->planRules($staff, change('the plan rules')[3])],
         'saas.settings.billing' => [fn (StaffChanges $changes, $staff) => $changes->billing($staff, change('billing')[3])],
+        'saas.payments.review' => [fn (StaffChanges $changes, $staff) => $changes->payment($staff, new Payment, true, [])],
     ];
     $before = everything();
-    expect(array_values(array_diff($all, array_keys($calls))))->toEqualCanonicalizing(['saas.customers.view', 'saas.workspaces.view', 'saas.products.view', 'saas.invoices.view']);
+    expect(array_values(array_diff($all, array_keys($calls))))->toEqualCanonicalizing(['saas.customers.view', 'saas.workspaces.view', 'saas.products.view', 'saas.invoices.view', 'saas.payments.view']);
     foreach ($calls as $permission => $changes) {
         $staff = staff("Without {$permission}", ...array_diff($all, [$permission]));
         foreach ($changes as $change) {
@@ -280,8 +282,11 @@ it('shows a page only with its own permission', function (string $permission, st
     ['saas.products.update', SAAS.'products/{product}', 'Saas/Products/Edit'],
     ['saas.workspaces.view', SAAS.'workspaces', 'Saas/Workspaces/Index'],
     ['saas.workspaces.view', SAAS.'workspaces/{bakery}', 'Saas/Workspaces/Show'],
+    ['saas.invoices.view', SAAS.'invoices', 'Saas/Invoices/Index'],
+    ['saas.payments.view', SAAS.'payments', 'Saas/Payments/Index'],
     ['saas.settings.access', '/admin/settings/access', 'Saas/Access'],
     ['saas.settings.plans', '/admin/settings/plans', 'Saas/PlanRules'],
+    ['saas.settings.billing', '/admin/settings/billing', 'Saas/Billing'],
 ]);
 
 it('answers what a change would do only to who may make it, and changes nothing', function () {

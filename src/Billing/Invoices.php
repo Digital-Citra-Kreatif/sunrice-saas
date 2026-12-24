@@ -27,7 +27,7 @@ final class Invoices
 
     /**
      * For one period of this product. Another one that was open becomes void:
-     * nobody has two to pay.
+     * nobody has two to pay. Refused while a person looks at a payment of it.
      *
      * @param  mixed  $user  the key of a user
      * @param  array{name?: string, address?: string, tax_number?: string}  $customer  whom it is made out to, instead of the name of the account
@@ -47,7 +47,14 @@ final class Invoices
             $now = now()->toImmutable();
             $number = InvoiceNumber::take($settings);
             // Only now: this can lock the place where the next person's invoice goes, and they wait for the number already.
-            Invoice::query()->where('user_id', $person->getKey())->where('status', InvoiceStatus::Open)->lockForUpdate()->get()->each(self::void(...));
+            foreach (Invoice::query()->where('user_id', $person->getKey())->where('status', InvoiceStatus::Open)->lockForUpdate()->get() as $open) {
+                $payments = Payment::query()->where('invoice_id', $open->id)->lockForUpdate()->get();
+                if ($payments->contains('status', PaymentStatus::Review)) {
+                    throw ValidationException::withMessages(['to' => __('We are still looking at your payment of :number. You can choose another plan after that.', ['number' => $open->number])]);
+                }
+                $payments->where('status', PaymentStatus::Pending)->each(fn (Payment $payment) => $payment->forceFill(['status' => PaymentStatus::Failed])->save());
+                $open->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => $now])->save(); // It keeps its number, and nobody has to pay it any more.
+            }
 
             $invoice = (new Invoice)->forceFill([
                 'number' => $number, 'user_id' => $person->getKey(), 'status' => InvoiceStatus::Open, 'product_id' => $sold->id, 'interval' => $interval,
@@ -62,11 +69,5 @@ final class Invoices
 
             return $invoice;
         }, 3);
-    }
-
-    /** It keeps its number, and nobody has to pay it any more. */
-    private static function void(Invoice $invoice): void
-    {
-        $invoice->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
     }
 }

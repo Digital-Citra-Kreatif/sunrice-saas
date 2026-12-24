@@ -8,7 +8,7 @@ export type Impact = Record<string, number>;
 
 export function Field({ id, label, help, error, children }: { id: string; label: string; help?: ReactNode; error?: string; children: ReactNode }) {
     return (
-        <div className="saas:grid saas:min-w-0 saas:grid-cols-1 saas:gap-2">
+        <div className="saas:grid saas:min-w-0 saas:grid-cols-1 saas:content-start saas:gap-2">
             <Label htmlFor={id}>{label}</Label>
             {children}
             {help && <p className="saas:text-sm saas:text-muted-foreground">{help}</p>}
