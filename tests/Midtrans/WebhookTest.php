@@ -159,6 +159,27 @@ it('gives no plan for money that Midtrans took away a moment before it was settl
     expect($isDone)->toBeTrue()->and(($this->is)())->toBe([$is, InvoiceStatus::Open, false])->and(Refund::left($this->payment))->toBe($left)->and($this->payment->check_at)->toBeNull()->and(Midtrans::came($this->payment))->toBe($left > 0);
 })->with(['cancelled' => ['cancel', PaymentStatus::Failed, 0], 'given back' => ['refund', PaymentStatus::Review, 100_000], 'charged back' => ['chargeback', PaymentStatus::Review, 100_000]]);
 
+it('gives no plan for a cancelled payment when an older answer arrives late, and still counts other money', function (string $status, array $more) {
+    ($this->says)('capture', ['fraud_status' => 'challenge'])->assertOk();
+    ($this->says)('cancel')->assertOk();
+    $before = $this->payment->refresh()->toArray();
+    ($this->says)($status, $more)->assertOk();
+    expect($this->payment->refresh()->toArray())->toBe($before)->and(($this->is)())->toBe([PaymentStatus::Failed, InvoiceStatus::Open, false]);
+
+    ($this->says)('settlement', ['transaction_id' => 'another-one'])->assertOk();
+    expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true]);
+})->with([['capture', ['fraud_status' => 'accept']], ['settlement', []], ['capture', ['fraud_status' => 'challenge']], ['pending', []]]);
+
+it('lets staff only record money that went back already, and give no plan for it', function (string $status) {
+    ($this->says)($status)->assertOk();
+    $rina = staff('Rina', 'saas.payments.review', 'saas.payments.refund');
+    expect(($this->is)())->toBe([PaymentStatus::Review, InvoiceStatus::Open, false])
+        ->and(fn () => app(StaffChanges::class)->payment($rina, $this->payment, true, []))->toThrow(ValidationException::class, 'this money went back')
+        ->and(($this->is)())->toBe([PaymentStatus::Review, InvoiceStatus::Open, false]);
+    app(StaffChanges::class)->refund($rina, $this->payment, ['amount' => 100_000, 'refunded' => 0, 'reason' => 'Midtrans did', 'confirmed' => []]);
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Refunded);
+})->with(['refund', 'chargeback']);
+
 it('lets staff decide nothing about money that Midtrans takes away at that moment', function (string $status, Closure $decide, PaymentStatus $is) {
     ($this->says)('settlement', ['gross_amount' => '99000.00'])->assertOk();
     $rina = staff('Rina', 'saas.payments.review', 'saas.payments.refund');

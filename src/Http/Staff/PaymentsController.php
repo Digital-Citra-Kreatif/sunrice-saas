@@ -81,7 +81,7 @@ final class PaymentsController
                 ...self::row($payment), 'customer' => $invoice->customer['name'], 'left' => Refund::left($payment), 'has' => Refund::has($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
                 // Never where its page is: that is for who pays.
                 'midtrans' => $payment->method !== Midtrans::METHOD ? null : [
-                    'order' => $payment->reference, 'came' => Midtrans::came($payment),
+                    'order' => $payment->reference, 'came' => Midtrans::came($payment), 'wentBack' => Midtrans::wentBack($payment),
                     ...array_intersect_key($payment->details['midtrans'] ?? [], ['sandbox' => 1, 'status' => 1, 'type' => 1, 'transaction' => 1, 'amount' => 1, 'currency' => 1]),
                 ],
                 'proof' => match (true) {

@@ -1858,7 +1858,7 @@ function ts({ payment: t, customer: n, plan: i, labels: r, onClose: l }) {
 }
 function ns({ payment: t, invoice: n, shorter: i, customer: r, has: l, labels: o, may: d }) {
   s.useBreadcrumbs([{ label: a("Payments"), href: w("saas/payments") }, { label: t.invoice }]);
-  const [p, c] = S.useState(null), [x, h] = S.useState(!1), [f, u] = S.useState(""), m = w(`saas/payments/${t.id}`), y = I(t.amount, t.currency), j = t.status === "review", v = t.midtrans, D = j && d.review && (v === null || v.came && n.status === "open"), $ = j && d.review && v === null, H = t.left > 0 && d.refund;
+  const [p, c] = S.useState(null), [x, h] = S.useState(!1), [f, u] = S.useState(""), m = w(`saas/payments/${t.id}`), y = I(t.amount, t.currency), j = t.status === "review", v = t.midtrans, D = j && d.review && (v === null || v.came && !v.wentBack && n.status === "open"), $ = j && d.review && v === null, H = t.left > 0 && d.refund;
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
     /* @__PURE__ */ e.jsx(g.Head, { title: t.invoice }),
     /* @__PURE__ */ e.jsx(s.PageHeader, { title: a("Payment of :number", { number: t.invoice }), description: q(t), actions: d.invoices && /* @__PURE__ */ e.jsx(ie, { href: w(`saas/invoices/${n.id}/print`), number: n.number }) }),
@@ -1867,7 +1867,7 @@ function ns({ payment: t, invoice: n, shorter: i, customer: r, has: l, labels: o
         /* @__PURE__ */ e.jsxs(s.CardHeader, { children: [
           /* @__PURE__ */ e.jsx(s.CardTitle, { children: a(j && !v ? "Is the money there?" : "Payment") }),
           j && !v && /* @__PURE__ */ e.jsx(s.CardDescription, { children: a("Look in your bank for this amount. A proof alone shows no money.") }),
-          j && v?.came && /* @__PURE__ */ e.jsx(s.CardDescription, { children: n.status === "open" ? a("The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.") : a("The money is at Midtrans, and this invoice can't be paid any more. Give it back.") })
+          j && v?.came && !v.wentBack && /* @__PURE__ */ e.jsx(s.CardDescription, { children: n.status === "open" ? a("The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.") : a("The money is at Midtrans, and this invoice can't be paid any more. Give it back.") })
         ] }),
         /* @__PURE__ */ e.jsxs(s.CardContent, { className: "saas:grid saas:gap-5", children: [
           /* @__PURE__ */ e.jsx(Z, { facts: [

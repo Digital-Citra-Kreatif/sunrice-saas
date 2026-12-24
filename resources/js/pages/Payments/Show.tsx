@@ -8,8 +8,8 @@ import { Facts, forWhat, InvoiceState, PaymentState, PrintButton, type Account, 
 import { money } from '../../state';
 import { Refund, type Refundable } from './Refund';
 
-/** What Midtrans said when it was last asked. `came`: whether the money is there. */
-interface Gateway { order: string; came: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
+/** What Midtrans said when it was last asked. `came`: whether the money is there. `wentBack`: all of it did, so there is nothing to approve. */
+interface Gateway { order: string; came: boolean; wentBack: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
 
 interface Props {
     payment: Refundable & { midtrans: Gateway | null; customer: string; account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
@@ -35,7 +35,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
     const waits = payment.status === 'review';
     const online = payment.midtrans;
     // Midtrans says whether the money is there, so staff only say what it is for, and only while the invoice can be paid.
-    const approves = waits && may.review && (online === null || (online.came && invoice.status === 'open'));
+    const approves = waits && may.review && (online === null || (online.came && !online.wentBack && invoice.status === 'open'));
     const rejects = waits && may.review && online === null;
     const refunds = payment.left > 0 && may.refund;
 
@@ -49,7 +49,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                     <CardHeader>
                         <CardTitle>{waits && !online ? t('Is the money there?') : t('Payment')}</CardTitle>
                         {waits && !online && <CardDescription>{t('Look in your bank for this amount. A proof alone shows no money.')}</CardDescription>}
-                        {waits && online?.came && <CardDescription>{invoice.status === 'open' ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
+                        {waits && online?.came && !online.wentBack && <CardDescription>{invoice.status === 'open' ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Facts facts={[
