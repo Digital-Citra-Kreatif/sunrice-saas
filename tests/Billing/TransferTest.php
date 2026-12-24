@@ -152,6 +152,17 @@ describe('a picture, with and without Imagick', function () {
         expect([imagesx($kept), imagesy($kept)])->toBe([1200, 2400])->and(imagecolorat($kept, 1100, 100) >> 16)->toBeGreaterThan(200)->and(imagecolorat($kept, 100, 100) >> 16)->toBeLessThan(50);
     })->with([false, true]);
 
+    it('has no side that takes long to draw', function (bool $without) {
+        $GLOBALS['withoutImagick'] = $without;
+        $read = fn (int $width, int $height): array => ProofFiles::read(($this->file)('proof.png', wide($width, $height)));
+        // Imagick can refuse the first one by itself, after many seconds.
+        $began = hrtime(true);
+        expect(fn () => $read(1, 16_000_000))->toThrow(ValidationException::class)
+            ->and((hrtime(true) - $began) / 1e9)->toBeLessThan(1.0)
+            ->and(fn () => $read(16_001, 1))->toThrow(ValidationException::class)
+            ->and($read(16_000, 1)[1])->toBe('jpg');
+    })->with([false, true]);
+
     it('has one size, whoever reads it', function (bool $without) {
         $GLOBALS['withoutImagick'] = $without;
         $jpeg = ($this->jpeg)(64, 48);

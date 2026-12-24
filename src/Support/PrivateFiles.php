@@ -57,6 +57,9 @@ abstract class PrivateFiles
     /** A small file can be a picture that needs more memory than there is. A photo of a phone has twelve million. */
     private const PIXELS = 16_000_000;
 
+    /** A line of so many points is a tiny file, and takes many seconds to draw. A long screenshot has fewer. */
+    private const LONGEST = 16_000;
+
     /** Of a PNG, what draws it. The rest is texts and colours for other programs, and can be packed. */
     private const DRAWS = ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND'];
 
@@ -112,7 +115,7 @@ abstract class PrivateFiles
         $found = @getimagesizefromstring($bytes);
         [$width, $height] = $said = $found === false ? [0, 0] : [$found[0], $found[1]];
         // What draws it has to see the same picture, and not another one in the same file.
-        if ($width < 1 || $height < 1 || $width * $height > self::PIXELS || ($type === 'image/jpeg' && ($said !== self::frame($bytes) || substr_count($bytes, "\xFF\xDA") > self::SCANS))) {
+        if ($width < 1 || $height < 1 || $width * $height > self::PIXELS || max($said) > self::LONGEST || ($type === 'image/jpeg' && ($said !== self::frame($bytes) || substr_count($bytes, "\xFF\xDA") > self::SCANS))) {
             throw new DecoderException('Not a picture that we read.');
         }
         if (! extension_loaded('imagick')) {

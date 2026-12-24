@@ -879,5 +879,7 @@
     "This invoice was paid twice, and the first payment went back. Approve this one in its place, or give it back.": "Invoice ini dibayar dua kali, dan dana pembayaran pertama sudah dikembalikan. Setujui pembayaran ini sebagai gantinya, atau kembalikan dananya.",
     "This payment takes the place of the one that went back. The plan of :customer stays as it is.": "Pembayaran ini menggantikan pembayaran yang sudah dikembalikan. Paket :customer tidak berubah.",
     "They bought the plan they have now with credit from this payment.": "Paket sekarang dibeli dengan sisa nilai paket dari pembayaran ini.",
-    "You get an email about :number when we have checked it.": "Kami akan mengirim email tentang invoice :number setelah selesai memeriksanya."
+    "You get an email about :number when we have checked it.": "Kami akan mengirim email tentang invoice :number setelah selesai memeriksanya.",
+    "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Tombol \":actionText\" tidak berfungsi? Salin alamat ini ke browser Anda:",
+    "All rights reserved.": "Hak cipta dilindungi."
 }
