@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-25)
 
 - **Invoices look new**, on paper and on the pages of customers and staff. Amount, due date and state come first, then what the invoice is made of and how to pay.
   The paper has the logo of Settings → Branding, or your name when there is none or when it is on another host. An old invoice shows the logo of today;
