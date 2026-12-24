@@ -170,6 +170,12 @@ final class Midtrans
         return self::gateway($payment)['came'] ?? false;
     }
 
+    /** Whether all of it went back at Midtrans, so that there is nothing to give a plan for. */
+    public static function wentBack(Payment $payment): bool
+    {
+        return in_array(self::gateway($payment)['status'] ?? null, ['refund', 'chargeback'], true);
+    }
+
     /** How much came, or null when that can't be said in whole amounts of the payment's own currency. */
     public static function received(Payment $payment): ?int
     {
@@ -255,6 +261,10 @@ final class Midtrans
             // Once it came, only this takes it away again. Another answer was slow, and is from before.
             $isTaken = $wentBack || $status === 'cancel';
             if (self::came($payment) && ! $came && ! $isTaken) {
+                return false;
+            }
+            // Cancelled is the end of it at Midtrans. Money that came some other way has another number there.
+            if (($was['status'] ?? null) === 'cancel' && ! $isTaken && $said('transaction_id') === ($was['transaction'] ?? null)) {
                 return false;
             }
             if (self::came($payment) && $isTaken) {

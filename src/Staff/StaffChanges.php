@@ -396,6 +396,7 @@ final class StaffChanges
             if ($seen->method === Midtrans::METHOD) {
                 // Whether it is there, Midtrans says. Here is decided what it is for.
                 Midtrans::came($seen->refresh()) || throw ValidationException::withMessages(['note' => __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $approve && Midtrans::wentBack($seen) && throw ValidationException::withMessages(['note' => __('Midtrans says that this money went back, so it can\'t be approved. Record here that it went back.')]);
                 $approve || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
             }
             $decide = fn (Payment $payment): Payment => $payment->forceFill([
