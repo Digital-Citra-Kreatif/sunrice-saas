@@ -595,7 +595,7 @@ The package schedules it itself, in multi-tenant only. In single tenant it does 
 | It gets a price | Who has it keeps it until the end of the period. The next one has to be paid, so grace comes |
 | It is retired | Who has it, or chose it already, goes on |
 | Cancelling | As any other |
-| A trial of another plan | Is possible beside it, and they go back to it afterwards |
+| A trial of another plan | Is possible beside it, and they go back to it afterwards. Not while something paid is running, also when a free plan comes after it |
 
 **What a customer does without paying.** Until there are payments (phase 3) their page offers four things: a trial, a free plan, something smaller for the next period, and cancelling. Choosing and cancelling can be undone until the end of the period.
 

@@ -215,7 +215,8 @@ describe('a trial', function () {
         $was = ($this->now)();
         ($this->send)('trial', $this->studio)->assertSessionHasErrors('to');
         expect(($this->now)())->toBe($was);
-    })->with(['a period' => [fn () => ($this->paid)()], 'cancelled' => [fn () => [($this->paid)(), ($this->send)('cancel')]], 'grace' => [fn () => [($this->paid)(), ($this->tick)('2027-02-11 00:00')]], 'without an end' => [fn () => ($this->paid)($this->basic, forever: true)]]);
+    })->with(['a period' => [fn () => ($this->paid)()], 'cancelled' => [fn () => [($this->paid)(), ($this->send)('cancel')]], 'grace' => [fn () => [($this->paid)(), ($this->tick)('2027-02-11 00:00')]], 'without an end' => [fn () => ($this->paid)($this->basic, forever: true)],
+        'with something free after it' => [fn () => [($this->paid)(), ($this->send)('next', $this->basic)->assertSessionHasNoErrors()]]]);
 
     it('is only of what has one', function (Closure $change, string $interval = 'month') {
         $change->call($this);

@@ -146,8 +146,10 @@ final class OwnPlan
         }
         $status = $plan->status ?? SubscriptionStatus::Ended;
         $hasPeriod = $plan?->ends_at !== null && in_array($status, [SubscriptionStatus::Active, SubscriptionStatus::Trialing], true);
+        // Not in place of days that were paid, also when something free comes after them.
+        $hasFree = $hasPeriod && $status === SubscriptionStatus::Active && $plan->goesOnForFree() && Product::query()->find($plan->product_id)?->price($plan->interval) === 0;
         $mayTry = $product->trial_days > 0 && app(PlanSettings::class)->trials && $plan?->trialed_at === null
-            && ($status === SubscriptionStatus::Ended || ($status === SubscriptionStatus::Active && $hasPeriod && $plan->goesOnForFree()));
+            && ($status === SubscriptionStatus::Ended || $hasFree);
 
         $options = [];
         foreach (self::sold($product) as $interval) {
