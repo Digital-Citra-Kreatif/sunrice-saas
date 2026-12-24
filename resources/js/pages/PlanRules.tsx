@@ -42,6 +42,7 @@ function RulesForm({ version, plans, trials, graceDays, people, settingsNav }: P
                     <CardContent className="saas:grid saas:gap-5">
                         <Choice id="plans" label={t('Plans')} help={t('On: customers have a page where they see their plan, take a free one, choose something smaller, and cancel. Plans end on their day.')}
                             checked={data.plans} onChange={(checked) => form.setData('plans', checked)} />
+                        <Problem message={errors.plans} />
                         {plans && !data.plans && (
                             <Warning>{people.all === 1 ? t('1 person has a plan now, and keeps what it gives.') : t(':count people have a plan now, and keep what it gives.', { count: people.all })} {t('Until you turn this on again no plan ends or renews, nobody can change one, staff included, and customers do not see the page.')}</Warning>
                         )}

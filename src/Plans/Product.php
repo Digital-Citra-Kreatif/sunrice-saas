@@ -49,6 +49,15 @@ final class Product extends Model
         return $sold === [] ? Interval::cases() : $sold;
     }
 
+    /** As it is now, and locked. From here on it can't be deleted: somebody has it, chose it, or has an invoice for it. */
+    public static function taken(int $id): self
+    {
+        $product = self::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+        $product->used_at === null && $product->forceFill(['used_at' => now()])->save();
+
+        return $product;
+    }
+
     protected static function booted(): void
     {
         // Kept with the price: another currency in the config must not change what a price means.

@@ -29,8 +29,10 @@ enum StaffPermission: string
     case CreateProducts = 'saas.products.create';
     case UpdateProducts = 'saas.products.update';
     case DeleteProducts = 'saas.products.delete';
+    case ViewInvoices = 'saas.invoices.view';
     case Access = 'saas.settings.access';
     case PlanRules = 'saas.settings.plans';
+    case Billing = 'saas.settings.billing';
 
     /** The days of grace are kept with the limits of a customer, and are not for everyone who may change those. */
     public static function forOverride(mixed $key): self
@@ -75,8 +77,10 @@ enum StaffPermission: string
             Permission::make(self::CreateProducts->value, 'Make plans, and with that decide what customers can take and for what price', 'SaaS')->short('Make plans'),
             Permission::make(self::UpdateProducts->value, 'Change plans, and with that decide what customers can take and for what price', 'SaaS')->short('Change plans'),
             Permission::make(self::DeleteProducts->value, 'Delete plans nobody ever had or chose', 'SaaS')->short('Delete plans'),
+            Permission::make(self::ViewInvoices->value, 'View and print the invoices of all customers', 'SaaS')->short('View invoices'),
             Permission::make(self::Access->value, 'Change what all customers may have', 'SaaS')->short('Access settings'),
             Permission::make(self::PlanRules->value, 'Turn plans and trials on and off, and change the days of grace', 'SaaS')->short('Plan rules'),
+            Permission::make(self::Billing->value, 'Turn billing on and off, and change the seller, the tax and the invoice number', 'SaaS')->short('Billing'),
         ];
     }
 }

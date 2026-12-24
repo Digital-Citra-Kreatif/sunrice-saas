@@ -43,7 +43,7 @@ final class OnCommand extends Command
 
     public function handle(Pause $pause): int
     {
-        $missing = Readiness::missing();
+        $missing = Readiness::toMigrate();
         if ($missing !== []) {
             return $this->refuse('Missing in the database: '.implode(', ', $missing).'. Run "php artisan migrate" first. For a column of an entity, the app needs a migration of its own.');
         }

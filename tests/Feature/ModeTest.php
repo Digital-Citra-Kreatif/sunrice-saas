@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
-use Sunrice\Saas\Workspaces\Member;
-use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\User;
 
 /** What staff, visitors and the server can notice of the running app. */
@@ -58,10 +56,10 @@ it('changes nothing in an app in single tenant', function () {
 
     $with = appearance($sari);
 
-    // The five empty tables, and the commands, are the only difference.
+    // The seven empty tables, and the commands, are the only difference.
     expect(array_values(array_diff($with['migrations'], $without['migrations'])))->toHaveCount(1)
-        ->and(array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'saas_workspaces'])
-        ->and(Workspace::query()->count() + Member::query()->count() + DB::table('saas_overrides')->count() + DB::table('saas_products')->count() + DB::table('saas_subscriptions')->count())->toBe(0);
+        ->and(array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_invoices', 'saas_members', 'saas_overrides', 'saas_products', 'saas_sequences', 'saas_subscriptions', 'saas_workspaces'])
+        ->and(array_sum(array_map(fn (string $table): int => DB::table($table)->count(), ['saas_invoices', 'saas_members', 'saas_overrides', 'saas_products', 'saas_sequences', 'saas_subscriptions', 'saas_workspaces'])))->toBe(0);
     expect(array_values(array_diff($with['commands'], $without['commands'])))->toBe(['saas:on', 'saas:off', 'saas:tick']);
     unset($with['migrations'], $without['migrations'], $with['commands'], $without['commands']);
 

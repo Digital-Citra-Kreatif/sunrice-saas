@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
+use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\Tax;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
@@ -32,6 +36,10 @@ pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeL
 pest()->extend(MultiTenantTestCase::class)->in('Limits');
 // They are off until staff turn them on.
 pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => rules(['plans' => true]))->in('Plans', 'Staff');
+pest()->extend(MultiTenantTestCase::class)->beforeEach(function () {
+    rules(['plans' => true]);
+    billing();
+})->in('Billing');
 pest()->extend(MultiTenantTestCase::class)->in('Customer');
 pest()->extend(ConcurrencyTestCase::class)->beforeEach(fn () => app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true])))->in('Concurrency'); // Not saved: that would stay.
 
@@ -82,6 +90,29 @@ function settings(array $values): void
 function rules(array $values): void
 {
     (new PlanSettings)->fill($values)->save();
+}
+
+/** What staff decide about invoices for everyone: billing on, with a seller, unless it says otherwise. */
+function billing(array $values = []): void
+{
+    billed($values)->save();
+}
+
+/** The same for a race: not saved, since that would stay. */
+function raceBilling(array $values = []): void
+{
+    app()->instance(BillingSettings::class, billed($values));
+}
+
+function billed(array $values): BillingSettings
+{
+    return (new BillingSettings)->fill(['billing' => true, 'sellerName' => 'PT Contoh Jaya', 'sellerAddress' => "Jalan Melati 5\nJakarta 10110", 'sellerTaxNumber' => '01.234.567.8-901.000', 'sellerEmail' => 'billing@example.com', ...$values]);
+}
+
+/** An invoice for a month of a plan with this price. */
+function invoice(User $user, int $price = 100_000, array $customer = []): Invoice
+{
+    return Invoices::issue($user->id, product(['sites' => 5], ['monthly_price' => $price])->id, Interval::Month, $customer);
 }
 
 /** What staff decide for one person. */
@@ -140,6 +171,14 @@ function rulesForm(array $instead = []): array
     $now = new PlanSettings;
 
     return ['version' => AccessForm::version($now), 'plans' => $now->plans, 'trials' => $now->trials, 'graceDays' => $now->graceDays, 'reason' => 'As agreed', ...$instead];
+}
+
+/** Settings → Billing as the page would send it, with these answers instead. */
+function billingForm(array $instead = []): array
+{
+    $now = new BillingSettings;
+
+    return ['version' => AccessForm::version($now), ...$now->toArray(), 'taxRate' => Tax::percent($now->taxRate), 'reason' => 'As agreed', ...$instead];
 }
 
 /** A plan as its page would send it, with these answers instead. */

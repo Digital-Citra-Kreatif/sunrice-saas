@@ -1,5 +1,35 @@
 # Changelog
 
+## Next
+
+To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
+
+**Before you update, look in your app for names that this version takes:**
+
+- The address `invoices` in the customer panel, with the names of its routes. Has your own page or resource that address?
+  Put the new page elsewhere with `protected ?string $invoicesPage = 'my-invoices'` in your panel provider, or leave it out
+  with `null`.
+- The address `saas/invoices` in the staff panel, and the key `billing` of a settings page there. If a page of yours has
+  one of these, rename it.
+- The permissions `saas.invoices.view` and `saas.settings.billing`, and the settings key `saas_billing`.
+
+- **Invoices.** Each has a number, the plan, the amounts, and copies of the customer and the seller as they were at that
+  moment. Changing a plan, a customer or your own details changes no invoice that was issued. Numbers have no gaps and no
+  duplicates, also when many are made at once. Nothing makes an invoice yet: that comes with bank transfer.
+- Staff have a page **Billing** in Settings: billing on or off, who sells, tax, and the format of the number, by default
+  `INV/2026/0001`. Whoever saves it needs `saas.settings.billing` and gives a reason. **Billing is off until staff turn it on**,
+  which needs plans on and all details of the seller. Tax is 0% until you set it, added to the price or in it.
+- Staff with `saas.invoices.view` see all invoices, find one by number or person, and print it. Nobody has these two
+  permissions yet but super admins: give them under Roles.
+- Customers have a page **Invoices** in their panel while billing is on, and for as long as they have one. It is about the
+  person themselves: nobody else in their workspaces finds an invoice, admins included.
+- An invoice prints on A4, or as a PDF from the browser, in English and Indonesian.
+- Plans can't be turned off while billing is on. Someone who has an invoice can't be deleted. Their account can be locked.
+- Run `php artisan migrate`: it makes two empty tables, `saas_invoices` and `saas_sequences`. Until it has run, everything of
+  0.2 goes on as it was, and the new pages are not there.
+- `Isolation` gives the owner an invoice, and looks for its number, the billing details and the amount in what others see.
+  Your own test needs no change for that.
+
 ## 0.2.0 (2026-12-24)
 
 To update from 0.1: `composer require sunrice/saas:^0.2 -W`, then `php artisan migrate`.

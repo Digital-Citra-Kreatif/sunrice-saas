@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Staff;
 
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
 
@@ -42,6 +44,9 @@ final class PlanRules
         $valid = Validator::validate($input, [
             'plans' => ['required', 'boolean:strict'], 'trials' => ['required', 'boolean:strict'], 'graceDays' => ['required', 'integer:strict', 'min:0', 'max:365'],
         ], [], ['graceDays' => __('days of grace')]);
+        if (! $valid['plans'] && app(BillingSettings::class)->billing) {
+            throw ValidationException::withMessages(['plans' => __('Turn off billing first, under Settings → Billing: an invoice is for a plan.')]);
+        }
         $settings = new PlanSettings;
         if ($valid['plans'] && ! $settings->plans) {
             $settings->resumedAt = now()->getTimestamp();

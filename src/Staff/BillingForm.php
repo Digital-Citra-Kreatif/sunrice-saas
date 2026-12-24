@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Staff;
+
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceNumber;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Tax;
+use Sunrice\Saas\Plans\PlanSettings;
+
+/**
+ * The page "Billing", with only what has an effect now.
+ *
+ * @internal
+ */
+final class BillingForm
+{
+    private const SELLER = ['sellerName', 'sellerAddress', 'sellerTaxNumber', 'sellerEmail'];
+
+    /** @return array<string, mixed> */
+    public static function props(): array
+    {
+        $settings = new BillingSettings;
+
+        return [
+            'version' => AccessForm::version($settings),
+            'values' => [
+                'billing' => $settings->billing,
+                'sellerName' => $settings->sellerName, 'sellerAddress' => $settings->sellerAddress, 'sellerTaxNumber' => $settings->sellerTaxNumber, 'sellerEmail' => $settings->sellerEmail,
+                'taxRate' => Tax::percent($settings->taxRate), 'taxIncluded' => $settings->taxIncluded,
+                'numberFormat' => $settings->numberFormat, 'numberDigits' => $settings->numberDigits, 'numberYearly' => $settings->numberYearly,
+            ],
+            'plans' => app(PlanSettings::class)->plans,
+            'open' => Invoice::query()->where('status', InvoiceStatus::Open)->count(),
+        ];
+    }
+
+    /**
+     * The settings as they would be: nothing is saved.
+     *
+     * @param  array<mixed>  $input
+     */
+    public static function fill(array $input): BillingSettings
+    {
+        // Every invoice names the seller.
+        $needed = ['required_if:billing,true', 'nullable', 'string'];
+        /** @var array{billing: bool, sellerName: string|null, sellerAddress: string|null, sellerTaxNumber: string|null, sellerEmail: string|null, taxRate: string, taxIncluded: bool} $valid */
+        $valid = Validator::validate($input, [
+            'billing' => ['required', 'boolean:strict'],
+            'sellerName' => [...$needed, 'max:100'], 'sellerAddress' => [...$needed, 'max:500'], 'sellerTaxNumber' => [...$needed, 'max:50'], 'sellerEmail' => [...$needed, 'max:255', 'email'],
+            'taxRate' => ['required', 'string', 'regex:/\A(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)\z/'], 'taxIncluded' => ['required', 'boolean:strict'],
+        ], [
+            'required_if' => __('Billing needs this: it is on every invoice.'),
+            'taxRate.regex' => __('A percentage from 0 to 100, with no more than two decimals.'),
+        ], ['sellerName' => __('name'), 'sellerAddress' => __('address'), 'sellerTaxNumber' => __('tax number'), 'sellerEmail' => __('email address'), 'taxRate' => __('tax rate')]);
+        if ($valid['billing'] && ! app(PlanSettings::class)->plans) {
+            throw ValidationException::withMessages(['billing' => __('Turn on plans first, under Settings → Plan rules: an invoice is for a plan.')]);
+        }
+
+        foreach (self::SELLER as $key) {
+            $valid[$key] = trim($valid[$key] ?? '');
+        }
+        [$whole, $part] = [...explode('.', $valid['taxRate']), ''];
+        $valid['taxRate'] = (int) $whole * 100 + (int) str_pad($part, 2, '0');
+
+        return self::number($input)->fill($valid);
+    }
+
+    /**
+     * The settings with this number format, once it is known to give no number twice.
+     *
+     * @param  array<mixed>  $input
+     */
+    public static function number(array $input): BillingSettings
+    {
+        /** @var array{numberFormat: string, numberDigits: int, numberYearly: bool} $valid */
+        $valid = Validator::validate($input, [
+            'numberFormat' => ['required', 'string', 'max:40'], 'numberDigits' => ['required', 'integer:strict', 'min:1', 'max:10'], 'numberYearly' => ['required', 'boolean:strict'],
+        ], [], ['numberFormat' => __('format'), 'numberDigits' => __('number of digits')]);
+        $settings = (new BillingSettings)->fill($valid);
+        InvoiceNumber::check($settings);
+
+        return $settings;
+    }
+
+    /**
+     * What is different, for the log.
+     *
+     * @return array<string, array{string, string}> from and to, by name
+     */
+    public static function changes(BillingSettings $now, BillingSettings $new): array
+    {
+        $said = fn (BillingSettings $settings): array => array_map(fn (string $value): string => $value === '' ? 'none' : $value, [
+            'billing' => $settings->billing ? 'on' : 'off',
+            'seller' => $settings->sellerName, 'address' => $settings->sellerAddress, 'tax number' => $settings->sellerTaxNumber, 'email address' => $settings->sellerEmail,
+            'tax' => Tax::percent($settings->taxRate).'%, '.($settings->taxIncluded ? 'included' : 'added'),
+            'invoice number' => "{$settings->numberFormat}, {$settings->numberDigits} digits, ".($settings->numberYearly ? 'again from 1 each year' : 'never again from 1'),
+        ]);
+
+        return ChangeLog::changes($said($now), $said($new));
+    }
+}

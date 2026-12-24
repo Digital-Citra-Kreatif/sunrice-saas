@@ -8,7 +8,7 @@ export type Impact = Record<string, number>;
 
 export function Field({ id, label, help, error, children }: { id: string; label: string; help?: ReactNode; error?: string; children: ReactNode }) {
     return (
-        <div className="saas:grid saas:gap-2">
+        <div className="saas:grid saas:min-w-0 saas:grid-cols-1 saas:gap-2">
             <Label htmlFor={id}>{label}</Label>
             {children}
             {help && <p className="saas:text-sm saas:text-muted-foreground">{help}</p>}
@@ -53,14 +53,13 @@ export function Warning({ children }: { children: ReactNode }) {
 }
 
 /**
- * What the change in this form would take away, asked of the server while it
- * is filled in. Null until the answer for the form as it is now is there. It
- * asks again after saving was refused (other `errors`): something may have
- * changed meanwhile.
+ * What the server says about this form while it is filled in. Null until the
+ * answer for the form as it is now is there. It asks again after saving was
+ * refused (other `errors`): something may have changed meanwhile.
  */
-export function useImpact(url: string, form: Record<string, unknown>, errors: object): Impact | null {
+export function useAnswer<T extends object>(url: string, form: Record<string, unknown>, errors: object): Partial<T> | null {
     const body = JSON.stringify(form);
-    const [answer, setAnswer] = useState<{ body: string; errors: object; impact: Impact } | null>(null);
+    const [answer, setAnswer] = useState<{ body: string; errors: object; said: Partial<T> } | null>(null);
 
     useEffect(() => {
         const request = new AbortController();
@@ -72,9 +71,9 @@ export function useImpact(url: string, form: Record<string, unknown>, errors: ob
                     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) },
                 });
                 // Not a form that can be saved yet: saving says what is wrong with it.
-                setAnswer({ body, errors, impact: response.ok ? { ...await response.json() } : {} });
+                setAnswer({ body, errors, said: response.ok ? { ...await response.json() } : {} });
             } catch {
-                if (!request.signal.aborted) setAnswer({ body, errors, impact: {} });
+                if (!request.signal.aborted) setAnswer({ body, errors, said: {} });
             }
         }, 250);
 
@@ -84,7 +83,12 @@ export function useImpact(url: string, form: Record<string, unknown>, errors: ob
         };
     }, [url, body, errors]);
 
-    return answer?.body === body && answer.errors === errors ? answer.impact : null;
+    return answer?.body === body && answer.errors === errors ? answer.said : null;
+}
+
+/** What the change in this form would take away. */
+export function useImpact(url: string, form: Record<string, unknown>, errors: object): Impact | null {
+    return useAnswer<Impact>(url, form, errors) as Impact | null;
 }
 
 /** Said before saving, once it is known. */
