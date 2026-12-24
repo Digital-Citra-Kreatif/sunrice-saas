@@ -899,6 +899,8 @@ A link that worked without signing in would be a key that can be forwarded, so t
 
 **Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
 
+A mail is signed with the name of the panel of who gets it, whoever or whatever sends it: the customer panel's `brand()`, or for a mail to staff that of their panel. Without a customer panel it is that of staff.
+
 | Mail | To | Contains |
 |---|---|---|
 | Invitation | The invited address | Workspace name, inviter's name |

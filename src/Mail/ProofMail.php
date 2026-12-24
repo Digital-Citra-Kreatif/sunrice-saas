@@ -25,6 +25,11 @@ final class ProofMail extends CustomerMail
         $this->payment = $payment->id;
     }
 
+    protected function isForStaff(): bool
+    {
+        return true;
+    }
+
     /** Not when somebody was faster. */
     protected function isTrue(object $person): bool
     {
