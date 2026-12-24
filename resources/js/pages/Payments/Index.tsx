@@ -28,12 +28,13 @@ export default function PaymentsIndex({ query, payments }: Props) {
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
                 <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
-                    <SelectTrigger className="saas:w-48" aria-label={t('State')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="saas:w-60" aria-label={t('State')}><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">{t('All payments')}</SelectItem>
                         <SelectItem value="review">{t('To review')}</SelectItem>
                         <SelectItem value="pending">{t('Not paid yet')}</SelectItem>
                         <SelectItem value="paid">{t('Paid')}</SelectItem>
+                        {query.status === 'back' && <SelectItem value="back">{t('Went back at Midtrans')}</SelectItem>}
                         <SelectItem value="refunded">{t('Paid back, or a part')}</SelectItem>
                         <SelectItem value="failed">{t('Rejected, replaced or not paid')}</SelectItem>
                     </SelectContent>

@@ -50,7 +50,7 @@ export default function InvoicesShow({ invoice, customer, payments, may }: Props
 
                 <Card>
                     <CardHeader><CardTitle>{t('Payments')}</CardTitle></CardHeader>
-                    <CardContent><Attempts list={payments} link={may.payments ? (id) => adminUrl(`saas/payments/${id}`) : undefined} /></CardContent>
+                    <CardContent>{payments.length === 0 ? <p className="saas:text-sm saas:text-muted-foreground">{t('No payments yet.')}</p> : <Attempts list={payments} link={may.payments ? (id) => adminUrl(`saas/payments/${id}`) : undefined} />}</CardContent>
                 </Card>
             </div>
 

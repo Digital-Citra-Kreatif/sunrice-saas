@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Saas;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -17,6 +19,7 @@ use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
 use Sunrice\Saas\Console\TickCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
+use Sunrice\Saas\Http\LimitMidtransBody;
 use Sunrice\Saas\Http\MidtransController;
 use Sunrice\Saas\Workspaces\OwnerStays;
 use Sunrice\Saas\Workspaces\ProvenAddress;
@@ -46,16 +49,18 @@ final class SaasServiceProvider extends ServiceProvider
             $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
         }
         if (MidtransApi::hasKey()) {
+            $this->callAfterResolving(HttpKernel::class, fn (HttpKernel $kernel) => $kernel instanceof Kernel && $kernel->prependMiddleware(LimitMidtransBody::class));
             // In both modes: money can still come after an app was turned single tenant (SPEC 2.2).
             Route::post('saas/midtrans', MidtransController::class)->name(Midtrans::ROUTE);
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:midtrans')->everyFiveMinutes()->withoutOverlapping(60));
         }
+        // In both modes: that right doesn't wait for a switch, and what is kept from before is about them too.
+        Event::listen(Anonymized::class, OwnerStays::anonymized(...));
         if (Mode::multiTenant() || MidtransApi::hasKey()) {
             $this->loadJsonTranslationsFrom(__DIR__.'/../lang'); // The mail about that money needs them too.
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
-            Event::listen(Anonymized::class, OwnerStays::anonymized(...));
             // Two at once do no harm, so a run that was killed needn't hold up the next for a day, as Laravel's lock would.
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:tick')->everyFiveMinutes()->withoutOverlapping(60));
         }

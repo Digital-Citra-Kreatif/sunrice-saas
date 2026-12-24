@@ -8,8 +8,12 @@ import { Facts, forWhat, InvoiceState, PaymentState, PrintButton, type Account, 
 import { money } from '../../state';
 import { Refund, type Refundable } from './Refund';
 
-/** What Midtrans said when it was last asked. `came`: whether the money is there. `wentBack`: all of it did, so there is nothing to approve. */
-interface Gateway { order: string; came: boolean; wentBack: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
+/**
+ * What Midtrans said when it was last asked. `came`: whether the money is there. `wentBack`: all of it did, so there is nothing to approve.
+ * `back`: how much went back, null when it didn't say. `unrecorded`: staff have yet to record that. `stuck`: Midtrans can't say what becomes of it.
+ * `replaces`: it came a second time for this invoice, and the first is gone, so it can take that place.
+ */
+interface Gateway { order: string; came: boolean; wentBack: boolean; back: number | null; unrecorded: boolean; stuck: boolean; replaces: boolean; ownMode: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
 
 interface Props {
     payment: Refundable & { midtrans: Gateway | null; customer: string; account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
@@ -35,8 +39,8 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
     const waits = payment.status === 'review';
     const online = payment.midtrans;
     // Midtrans says whether the money is there, so staff only say what it is for, and only while the invoice can be paid.
-    const approves = waits && may.review && (online === null || (online.came && !online.wentBack && invoice.status === 'open'));
-    const rejects = waits && may.review && online === null;
+    const approves = waits && may.review && (online === null || online.replaces || (online.came && !online.wentBack && online.ownMode && invoice.status === 'open'));
+    const rejects = waits && may.review && (online === null || online.stuck);
     const refunds = payment.left > 0 && may.refund;
 
     return (
@@ -49,7 +53,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                     <CardHeader>
                         <CardTitle>{waits && !online ? t('Is the money there?') : t('Payment')}</CardTitle>
                         {waits && !online && <CardDescription>{t('Look in your bank for this amount. A proof alone shows no money.')}</CardDescription>}
-                        {waits && online?.came && !online.wentBack && <CardDescription>{invoice.status === 'open' ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
+                        {waits && online?.came && !online.wentBack && <CardDescription>{online.replaces ? t('This invoice was paid twice, and the first payment went back. Approve this one in its place, or give it back.') : invoice.status === 'open' && online.ownMode ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Facts facts={[
@@ -63,7 +67,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                             ...(invoice.end ? [[t('Paid until'), day(invoice.end)] as [string, string]] : []),
                         ]} />
                         {payment.message && <Field id="said" label={t('What we told the customer')}><p id="said" className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p></Field>}
-                        {waits && has && (
+                        {waits && has && !online?.replaces && (
                             <Warning>
                                 {has.status === 'grace'
                                     ? has.held ? t('The period of :plan is over, and they keep it while this waits. The new period follows on that one.', { plan: has.name }) : t('The period of :plan is over, and they keep it until :day. The new period follows on that one.', { plan: has.name, day: day(has.end ?? '') })
@@ -100,7 +104,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                         </Field>
                     )}
                     send={(options) => router.post(`${url}/${choice}`, { note }, options)}>
-                    {choice === 'approve' ? t(':customer gets :plan. This can\'t be undone here.', { customer: customer.name, plan: payment.plan }) : t(':customer can send another proof. This one is deleted.', { customer: customer.name })}
+                    {choice === 'approve' && online?.replaces ? t('This payment takes the place of the one that went back. The plan of :customer stays as it is.', { customer: customer.name }) : choice === 'approve' ? t(':customer gets :plan. This can\'t be undone here.', { customer: customer.name, plan: payment.plan }) : online ? t('Only when you are sure that nothing was paid. :customer can pay in another way then.', { customer: customer.name }) : t(':customer can send another proof. This one is deleted.', { customer: customer.name })}
                 </Confirm>
             )}
         </div>
@@ -110,16 +114,17 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
 function AtMidtrans({ payment, online, waits }: { payment: Refundable; online: Gateway; waits: boolean }) {
     // As Midtrans writes it: "111000.00".
     const other = online.amount && (Number(online.amount) !== payment.amount || online.currency !== payment.currency) ? money(Number(online.amount), online.currency ?? payment.currency) : null;
-    const wentBack = /refund|chargeback/.test(online.status ?? '') && payment.left > 0 && (payment.refunded === 0 || !online.status?.startsWith('partial'));
+    const gone = online.unrecorded || (waits && online.back !== 0);
 
     return (
         <Card>
             <CardHeader><CardTitle>Midtrans</CardTitle></CardHeader>
             <CardContent className="saas:grid saas:gap-5">
                 {online.sandbox && <Warning>{t('This is a test in the sandbox of Midtrans: there is no real money.')}</Warning>}
-                {waits && !online.came && <Warning>{t('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')}</Warning>}
+                {online.stuck && <Warning>{t('Midtrans can\'t say what became of this payment. Look for the order there. If nothing was paid, reject it here.')}</Warning>}
+                {waits && !online.came && !online.stuck && <Warning>{t('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')}</Warning>}
                 {online.came && other && <Warning>{t('Another amount came than the invoice asks: :amount.', { amount: other })}</Warning>}
-                {wentBack && <Warning>{t('Midtrans says that this money went back, or a part of it. Look there how much, and note it here with "Money went back".')}</Warning>}
+                {gone && <Warning>{online.back === null ? t('Midtrans says that a part of this money went back. Look there how much, and note it here with "Money went back".') : t('Midtrans says that :amount of this money went back. Note it here with "Money went back".', { amount: money(online.back, payment.currency) })}{online.unrecorded && <> {t('Until then they get no credit for it.')}</>}</Warning>}
                 <Facts facts={[
                     [t('Status at Midtrans'), online.status ?? t('No way to pay chosen yet')],
                     ...(online.type ? [[t('Way to pay'), online.type.replaceAll('_', ' ')] as [string, string]] : []),

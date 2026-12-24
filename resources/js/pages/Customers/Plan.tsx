@@ -105,7 +105,7 @@ function then({ then, chosen }: Plan): string | null {
     switch (then) {
         case 'same': return t('Then the next period begins by itself, since it costs nothing.');
         case 'paid': return t('The next period is paid already, and begins then.');
-        case 'held': return t('It stays after that day: billing is off, so nobody can pay for the next period. When billing is on again, the days of grace begin.');
+        case 'held': return t('It stays after that day: nobody can pay for the next period now. When they can again, the days of grace begin.');
         case 'next': return t('Then they get what they chose: :plan.', { plan: chosen ?? '' });
         case 'grace': return t('Then the days of grace begin.');
         case 'end': return t('Then the plan ends.');

@@ -2,11 +2,20 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Account\Admin\AccountResource;
 use Sunrice\Account\Profiles\Actions\AnonymizeAccount;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\PaymentStatus;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Workspaces\Role;
 use Workbench\App\Models\User;
 
@@ -83,6 +92,49 @@ describe('taking away the personal data', function () {
         admit($mia, $this->bakery);
         expect(app(AnonymizeAccount::class)->handle($mia))->toBeTrue()
             ->and($mia->fresh()->email)->not->toBe('mia@example.com')->and($this->bakery->roleOf($mia->fresh()))->toBeNull();
+    });
+
+    it('takes away what is kept from before in single tenant too, and refuses nothing there', function () {
+        Storage::fake('local');
+        rules(['plans' => true]);
+        billing();
+        plan($this->olga, ['sites' => 5]);
+        $proof = payment($this->olga, proof: picture());
+        $theirs = payment($mia = user('Mia'), proof: picture());
+        [$asked, $other] = [workspaces()->invite($mia, $studio = workspaces()->create($mia, 'Studio'), 'olga@example.com', Role::Member), workspaces()->invite($mia, $studio, 'ben@example.com', Role::Member)];
+        $path = $proof->proof_path;
+        Storage::disk('local')->assertExists($path);
+
+        $this->deploy(multiTenant: false);
+        $disk = Storage::fake('local');
+        [$disk->put($path, 'a picture'), $disk->put($theirs->proof_path, 'a picture')];
+        expect(app(AnonymizeAccount::class)->handle($this->olga->fresh()))->toBeTrue();
+
+        $disk->assertMissing($path);
+        $disk->assertExists($theirs->proof_path);
+        expect($proof->refresh())->proof_path->toBeNull()->status->toBe(PaymentStatus::Failed)
+            ->and(Invoice::query()->where('user_id', $this->olga->id)->sole()->status)->toBe(InvoiceStatus::Void)->and(Subscription::of($this->olga->id)->status)->toBe(SubscriptionStatus::Ended)
+            ->and($this->bakery->fresh()->owner_id)->toBe($this->olga->id)->and([$asked->fresh(), $other->fresh()?->email])->toBe([null, 'ben@example.com'])
+            ->and($theirs->refresh()->status)->toBe(PaymentStatus::Review);
+    });
+
+    it('works in single tenant without the tables of this package', function () {
+        $this->deploy(multiTenant: false);
+        Schema::partialMock()->shouldReceive('hasTable')->andReturnUsing(fn (string $table): bool => ! str_starts_with($table, 'saas_'));
+        $asked = [];
+        DB::listen(function (QueryExecuted $query) use (&$asked): void {
+            ! str_contains($query->sql, 'saas_') || $asked[] = $query->sql;
+        });
+        expect(app(AnonymizeAccount::class)->handle(user('Mia')))->toBeTrue()->and($asked)->toBe([]);
+    });
+
+    it('takes back an invitation to who is gone', function () {
+        [$mia, $ben] = [user('Mia'), user('Ben')];
+        $invitation = workspaces()->invite($this->olga, $this->bakery, 'mia@example.com', Role::Member);
+        app(AnonymizeAccount::class)->handle($ben);
+        expect($invitation->fresh())->not->toBeNull();
+        app(AnonymizeAccount::class)->handle($mia);
+        expect($invitation->fresh())->toBeNull();
     });
 
     it('leaves an invoice as it was issued', function () {

@@ -241,12 +241,14 @@ In multi-tenant, staff have Customers, Invoices, Payments, Plans, Workspaces, an
 - **Money for an invoice that is no longer valid:** such an invoice takes no proof, and nothing can be recorded on it. Did a customer transfer for it? Find the money in your bank. Then make a new invoice for the same plan, let the customer send the proof there, and approve it, or send the money back in your bank.
 - **Days of grace count.** Who pays within 30 days after grace ended gets a period that is shorter by the days of grace they had. The page of the payment says how many before you approve. Days that came from your side, such as a scheduler that stood still, are not counted. After two rejected proofs another one no longer keeps a plan going while it waits.
 - **An invoice by hand:** on the page of a customer, for a plan and a period (`saas.invoices.create`). An open one can be made void (`saas.invoices.void`). One for the next period of a plan comes back by itself while that plan goes on.
-- **Turn billing off** and plans that were paid don't end, since nobody can pay for the next period. The dashboard links to them. Turned on again, they get days of grace and an invoice.
+- **Turn billing off** and plans that were paid don't end, since nobody can pay for the next period. The same when billing is on and there is no way to pay that works. The dashboard links to them. Turned on again, they get days of grace and an invoice.
 - **Renewals go by themselves** with billing on. Seven days before a plan or trial ends the customer gets an invoice for the next period, a reminder the day before, one when their days of grace begin, and one on the last of them. The days are in Settings → Plan rules. Who pays early keeps every day: the next period begins when this one ends. This needs the scheduler and a mail server that works.
 - Who has a paid plan can buy a larger one at any time. The days they paid and don't use come off the price.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
 ### Paying through Midtrans
+
+> **Try it before customers use it.** This was built from the documents of Midtrans and tested with faked answers, not yet with Midtrans itself. Pay once in the sandbox, and once for real with a small amount, before you turn it on for customers. The list is at the end of this section.
 
 Customers pay an invoice on a page of Midtrans, and their plan starts by itself. Bank transfer can stay on beside it. Put the keys on the server, in `.env` and nowhere else:
 
@@ -260,20 +262,32 @@ SUNRICE_MIDTRANS_SANDBOX=true
 SUNRICE_MIDTRANS_PREFIX=
 ```
 
-1. In Midtrans, look under Settings → Access Keys. When you give a server key only some permissions, it needs: make Snap payments, read their status, and expire or cancel them.
+1. In Midtrans, look under Settings → Access Keys. When you give a server key only some permissions, it needs: make Snap payments, read their status, and expire or cancel them. Without the last, a page that nobody should pay on stays open until it is over by itself, and the error log says so.
 2. Run `php artisan config:cache` if you cache the config, and restart the queue workers.
 3. Run `php artisan saas:midtrans --keys`. It says whether Midtrans knows the server key, and shows no key.
 4. Turn Midtrans on in Settings → Billing. That page says which mode it is in.
-5. Buy a plan as a customer, and pay it in the [simulator of Midtrans](https://docs.midtrans.com/docs/testing-payment-on-sandbox). Then set the production keys and `SUNRICE_MIDTRANS_SANDBOX=false` together: a key of one mode is refused in the other.
+5. Buy a plan as a customer, and pay it in the [simulator of Midtrans](https://docs.midtrans.com/docs/testing-payment-on-sandbox). Then set the production keys and `SUNRICE_MIDTRANS_SANDBOX=false` together. A key that begins with `SB-` is refused in production. Of any other wrong key Midtrans says that it doesn't know it: that can mean that it is of the other mode.
 
 - **Nothing to set for messages.** Each payment tells Midtrans to send them to `/saas/midtrans` on your `APP_URL`, so that has to be the address the world can reach. The address in the dashboard of Midtrans can be that of another app on the same account. Give each app its own prefix.
 - **The scheduler and a queue worker have to run.** `saas:midtrans` asks about payments that Midtrans told us nothing about, every five minutes. A job closes the page of an invoice that is paid in another way or no longer valid.
 - **In the sandbox customers get a plan without paying.** The Billing page says so, and on a production server the dashboard too.
-- **What waits for you:** money for another amount, or for an invoice that was paid or replaced meanwhile, and a card that Midtrans has doubts about. Accept or refuse such a card in Midtrans: the rest follows.
+- **Money that goes back at Midtrans later** (cancelled, refunded or charged back) gives you a mail, and a notice on the dashboard until you record it on the page of the payment. The customer keeps the plan until you decide, and gets no credit for that money. If they bought a larger plan with it as credit, the form asks what happens with that plan. If the invoice was paid twice, you can approve the second payment in the place of the one that went back.
+- **When nobody can pay** because the key is missing, wrong or expired and there is no bank transfer, no paid plan ends. The dashboard says so. Once it works again they get the days of grace and a new invoice.
+- **DANA** is only found by a number that Midtrans sends in its message, or when the customer comes back to your site. A customer who comes back and says they paid is always heard, also when Midtrans was down at that moment: you get a mail when Midtrans still knows nothing by the end. If both are lost, we can't know that it was paid: the invoice stays open. The page of the invoice has your email address for the customer. Look for the order in Midtrans, give them the plan under Customers, and make the invoice void.
+- **What waits for you:** money for another amount, or for an invoice that was paid or replaced meanwhile, and a card that Midtrans has doubts about. Accept or refuse such a card in Midtrans: the rest follows. When Midtrans can't say any more what became of a payment, look there, and reject it here if nothing was paid.
 - **Money back:** give it back in Midtrans, then record it on the page of the payment.
 - **To replace the signature key** put both in `SUNRICE_MIDTRANS_SIGNATURE_KEY` with a comma between, and take the old one out a day later.
 - Midtrans gets the name and email address on the invoice. Say so in your privacy policy.
 - **When you go back to single tenant, leave the keys** for as long as somebody can still pay. Money that comes is recorded, mailed to the seller's address, and listed by `saas:off`.
+
+**Try this first**, in the sandbox, and then the first two for real with a small amount:
+
+1. Pay an invoice. It should say "Paid" within a minute, and the plan should start. The page of the payment shows the order and transaction, the same as in Midtrans.
+2. Give that money back in Midtrans. You should get a mail and a notice, and both end when you record it.
+3. Open the page of Midtrans, choose nothing, and send a proof of a bank transfer instead. The page of Midtrans should be closed when you load it again.
+4. Let a card or virtual account run out, and look whether the old page still takes money. It should be closed too.
+5. Pay with each way that you offer, DANA among them, and look whether each settles. Leave out in Midtrans what doesn't.
+6. Look in the error log, and run `php artisan saas:midtrans --keys`.
 
 ## The customer panel
 
@@ -297,7 +311,7 @@ The page is at `invoices`: there while billing is on, and it stays for who has a
     protected ?string $invoicesPage = 'billing/invoices';
 ```
 
-Proofs of payment are on the disk `proofs.disk` of `config/sunrice-saas.php`, by default `local`. It has to be one that the web server can't hand out by itself: a public one is refused. Back it up with your database. **The proof of an approved payment is kept without an end**, since it shows why somebody got a plan. It can have a name and a bank account on it, so say in your privacy policy that you keep it. Anonymizing the account removes all its proofs, approved ones too, and makes an open invoice void. Its other invoices stay, with the name and address that are on them.
+Proofs of payment are on the disk `proofs.disk` of `config/sunrice-saas.php`, by default `local`. It has to be one that the web server can't hand out by itself: a public one is refused. Back it up with your database. **The proof of an approved payment is kept without an end**, since it shows why somebody got a plan. It can have a name and a bank account on it, so say in your privacy policy that you keep it. Anonymizing the account removes all its proofs, approved ones too, and makes an open invoice void. That is so in single tenant too, for what is left from before. Its other invoices stay, with the name and address that are on them.
 
 To do something when an invoice is paid, listen for `Sunrice\Saas\Billing\InvoicePaid`. It comes once for each invoice, after everything is saved, and has the user, the number, the plan and the total. If your listener fails, the plan is still theirs.
 

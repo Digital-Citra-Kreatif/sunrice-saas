@@ -7,12 +7,14 @@ namespace Sunrice\Saas\Workspaces;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Transfers;
+use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Readiness;
@@ -53,11 +55,16 @@ final class OwnerStays
      * Sunrice Account says this in the transaction that has just done it, and
      * which this undoes. That locked the user first, as whoever gives them a
      * workspace does: so read what is there now, not when it began.
+     *
+     * In single tenant nothing is refused: nobody there can give a workspace
+     * to somebody else. It stays, for when the app is multi-tenant again.
      */
     public static function anonymized(Anonymized $event): void
     {
-        $why = $event->user instanceof Model ? self::why($event->user, $event->email) : null;
+        $why = $event->user instanceof Model && Saas::multiTenant() ? self::why($event->user, $event->email) : null;
         $why === null || throw new ActionFailed($why);
+        // An open invitation has their address, and nothing else of theirs.
+        Schema::hasTable('saas_members') && Member::query()->whereNull('user_id')->where('email', Str::lower(trim($event->email)))->delete();
         if ($event->user instanceof Model && Schema::hasTable('saas_subscriptions')) {
             Subscriptions::end($event->user->getKey()); // Nobody is left to use it, or to pay.
             Readiness::hasInvoices() && Transfers::forget($event->user->getKey());

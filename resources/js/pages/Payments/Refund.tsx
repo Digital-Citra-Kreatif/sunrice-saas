@@ -7,8 +7,8 @@ import { money } from '../../state';
 import { Choose } from '../Customers/Plan';
 import type { Payment } from './Index';
 
-/** `left`: how much can still go back. `has`: whether they have what it paid for, the period that runs or the one after it. */
-export interface Refundable extends Payment { left: number; has: 'now' | 'next' | null }
+/** `left`: how much can still go back. `has`: whether they have what it paid for, the period that runs, the one after it, or one that they bought with credit from it. */
+export interface Refundable extends Payment { left: number; has: 'now' | 'next' | 'credit' | null }
 
 /** Keeps that money went back, and asks what becomes of the plan. */
 export function Refund({ payment, customer, plan, labels, onClose }: { payment: Refundable; customer: string; plan: string; labels: Record<string, string>; onClose: () => void }) {
@@ -42,13 +42,13 @@ export function Refund({ payment, customer, plan, labels, onClose }: { payment: 
                     </Field>
                     {payment.has && (
                         <Field id="end" label={t('What happens with the plan')} error={errors.end}
-                            help={payment.has === 'next' ? t('This paid for the period after the one they have.') : t('They have :plan now with this payment.', { plan })}>
+                            help={payment.has === 'next' ? t('This paid for the period after the one they have.') : payment.has === 'credit' ? t('They bought the plan they have now with credit from this payment.') : t('They have :plan now with this payment.', { plan })}>
                             <Choose id="end" value={data.end} empty={t('Choose')} onChange={(end) => form.setData('end', end)} options={payment.has === 'next'
                                 ? [['no', t('They keep the next period')], ['yes', t('The next period doesn\'t come, and the plan is cancelled')]]
                                 : [['no', t('They keep the plan')], ['yes', t('The plan ends now')]]} />
                         </Field>
                     )}
-                    {payment.has === 'now' && data.end === 'yes' && <Lost impact={impact} labels={labels} />}
+                    {(payment.has === 'now' || payment.has === 'credit') && data.end === 'yes' && <Lost impact={impact} labels={labels} />}
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
                     <Problem message={errors.confirmed ?? errors.refunded} />
                     <DialogFooter>

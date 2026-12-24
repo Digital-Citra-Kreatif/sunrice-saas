@@ -153,6 +153,8 @@ final class OffCommand extends Command
         $payments = Payment::query()->where('method', Midtrans::METHOD)->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Review])->with('invoice')->orderBy('id')->get();
         $this->payments('Payments under way at Midtrans, '.($on ? 'recorded if they come' : 'recorded if they come, with a mail to the seller'), $payments->where('status', PaymentStatus::Pending));
         $this->payments('Money that came through Midtrans, and nobody decided about', $payments->where('status', PaymentStatus::Review)->filter(Midtrans::came(...)));
+        $this->payments('Payments of which Midtrans can\'t say yet whether they were paid', $payments->where('status', PaymentStatus::Review)->reject(Midtrans::came(...)));
+        $this->payments('Money that went back at Midtrans, and nobody recorded', Payment::query()->unrecorded()->with('invoice')->orderBy('id')->get());
     }
 
     /** @param  Collection<int, Payment>  $payments */
@@ -160,7 +162,7 @@ final class OffCommand extends Command
     {
         $payments->isEmpty() || $this->components->twoColumnDetail($title, (string) $payments->count());
         foreach ($this->output->isVerbose() ? $payments : $payments->take(self::LISTED) as $payment) {
-            $this->components->twoColumnDetail("  {$payment->invoice->number}, {$payment->currency} {$payment->received()}", $payment->reference);
+            $this->components->twoColumnDetail("  {$payment->invoice->number}, {$payment->currency} {$payment->received()}", Midtrans::order($payment));
         }
     }
 

@@ -4,7 +4,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Check, Copy } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import { day, Field, Warning } from '../../form';
-import { Attempts, Facts, forWhat, InvoiceState, PrintButton, type Account, type Attempt, type Invoice } from '../../invoices';
+import { Attempts, Facts, forWhat, InvoiceState, PaymentState, PrintButton, type Account, type Attempt, type Invoice } from '../../invoices';
 import { money } from '../../state';
 
 interface Props {
@@ -33,6 +33,8 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
     const total = money(invoice.total, invoice.currency);
     const back = history.reduce((sum, one) => sum + one.refunded, 0);
     const rejected = invoice.status === 'open' && payment?.status === 'failed';
+    // Money that came, or that may have: then nobody should read that it is still to be paid.
+    const looking = midtrans.state === 'review';
     const transfers = invoice.status === 'open' && takesProof && payment?.account;
 
     return (
@@ -46,10 +48,10 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
                     <CardHeader><CardTitle>{t('Invoice')}</CardTitle></CardHeader>
                     <CardContent>
                         <Facts facts={[
-                            [t('State'), <InvoiceState status={invoice.status} />],
+                            [t('State'), looking ? <PaymentState method="midtrans" status="review" mine /> : <InvoiceState status={invoice.status} />],
                             [t('Total'), total],
                             [t('Date'), day(invoice.issued)],
-                            ...(invoice.status === 'open' ? [[t('To be paid by'), day(invoice.due)] as [string, string]] : []),
+                            ...(invoice.status === 'open' && !looking ? [[t('To be paid by'), day(invoice.due)] as [string, string]] : []),
                             ...(invoice.start && invoice.end ? [[t('Period'), `${day(invoice.start)} – ${day(invoice.end)}`] as [string, string]] : []),
                         ]} />
                     </CardContent>
@@ -110,7 +112,7 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
             case invoice.status === 'paid' && back > 0: return t('Nothing. We have your payment, and sent you back :amount.', { amount: money(back, invoice.currency) });
             case invoice.status === 'paid' && !invoice.end: return t('Nothing. We have your payment. Your next period of :plan starts when the one you have ends.', { plan: invoice.plan });
             case invoice.status === 'paid': return t('Nothing. We have your payment, and you have :plan until :day.', { plan: invoice.plan, day: day(invoice.end ?? '') });
-            case midtrans.state === 'review': return t('Midtrans told us about your payment, and somebody has to look at it. You need not do anything, and please do not pay again.');
+            case looking: return t('Midtrans told us about your payment, and somebody has to look at it. You need not do anything, and please do not pay again.');
             case payment?.status === 'review': return t('You sent a proof on :day. We look whether the money is there, and send you a mail.', { day: day(payment?.day ?? '') });
             case invoice.status === 'void': return t('Nothing. This invoice is no longer valid, so do not pay it.');
             case midtrans.offered && takesProof: return t('Pay online, and your plan starts by itself. Or transfer the money, and send a picture or PDF of the transfer here. Do only one of the two.');

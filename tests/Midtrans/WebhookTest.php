@@ -171,10 +171,10 @@ it('gives no plan for a cancelled payment when an older answer arrives late, and
 })->with([['capture', ['fraud_status' => 'accept']], ['settlement', []], ['capture', ['fraud_status' => 'challenge']], ['pending', []]]);
 
 it('keeps money that came when an earlier transaction of the same order is cancelled or given back', function (string $status, array $more, PaymentStatus $is) {
-    ($this->says)('capture', ['fraud_status' => 'challenge', 'transaction_id' => 'first'])->assertOk();
-    ($this->says)('settlement', ['transaction_id' => 'second', ...$more])->assertOk();
+    ($this->says)('capture', ['fraud_status' => 'challenge', 'transaction_id' => 'the-first'])->assertOk();
+    ($this->says)('settlement', ['transaction_id' => 'the-second', ...$more])->assertOk();
     $before = $this->payment->refresh()->toArray();
-    ($this->says)($status, ['transaction_id' => 'first'])->assertOk();
+    ($this->says)($status, ['transaction_id' => 'the-first'])->assertOk();
     expect($this->payment->refresh()->toArray())->toBe($before)->and($this->payment->status)->toBe($is)->and(Refund::left($this->payment))->toBeGreaterThan(0);
 })->with(['cancel', 'refund', 'chargeback'])->with(['for staff' => [['gross_amount' => '99000.00'], PaymentStatus::Review], 'settled' => [[], PaymentStatus::Paid]]);
 
@@ -257,12 +257,13 @@ it('waits for a person while Midtrans has doubts about a card', function (Closur
     'cancelled' => [fn ($test) => ($test->says)('cancel'), [PaymentStatus::Failed, InvoiceStatus::Open, false]],
 ]);
 
-it('takes no doubt of Midtrans for a customer whose proof was rejected', function () {
-    foreach (range(1, 2) as $ignored) {
-        ($this->says)('capture', ['fraud_status' => 'challenge']);
-        ($this->says)('deny', ['fraud_status' => 'deny']);
-    }
+it('counts a doubted card that Midtrans refused as a proof that was rejected, and no other refusal', function () {
+    ($this->says)('deny');
+    ($this->says)('expire');
     expect(Payment::query()->rejected()->count())->toBe(0);
+    ($this->says)('capture', ['fraud_status' => 'challenge', 'transaction_id' => 'another-one']);
+    ($this->says)('deny', ['fraud_status' => 'deny', 'transaction_id' => 'another-one']);
+    expect(Payment::query()->rejected()->count())->toBe(1);
 });
 
 it('never takes a capture that Midtrans refused for money', function () {
@@ -346,13 +347,13 @@ it('asks Midtrans to send it again when it can\'t be asked now, or this app isn\
 ]);
 
 it('finds a payment that Midtrans only knows by its own number, and none of another order', function () {
-    $this->midtrans->orders['hidden'] = ['transaction_id' => 'mt-9', 'order_id' => $this->reference, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'transaction_status' => 'settlement', 'status_code' => '200'];
+    $this->midtrans->orders['hidden'] = ['transaction_id' => 'mt-000009', 'order_id' => $this->reference, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'transaction_status' => 'settlement', 'status_code' => '200'];
     $message = $this->midtrans->message($this->reference);
-    $this->midtrans->orders['other'] = ['transaction_id' => 'mt-8', 'order_id' => 'other'] + $this->midtrans->orders['hidden'];
-    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-8'] + $message)->assertStatus(503);
+    $this->midtrans->orders['other'] = ['transaction_id' => 'mt-000008', 'order_id' => 'other'] + $this->midtrans->orders['hidden'];
+    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-000008'] + $message)->assertOk();
     expect(($this->is)()[0])->toBe(PaymentStatus::Pending);
 
-    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-9'] + $message)->assertOk();
+    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-000009'] + $message)->assertOk();
     expect(($this->is)()[0])->toBe(PaymentStatus::Paid);
 });
 
@@ -365,4 +366,23 @@ it('takes a test for no money once the app is in production', function () {
     // And who pays then gets a page of production.
     [$this->midtrans->host, $this->midtrans->key] = ['midtrans.com', 'Mid-server-not-a-real-key'];
     expect(Midtrans::open($this->invoice, 'https://kelas.example.com/back'))->toStartWith('https://app.midtrans.com/')->and($this->payment->refresh()->status)->toBe(PaymentStatus::Failed)->and($this->midtrans->asked())->toBe(['POST /snap/v1/transactions']);
+
+    // The money on the first is known as soon as the sandbox is back.
+    expect($this->payment->check_at)->not->toBeNull();
+    config(['sunrice-saas.midtrans.sandbox' => true, 'sunrice-saas.midtrans.server_key' => FakeMidtrans::KEY]);
+    [$this->midtrans->host, $this->midtrans->key] = ['sandbox.midtrans.com', FakeMidtrans::KEY];
+    $this->travel(1)->days();
+    $this->artisan('saas:midtrans');
+    expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true]);
 });
+
+it('refuses a body that is too large before anything looks at it', function (string $type) {
+    $server = ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json'];
+    $message = json_encode($this->midtrans->message($this->reference, ['transaction_status' => 'settlement', 'padding' => str_repeat('a', 65_536)]));
+    $this->call('POST', '/saas/midtrans', server: $server, content: $message)->assertStatus(413);
+    $this->call('POST', '/saas/midtrans', server: [...$server, 'CONTENT_LENGTH' => 70_000], content: '{}')->assertStatus(413);
+    $this->call('POST', '/saas/midtrans', server: $server, content: '{}')->assertForbidden();
+    expect($this->midtrans->asked)->toBe([]);
+    // The rest of the app decides about its own.
+    $this->call('POST', '/saas/something', server: $server, content: $message)->assertNotFound();
+})->with(['application/json', 'text/plain']);

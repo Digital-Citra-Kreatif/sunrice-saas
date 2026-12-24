@@ -88,3 +88,19 @@ it('gives one plan when a transfer is approved and Midtrans is paid at the same 
     expect($this->invoice->refresh()->status)->toBe(InvoiceStatus::Paid)->and(array_map(fn (Payment $one): string => $one->refresh()->status->value, [$this->transfer, $payment]))->toBeIn([['paid', 'review'], ['review', 'paid']])
         ->and(Subscription::query()->where('user_id', $this->olga->id)->sole()->ends_at->lessThan(now()->addDays(33)))->toBeTrue();
 });
+
+it('makes one payment of money that came a second time, while the first is settled and goes back', function () {
+    $payment = ($this->pay)('settlement');
+    Midtrans::check($payment);
+    $first = $this->midtrans->orders[$payment->reference];
+    $second = [...$first, 'transaction_id' => 'mt-second'];
+    $hear = function (array $answer) use ($payment): void {
+        $this->midtrans->orders = [$payment->reference => $answer];
+        Midtrans::check($payment);
+    };
+    $results = $this->race('saas_payments', $payment->id, [...array_fill(0, 5, fn () => $hear($second)), fn () => $hear(['transaction_status' => 'chargeback'] + $first), fn () => SettlePayment::run($this->transfer->id)]);
+
+    $made = Payment::query()->where('method', 'midtrans')->where('invoice_id', $this->invoice->id)->whereKeyNot($payment->id)->sole();
+    expect(array_unique($results))->toBe(['ok'])->and($made->status)->toBe(PaymentStatus::Review)->and(Midtrans::came($made))->toBeTrue()
+        ->and(Midtrans::isUnrecorded($payment->refresh()))->toBeTrue()->and($payment->details['midtrans']['transaction'])->toBe($first['transaction_id']);
+});

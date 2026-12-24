@@ -41,8 +41,8 @@ final class Customers
     }
 
     /**
-     * Plans that were paid and are over, and that stay because billing is
-     * off: staff decide about each, or turn it on again.
+     * Plans that were paid and are over, and that stay because nobody can pay
+     * for the next period: staff decide about each, or see to it that they can.
      *
      * @return Builder<Subscription>
      */
@@ -50,7 +50,7 @@ final class Customers
     {
         $over = now()->toImmutable()->utc();
 
-        return Subscription::query()->when(Subscription::holds(), fn (Builder $held) => $held->held()->where('ends_at', '<', $over), fn (Builder $none) => $none->whereRaw('1 = 0'));
+        return Subscription::query()->waits()->where('ends_at', '<', $over);
     }
 
     /**

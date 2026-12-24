@@ -111,7 +111,7 @@ it('stops when Midtrans is down, and goes on with the others next time', functio
     [$first, $second] = [($this->opened)('Olga'), ($this->opened)('Ben')];
     Exceptions::fake();
     $this->midtrans->down = $code;
-    expect(($this->follow)(6))->toBeFalse()->and($this->midtrans->asked)->toHaveCount(1);
+    expect(($this->follow)(6))->toBeFalse()->and($this->midtrans->asked)->toHaveCount($code === 401 ? 2 : 1); // Then once more about nothing: is it the key?
     Exceptions::assertReportedCount(1);
     Exceptions::assertReported(fn (MidtransException $e): bool => ! str_contains((string) $e, FakeMidtrans::KEY));
 
@@ -123,7 +123,7 @@ it('stops when Midtrans is down, and goes on with the others next time', functio
 it('asks about the others when one of them goes wrong', function () {
     [$first, $second] = [($this->opened)('Olga'), ($this->opened)('Ben')];
     Exceptions::fake();
-    $this->midtrans->orders[$first->reference] = ['transaction_id' => 'mt-9', 'order_id' => 'of-somebody-else', 'transaction_status' => 'settlement', 'status_code' => '200', 'gross_amount' => '100000.00', 'currency' => 'IDR'];
+    $this->midtrans->orders[$first->reference] = ['transaction_id' => 'mt-000009', 'order_id' => 'of-somebody-else', 'transaction_status' => 'settlement', 'status_code' => '200', 'gross_amount' => '100000.00', 'currency' => 'IDR'];
     $this->midtrans->is($second->reference, 'settlement');
     expect(($this->follow)(6))->toBeFalse()->and($second->refresh()->status)->toBe(PaymentStatus::Paid)->and($first->refresh()->status)->toBe(PaymentStatus::Pending)
         ->and($first->check_at->equalTo(now()->addHour()))->toBeTrue();
@@ -200,13 +200,12 @@ it('says whether the keys work, and never shows them', function (?int $down, boo
     expect($ok)->toBe($works)->and($said)->toContain($says)->toContain('Sandbox')->toContain('kelas-kita-')->toContain('https://kelas.example.com/saas/midtrans')->toContain('Its own')
         ->not->toContain(FakeMidtrans::KEY)->not->toContain(FakeMidtrans::SIGNATURE)->not->toContain('not-a-real')
         ->and($this->midtrans->asked())->toBe(['GET /v2/ID/status'])->and(Payment::query()->exists())->toBeFalse();
-})->with([[null, true, 'The server key works'], [401, false, 'It does not know the server key'], [403, false, 'may not ask for the status'], [0, false, 'Midtrans did not answer.']]);
+})->with([[null, true, 'The server key works'], [401, false, 'it does not know the server key. It can be of the other mode'], [403, false, 'may not ask for the status'], [0, false, 'Midtrans did not answer.']]);
 
 it('says so when a key can\'t work, without asking', function (array $config, string $says) {
     config($config);
     expect(Artisan::call('saas:midtrans --keys'))->toBe(1)->and((string) preg_replace('/\s+/', ' ', Artisan::output()))->toContain($says)->not->toContain('not-a-real')->and($this->midtrans->asked)->toBe([]);
 })->with([
     [['sunrice-saas.midtrans.server_key' => null], 'There is no server key'],
-    [['sunrice-saas.midtrans.server_key' => 'Mid-server-not-a-real-key'], 'This is a production key, and Midtrans is set to its sandbox.'],
     [['sunrice-saas.midtrans.sandbox' => false], 'This is a key of the sandbox, and Midtrans is set to production.'],
 ]);

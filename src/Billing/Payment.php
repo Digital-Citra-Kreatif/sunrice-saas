@@ -19,7 +19,7 @@ use Sunrice\Saas\Plans\Utc;
  * One attempt to pay an invoice. Only SettlePayment makes it paid.
  *
  * @phpstan-type Account array{bank: string, number: string, holder: string, instructions: string}
- * @phpstan-type Gateway array{sandbox: bool, until: string, token?: string, url?: string, status?: string, type?: string, transaction?: string, amount?: string, currency?: string, came?: bool}
+ * @phpstan-type Gateway array{sandbox: bool, until: string, token?: string, url?: string, status?: string, type?: string, transaction?: string, amount?: string, currency?: string, came?: bool, order?: string, refunded?: string, doubt?: 'card'|'lost'|'unknown', unrecorded?: string, claimed?: 'pending'|'paid', said?: string, heard?: string, took?: int}
  * @phpstan-type Details array{account?: Account, message?: string, midtrans?: Gateway}
  *
  * @property int $id
@@ -33,7 +33,7 @@ use Sunrice\Saas\Plans\Utc;
  * @property string|null $proof_path
  * @property Details $details the account they were shown, the page and the status at Midtrans, and what staff say to them
  * @property int|null $reviewed_by
- * @property CarbonImmutable|null $reviewed_at
+ * @property CarbonImmutable|null $reviewed_at when it was decided: by a person, or by Midtrans about one that waited
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $check_at when to ask Midtrans again. Null when nothing can come of it any more, and for a transfer
  * @property Carbon|null $created_at
@@ -73,7 +73,8 @@ final class Payment extends Model
     }
 
     /**
-     * Those that a person has to look at.
+     * Those that a person has to look at, and money that came and isn't
+     * settled yet: nobody should pay a second time meanwhile.
      *
      * @param  Builder<self>  $query
      * @param  mixed  $user  only of this one, by their key
@@ -81,13 +82,32 @@ final class Payment extends Model
      */
     public function scopeWaiting(Builder $query, mixed $user = null): Builder
     {
-        return $query->where('status', PaymentStatus::Review)
+        return $query->where(fn (Builder $any) => $any->where('status', PaymentStatus::Review)->orWhere(fn (Builder $came) => $came->where('status', PaymentStatus::Pending)->where('details->midtrans->came', true)))
             ->when($user !== null, fn (Builder $theirs) => $theirs->of($user));
     }
 
+    /** The same of one. */
+    public function waits(): bool
+    {
+        return $this->status === PaymentStatus::Review || ($this->status === PaymentStatus::Pending && Midtrans::came($this));
+    }
+
     /**
-     * Those that a person looked at, and that were not what they said. One of
-     * which the money went back isn't.
+     * Those of them that hold what somebody has: they have done their part.
+     * Money that came a second time is no part of that.
+     *
+     * @param  Builder<self>  $query
+     * @param  mixed  $user  only of this one, by their key
+     * @return Builder<self>
+     */
+    public function scopeHolding(Builder $query, mixed $user = null): Builder
+    {
+        return $query->waiting($user)->whereNull('details->midtrans->order');
+    }
+
+    /**
+     * Those that somebody looked at, here or at Midtrans, and that were not
+     * what they said. One of which the money went back isn't.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -95,6 +115,31 @@ final class Payment extends Model
     public function scopeRejected(Builder $query): Builder
     {
         return $query->where('status', PaymentStatus::Failed)->whereNotNull('reviewed_at');
+    }
+
+    /**
+     * Those that something came of: a proof, money, or a decision. Also
+     * money that could not be settled yet. The ways to pay that they didn't
+     * take say nothing.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeHappened(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $any) => $any->whereIn('status', [PaymentStatus::Review, PaymentStatus::Paid, PaymentStatus::Refunded])->orWhereNotNull('reviewed_at')->orWhere('details->midtrans->came', true));
+    }
+
+    /**
+     * Those of which money went back at Midtrans, and staff have yet to
+     * record it.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeUnrecorded(Builder $query): Builder
+    {
+        return $query->where('status', PaymentStatus::Paid)->where('method', Midtrans::METHOD)->whereNotNull('details->midtrans->unrecorded');
     }
 
     /**

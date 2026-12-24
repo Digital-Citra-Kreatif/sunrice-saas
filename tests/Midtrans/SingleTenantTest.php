@@ -115,3 +115,17 @@ it('has the address for messages, and no other page', function () {
     $this->post("/app/invoices/{$this->invoice->id}/midtrans")->assertNotFound();
     expect($this->midtrans->asked)->toBe([]);
 });
+
+it('tells the seller when money of a plan goes back, and lists it', function () {
+    $this->midtrans->is($this->payment->reference, 'settlement');
+    Midtrans::check($this->payment);
+    ($this->turn)(false);
+    $this->midtrans->is($this->payment->reference, 'chargeback');
+    $this->postJson('/saas/midtrans', $this->midtrans->message($this->payment->reference))->assertOk();
+    Notification::assertSentOnDemand(MidtransMail::class, function (MidtransMail $mail, array $channels, object $to): bool {
+        $text = html_entity_decode((string) $mail->toMail()->render());
+
+        return $to->routes === ['mail' => 'billing@example.com'] && $mail->shouldSend($to) && str_contains($text, 'went back') && str_contains($text, '100,000') && str_contains($text, $this->payment->reference) && str_contains($text, 'no customer area');
+    });
+    expect(($this->said)('saas:off'))->toContain("Money that went back at Midtrans, and nobody recorded 1 {$this->invoice->number}");
+});

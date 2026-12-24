@@ -395,20 +395,25 @@ final class StaffChanges
             Payment::query()->whereKey($seen->id)->value('status') === PaymentStatus::Review || $refuse();
             if ($seen->method === Midtrans::METHOD) {
                 // Whether it is there, Midtrans says. Here is decided what it is for.
-                Midtrans::came($seen->refresh()) || throw ValidationException::withMessages(['note' => __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $came = Midtrans::came($seen->refresh());
+                // Unless it can't say so any more: then they end it.
+                $came || (! $approve && Midtrans::isStuck($seen)) || throw ValidationException::withMessages(['note' => Midtrans::isStuck($seen) ? __('Midtrans can\'t say that this was paid, so it can\'t be approved. Reject it.') : __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $approve && ! Midtrans::isOwnMode($seen) && throw ValidationException::withMessages(['note' => __('This payment is of the other mode of Midtrans: a test is no real money. It can\'t be approved.')]);
                 $approve && Midtrans::wentBack($seen) && throw ValidationException::withMessages(['note' => __('Midtrans says that this money went back, so it can\'t be approved. Record here that it went back.')]);
-                $approve || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
+                $approve || ! $came || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
             }
             $decide = fn (Payment $payment): Payment => $payment->forceFill([
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
             ]);
+            // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
+            $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
             if ($approve) {
-                // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
-                $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
-                SettlePayment::run($seen->id, $decide, $if) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
+                ($if !== null && Midtrans::replaced($seen) !== null ? SettlePayment::replace($seen->id, $decide, $if) : SettlePayment::run($seen->id, $decide, $if)) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
             } else {
                 Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
-                $payment = $decide(Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail());
+                $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+                $if === null || $if($payment) || $refuse();
+                $decide($payment);
                 $proof = $payment->proof_path;
                 $payment->forceFill(['status' => PaymentStatus::Failed, 'proof_path' => null])->save();
                 DB::afterCommit(function () use ($proof, $payment, $customer): void {
@@ -487,7 +492,7 @@ final class StaffChanges
     {
         StaffPermission::Refund->require($staff);
 
-        return ($input['end'] ?? false) === true && Refund::has($payment) === 'now' ? Excess::of($payment->invoice->user_id, instead: (new Allowance($payment->invoice->user_id))->with([])) : [];
+        return ($input['end'] ?? false) === true && in_array(Refund::has($payment), ['now', 'credit'], true) ? Excess::of($payment->invoice->user_id, instead: (new Allowance($payment->invoice->user_id))->with([])) : [];
     }
 
     /**

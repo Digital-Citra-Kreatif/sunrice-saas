@@ -342,10 +342,10 @@ it('also renews a plan that staff gave until a day, and none without an end', fu
     expect(Invoice::query()->where('user_id', $ben->id)->sole()->total)->toBe(40_000)->and(Invoice::query()->where('user_id', $sue->id)->exists())->toBeFalse();
 });
 
-it('makes one in grace that began before there was billing, and none while there is no way to pay', function () {
+it('makes none while there is no way to pay, and one in grace once there is', function () {
     billing(['bankTransfer' => false]);
     ($this->tick)('2027-02-21 08:00', '2027-03-01 08:00');
-    expect(Invoice::query()->count())->toBe(1)->and(($this->has)()[0])->toBe('grace');
+    expect(Invoice::query()->count())->toBe(1)->and(($this->has)())->toBe(['active', '2027-02-28']);
     ($this->mails)();
     billing();
     ($this->tick)('2027-03-02 08:00');

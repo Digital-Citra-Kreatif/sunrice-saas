@@ -58,7 +58,7 @@ final class PaymentMail extends CustomerMail
             : $this->message(__('About your payment of :number', $words))
                 ->line($say('We could not accept your payment of :amount for invoice :number.'))
                 ->lines($why)
-                ->line(Transfers::takesProof($invoice, $payment) ? __('Open the invoice to send another proof.') : __('Ask us about it: :email', ['email' => $invoice->seller['email']]));
+                ->line($payment->method === Transfers::METHOD && Transfers::takesProof($invoice, $payment) ? __('Open the invoice to send another proof.') : __('Ask us about it: :email', ['email' => $invoice->seller['email']]));
 
         return $mail->action(__('Open the invoice'), $this->url('invoices.show', ['invoice' => $invoice->id]));
     }
