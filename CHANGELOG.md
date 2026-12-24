@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 (2026-12-25)
 
 - **`Saas::only()`** holds a piece of code to one workspace, or to chosen things in it: `Saas::only($workspace, ['sites' => [12, 15]], fn () => …)`.
   It can only take away: what somebody may not do, they still may not. It is for a tool or a call that acts for a person in one place. See "In your own code" in the README.
   Nothing changes for apps that don't use it, and there is nothing to migrate.
+- A picture with a side of more than 16,000 points is refused, as proof of payment and in packages that use `PrivateFiles`.
+- The last two lines of each mail, which come from Laravel, are Indonesian too for who reads Indonesian.
 
 ## 0.4.1 (2026-12-25)
 
