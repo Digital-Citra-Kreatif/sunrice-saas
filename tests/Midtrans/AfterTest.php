@@ -170,6 +170,17 @@ it('makes money that comes a second time for an order a payment of its own, once
     expect($second->refresh()->status)->toBe(PaymentStatus::Refunded);
 })->with(['the first is settled' => [[]], 'the first waits for staff' => [['gross_amount' => '99000.00']]]);
 
+it('hears of second money also when a part or all of it went back already', function (string $status, array $more, ?string $refunded) {
+    ($this->says)('settlement');
+    [$before, $sent] = [$this->payment->refresh()->toArray(), ($this->sent)()];
+    ($this->saysOther)($status, $more);
+    ($this->saysOther)($status, $more);
+
+    $second = Payment::query()->where('method', 'midtrans')->whereKeyNot($this->payment->id)->sole();
+    expect($this->payment->refresh()->toArray())->toBe($before)->and(($this->sent)())->toBe($sent + 1)->and($second->status)->toBe(PaymentStatus::Review)
+        ->and($second->details['midtrans']['refunded'] ?? null)->toBe($refunded)->and($second->details['midtrans'])->toHaveKey('unrecorded');
+})->with([['partial_refund', ['refund_amount' => '30000.00'], '30000.00'], ['partial_chargeback', [], null], ['refund', [], null], ['chargeback', [], null]]);
+
 it('finds the one that it knows when Midtrans answers about another of the same order', function () {
     ($this->says)('settlement');
     $this->midtrans->orders = ['x' => ['transaction_id' => 'mt-0', 'transaction_status' => 'chargeback', 'order_id' => $this->payment->reference] + $this->midtrans->orders[$this->payment->reference]]

@@ -47,6 +47,9 @@ final class Midtrans
     /** A part of it is. */
     private const PARTIAL = ['partial_refund', 'partial_chargeback'];
 
+    /** The money came, and all or a part of it is gone again. */
+    private const BACK = ['refund', 'chargeback', ...self::PARTIAL];
+
     /** The other words for one that has no money, or none yet. */
     private const KNOWN = ['pending', 'deny', 'failure', 'expire'];
 
@@ -455,15 +458,16 @@ final class Midtrans
             $came = $isMoney && in_array($fraud, [null, 'accept'], true);
             $isDoubted = $isMoney && $fraud === 'challenge';
             $isRefused = in_array($status, ['deny', 'failure'], true);
-            $wentBack = in_array($status, ['refund', 'chargeback', ...self::PARTIAL], true);
+            $wentBack = in_array($status, self::BACK, true);
             // What was doubted before and is refused now ends it too: they pay in another way.
             $isGone = in_array($status, ['expire', 'cancel'], true) || ($isMoney && $fraud === 'deny') || ($isRefused && $payment->status === PaymentStatus::Review);
 
             // Once it came, only this takes it away again, for the same transaction. Another answer was slow, and is from before.
             $isTaken = $wentBack || $status === 'cancel';
             $isOther = isset($was['transaction']) && ! in_array($said('transaction_id'), [null, $was['transaction']], true);
-            if (self::came($payment) && $came && $isOther) {
-                self::another($payment, $now);
+            if (self::came($payment) && ($came || $wentBack) && $isOther) {
+                // Also when we hear of it only after a part went back: the rest is still there.
+                self::another($payment, [...array_diff_key($now, ['refunded' => 1, 'unrecorded' => 1]), ...($back === null ? [] : ['refunded' => $back]), ...($wentBack ? ['unrecorded' => now()->toIso8601String()] : [])]);
 
                 return false;
             }
@@ -570,7 +574,7 @@ final class Midtrans
         if (self::second($first, $now['transaction'] ?? '') !== null) {
             return;
         }
-        unset($now['token'], $now['url'], $now['unrecorded'], $now['refunded'], $now['doubt']);
+        unset($now['token'], $now['url'], $now['doubt']);
         $payment = Payment::for($first->invoice, self::METHOD, ['midtrans' => [...$now, 'order' => self::order($first), 'came' => true]]);
         $payment->forceFill(['amount' => $first->amount, 'currency' => $first->currency, 'status' => PaymentStatus::Review])->save();
         DB::afterCommit(fn () => self::tell($payment));
@@ -583,12 +587,15 @@ final class Midtrans
             ->first(fn (Payment $other): bool => (self::gateway($other)['order'] ?? null) === $first->reference && (self::gateway($other)['transaction'] ?? null) === $transaction);
     }
 
-    /** @param  array<mixed>|null  $answer */
+    /**
+     * @param  array<mixed>|null  $answer
+     * @return bool whether its money came, also when it went back since
+     */
     private static function isMoney(?array $answer): bool
     {
         $said = fn (string $key): ?string => is_string($answer[$key] ?? null) ? strtolower($answer[$key]) : null;
 
-        return in_array($said('transaction_status'), ['settlement', 'capture'], true) && in_array($said('fraud_status'), [null, 'accept'], true);
+        return in_array($said('transaction_status'), self::BACK, true) || (in_array($said('transaction_status'), ['settlement', 'capture'], true) && in_array($said('fraud_status'), [null, 'accept'], true));
     }
 
     /**
