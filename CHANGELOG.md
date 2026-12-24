@@ -68,5 +68,12 @@
   their links start with `APP_URL`. A name that looks like an address is not in them.
 - Settings → Access can close making workspaces, inviting and transfer for customers. It is then refused on the server
   too, and open invitations and offers stop working.
+- `CustomerTool`, the only kind of tool the AI access of the customer panel takes. It has one resource and one
+  ability, and does what the person of the token may do with that resource at that moment. A read-only token
+  changes nothing. No tool deletes for good.
+- `CustomerLink`: a link to one record, for one person, that works for an hour and at most a week. They sign in, and
+  still have to be allowed. For anyone else it is a page that doesn't exist.
+- `Isolation::panel()` asks these tools and links as everybody too, and fails for one that never ran.
+- Who signs in without going anywhere lands in the customer panel: `/account` opens it.
 - Texts in Indonesian, the staff screens included.
 - The MIT licence is included as a file.

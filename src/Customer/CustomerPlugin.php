@@ -5,19 +5,24 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Customer;
 
 use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use LogicException;
+use ReflectionClass;
 use ReflectionMethod;
 use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\BelongsToWorkspace;
 use Sunrice\Saas\CustomerResource;
+use Sunrice\Saas\CustomerTool;
+use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Customer\InvitationController;
 use Sunrice\Saas\Http\Customer\PeopleController;
 use Sunrice\Saas\Http\Customer\UsageController;
 use Sunrice\Saas\Http\Customer\WorkspacesController;
 use Sunrice\Saas\SaasPlugin;
+use Sunrice\Saas\Workspaces\EntityAbility;
 
 /**
  * The pages every customer has: their workspaces, and what they use.
@@ -48,6 +53,9 @@ final class CustomerPlugin extends BasePlugin
         app()->booted(function () use ($panel): void {
             foreach ($panel->getResources() as $resource) {
                 self::check($resource->class);
+            }
+            foreach ($panel->getTools() as $tool) {
+                self::checkTool($tool);
             }
         });
     }
@@ -95,6 +103,28 @@ final class CustomerPlugin extends BasePlugin
                     $refuse("{$model} isn't an entity, so it needs {$a} {$method}() of its own");
                 }
             }
+        }
+    }
+
+    /** @param  class-string  $class */
+    private static function checkTool(string $class): void
+    {
+        $refuse = fn (string $why) => throw new LogicException("The tool {$class} can't be in the customer panel: {$why}.");
+
+        if (! is_subclass_of($class, CustomerTool::class)) {
+            $refuse('it has to extend '.CustomerTool::class);
+        }
+        self::check($class::resource());
+        $ability = $class::ability();
+        if ($ability === EntityAbility::ForceDelete) {
+            $refuse('AI agents never delete for good');
+        }
+        if ($ability === EntityAbility::Delete && Entity::trashColumn(new ($class::resource()::model())) === null) {
+            $refuse('its model has no trash, so it would delete for good');
+        }
+        $reads = in_array($ability, [EntityAbility::View, EntityAbility::Export], true);
+        if ($reads !== ((new ReflectionClass($class))->getAttributes(IsReadOnly::class) !== [])) {
+            $refuse($reads ? "\"{$ability->value}\" only reads, so mark it #[IsReadOnly]" : "\"{$ability->value}\" changes something, so it isn't #[IsReadOnly]");
         }
     }
 }

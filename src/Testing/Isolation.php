@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -147,25 +148,47 @@ final class Isolation
      *
      *     ->panel(input: ['sites' => fn () => ['name' => Str::random()]], covered: ['reports.*'])
      *
+     * Tools for AI agents and links (CustomerLink) are asked too, a link with
+     * every method of its route. A tool gets the id as "id", its workspace as
+     * "workspace_id", and the input for a new one. If it takes anything else,
+     * give that by the name of the tool, and this fails when something is left
+     * out. For a link, give what its form sends:
+     *
+     *     'tools.copy_site' => fn (int|string $id) => ['id' => $id, 'from' => $id, 'title' => Str::random()],
+     *     'tools.file_note' => fn (int|string $id, Closure $other) => ['id' => $id, 'folder' => $other('folders')],
+     *     'sites.upload' => fn () => ['text' => 'A backup'],
+     *
+     * The id is of one in the same workspace as what $other gives: the key of
+     * another entity type. Each id is then replaced by one of another
+     * workspace, and each text by one that another workspace has.
+     *
      * What never ran proves nothing, so this fails for an entity without valid
      * input, and for whatever is refused to everyone who may do it. An action
      * is asked about one in use and one that is switched off, or about one in
      * the trash if it is for that; what its form needs goes in $input as well.
      * The message has the name to put in $covered when it can't run here.
      *
-     * Every answer is searched for the marker, so what shows another workspace
-     * without a text of it isn't seen. Nor can this see:
+     * Every answer is searched for the marker. Pages, the list of tools, and
+     * tools and links that only read, are asked again when there is one more
+     * workspace, and have to answer the same, in any order: so a count or an
+     * id is found there. What this can't see:
      *
-     * - what is in $covered, and that is every resource that is no entity
+     * - a count or an id of another workspace, in the answer of what writes
+     * - what is in $covered, and that is every resource that is no entity,
+     *   with its tools and links
      * - a route of the app that isn't in the panel, such as a download
      * - a change in another table of the app: it watches the workspaces, their
      *   people and the entities
      * - an action that forgot its ability: that is Sunrice Admin's "update",
-     *   and it is tested as if that was meant
+     *   and it is tested as if that was meant. So is a tool or link with the
+     *   wrong one
      * - what an action only does for one that staff or a limit switched off
      * - what a field tells whose text the marker isn't in
+     * - what an argument of a tool tells when it is inside another one, isn't
+     *   in the schema(), or doesn't take a text such as the one of the entity
+     * - what the form of a link or an action tells of such a text
      *
-     * @param  array<string, Closure(): array<string, mixed>>  $input  valid values for a new one, by entity type
+     * @param  array<string, (Closure(): array<string, mixed>)|(Closure(int|string): array<string, mixed>)|(Closure(int|string, Closure(string): (int|string)): array<string, mixed>)>  $input  valid values for a new one, by entity type, and what a tool or link gets, by name
      * @param  list<string>  $covered
      */
     public function panel(array $input = [], array $covered = []): self
@@ -184,6 +207,8 @@ final class Isolation
             Assert::assertSame($ability instanceof EntityAbility, isset($this->entities[$of]), "The action \"{$name}\" needs an entity type with an EntityAbility, and only then.");
         }
 
+        $clock = Date::getTestNow();
+        Date::setTestNow($clock ?? Date::now()); // An answer with the time in it is the same when it is asked again.
         DB::beginTransaction();
         try {
             $ours = $this->workspace('ours');
@@ -198,9 +223,10 @@ final class Isolation
                 $this->assertFinds($who, $user, $role, $ours, $theirs);
                 $this->assertActions($who, $user, $role, $ours, $theirs);
             }
-            $this->panel?->assert($actors, $ours, $theirs);
+            $this->panel?->assert($actors, $ours, $theirs, fn (): array => $this->workspace('more'));
         } finally {
             DB::rollBack();
+            Date::setTestNow($clock);
         }
     }
 

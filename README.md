@@ -34,7 +34,48 @@ final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
 
 Each resource extends `CustomerResource`, which narrows its query to what the person may see and checks their role. `scope()` and `allowed()` can only narrow that further. Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
 
-Add this test. It asks every route of the panel as everybody, and fails for one without a case:
+### Tools for AI agents, and links
+
+Customers can connect an AI agent when the panel has tools: `$panel->aiAccess()->tools(RenameSite::class)`. Every tool extends `CustomerTool`, and names its resource and what it does with it. `find()` and `records()` give only what the person may do that with:
+
+```php
+#[Description('Rename a site.')]
+final class RenameSite extends CustomerTool
+{
+    protected string $name = 'rename_site';
+
+    public static function resource(): string { return SiteResource::class; }
+
+    public static function ability(): EntityAbility { return EntityAbility::Update; }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return ['id' => $schema->integer()->required(), 'name' => $schema->string()->required()];
+    }
+
+    protected function run(Request $request): Response
+    {
+        $site = $this->find($request->get('id'));
+        $site->update($request->validate(['name' => ['required', 'string', 'max:255']]));
+
+        return $this->json(['name' => $site->name]);
+    }
+}
+```
+
+A link to one record, such as a download, is for one person and a while. They sign in to use it:
+
+```php
+$panel->routes(fn () => CustomerLink::guard(
+    Route::get('sites/{record}/backup', DownloadBackup::class)->name('sites.backup'), SiteResource::class, EntityAbility::View,
+));
+
+CustomerLink::to('sites.backup', $site, $user, minutes: 30);
+```
+
+### The test
+
+Add this test. It asks every route, tool and link of the panel as everybody, and fails for one without a case:
 
 ```php
 Isolation::make()
