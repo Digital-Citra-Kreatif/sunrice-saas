@@ -49,11 +49,13 @@ final class Refund
             $price = $invoice->tax_included ? $amount : (int) ceil($amount * 10_000 / (10_000 + $invoice->tax_rate));
             $invoice->forceFill(['worth' => max(0, $invoice->worth - $price)])->save();
         }
+        $isOver = $payment->status === PaymentStatus::Paid && self::has($payment) === null;
         $payment->refunded_amount += $amount;
         if ($payment->refunded_amount === $payment->amount) {
             $payment->status = PaymentStatus::Refunded;
         }
         $payment->save();
+        $isOver && Credit::undo($invoice->id);
 
         return $payment;
     }

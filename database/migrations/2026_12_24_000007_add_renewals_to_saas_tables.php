@@ -15,6 +15,7 @@ return new class extends Migration
             $table->unsignedBigInteger('credit')->default(0); // for days that were paid and not used, taken off the price
             $table->unsignedBigInteger('worth')->default(0); // what its period was given for, credit included: the price, once it is paid
             $table->unsignedBigInteger('credited')->default(0); // how much of its total went to a later one
+            $table->json('credits')->nullable(); // which ones its own credit came from, and how much of the total of each
             $table->unsignedTinyInteger('reminded')->default(0); // the last mail about paying it
         });
 
@@ -32,7 +33,7 @@ return new class extends Migration
             $table->dropColumn('paid_until');
         });
         Schema::table('saas_invoices', function (Blueprint $table): void {
-            $table->dropColumn(['renews', 'credit', 'worth', 'credited', 'reminded']);
+            $table->dropColumn(['renews', 'credit', 'worth', 'credited', 'credits', 'reminded']);
         });
     }
 };

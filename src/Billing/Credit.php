@@ -63,11 +63,35 @@ final class Credit
         foreach ($left === 0 ? [] : self::of($plan, $to->currency, $to->tax_rate, $to->tax_included) as ['invoice' => $from, 'amount' => $amount]) {
             $given = min($left, $amount);
             $left -= $given;
-            $from->credited += intdiv($given * self::gross($to->tax_rate, $to->tax_included), 10_000);
+            $money = intdiv($given * self::gross($to->tax_rate, $to->tax_included), 10_000);
+            $from->credited += $money;
             $from->save();
+            $to->credits = ($to->credits ?? []) + [$from->id => $money];
         }
 
         return $left;
+    }
+
+    /**
+     * The other way round, for one whose plan is over: when all of its money
+     * went back, nothing was bought with its credit. So that is money of the
+     * invoices it came from again, and can go back too. One of those can have
+     * been given back before, and then its own credit follows.
+     */
+    public static function undo(int $invoice): void
+    {
+        $to = Invoice::query()->whereKey($invoice)->lockForUpdate()->firstOrFail();
+        // Not one that nobody approved: that was never the money for it.
+        if (Payment::query()->where('invoice_id', $invoice)->whereNotNull('paid_at')->where('status', PaymentStatus::Refunded)->doesntExist()) {
+            return;
+        }
+        $credits = $to->credits ?? [];
+        $to->forceFill(['worth' => 0, 'credits' => null])->save();
+        foreach ($credits as $id => $money) {
+            $from = Invoice::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            $from->forceFill(['credited' => $from->credited - $money])->save();
+            self::undo($id);
+        }
     }
 
     /** The days of a period. One that starts now, starts after today. */

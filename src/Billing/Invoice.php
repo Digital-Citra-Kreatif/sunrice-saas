@@ -36,6 +36,7 @@ use Sunrice\Saas\Plans\Utc;
  * @property int $credit
  * @property int $worth what its period was given for, as its price counts: with what was credited on it. Zero until it is paid
  * @property int $credited how much of the total went to a later invoice
+ * @property array<int, int>|null $credits what its credit took of the total of others, by their id. Null when that is undone, and until it is paid
  * @property int $reminded the last of the mails about it, as Renewals numbers them
  * @property string $currency
  * @property int $subtotal
@@ -54,10 +55,10 @@ use Sunrice\Saas\Plans\Utc;
 final class Invoice extends Model
 {
     /** What moves on. All the rest is as it was issued. */
-    private const MOVES = ['status', 'period_start', 'period_end', 'paid_at', 'voided_at', 'worth', 'reminded', 'paused_at', 'updated_at'];
+    private const MOVES = ['status', 'period_start', 'period_end', 'paid_at', 'voided_at', 'worth', 'credits', 'reminded', 'paused_at', 'updated_at'];
 
-    /** And of one that is paid: its period can start later, and what is left of that can be credited. */
-    private const MOVES_PAID = ['period_start', 'period_end', 'worth', 'credited', 'updated_at'];
+    /** And of one that is paid: its period can start later, and what is left of that can be credited, until that is undone. */
+    private const MOVES_PAID = ['period_start', 'period_end', 'worth', 'credited', 'credits', 'updated_at'];
 
     protected $table = 'saas_invoices';
 
@@ -65,7 +66,7 @@ final class Invoice extends Model
 
     protected $casts = [
         'user_id' => 'integer', 'product_id' => 'integer', 'status' => InvoiceStatus::class, 'interval' => Interval::class,
-        'product' => 'array', 'customer' => 'array', 'seller' => 'array', 'lines' => 'array',
+        'product' => 'array', 'customer' => 'array', 'seller' => 'array', 'lines' => 'array', 'credits' => 'array',
         'subtotal' => 'integer', 'tax_rate' => 'integer', 'tax_included' => 'boolean', 'tax' => 'integer', 'total' => 'integer',
         'renews' => 'boolean', 'credit' => 'integer', 'worth' => 'integer', 'credited' => 'integer', 'reminded' => 'integer',
         'period_start' => Utc::class, 'period_end' => Utc::class, 'issued_at' => Utc::class, 'due_at' => Utc::class, 'paused_at' => Utc::class, 'paid_at' => Utc::class, 'voided_at' => Utc::class,

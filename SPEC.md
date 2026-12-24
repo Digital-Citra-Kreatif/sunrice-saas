@@ -442,9 +442,10 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 | `credit` | what came off the price for days that were paid and not used (section 6.4). It is one of the lines too |
 | `worth` | what the period has cost, credit included, once it is paid. Whoever leaves early gets a part of this |
 | `credited` | how much of it was given back as credit on later invoices |
+| `credits` | JSON: which invoices its own `credit` came from, and how much money of each. Written when it is paid, null when that is undone (section 6.4) |
 | `reminded` | the last mail that was sent about it: 1 issued, 2 ends soon, 3 grace, 4 last day of grace |
 
-An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. `due_at` can change only when it was paused (section 2.3). Of a paid one only its period, its `worth` and what was `credited` can still change. It refuses to be deleted.
+An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. `due_at` can change only when it was paused (section 2.3). Of a paid one only its period, its `worth`, and what was `credited` and from which (`credits`) can still change. It refuses to be deleted.
 
 **`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that, or becomes refunded. The model refuses anything else.
 
@@ -638,6 +639,7 @@ So the three always add up, and a total is never something else than what was as
 **What can go back.** What was paid, less what went back before, and less what was given as credit on a later invoice: nobody has the same money twice. So of a payment that was used for an upgrade staff can record only the rest.
 
 - All or a part, more than once. Two colleagues who record the same one at once: the second is refused, since the form says what it had seen.
+- **A plan that was bought with credit.** When all of its money went back and the plan is over, nothing was bought with that credit. So the invoices that it came from can go back too, by exactly what was taken from each: it is written down when the credit is given (`credits`). Staff first record the refund of the last payment and end the plan, and then go to the payment before it. After more upgrades that is one step at a time. It doesn't matter whether the plan ends with the refund or later by staff. While it goes on, or a part of the money is still here, nothing changes: they have what the credit bought.
 - What went back lowers what the period has cost, and so the credit of an upgrade. An upgrade whose invoice was made before that gives a shorter period, as with any credit that is not there any more.
 - **What becomes of the plan** is asked whenever they still have what was paid for, and has no answer filled in. The plan stays, or ends now, and then the form says first what goes out of use. When it paid for the period after this one: that stays, or doesn't come. Then the plan is cancelled too, so that no invoice asks for it again.
 - A payment in `review` can go back too: a second one, or one for a void invoice. Then all of it, and nothing is given for it. An invoice that is still open can be paid with another transfer.

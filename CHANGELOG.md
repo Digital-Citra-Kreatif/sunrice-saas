@@ -40,6 +40,7 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
   their own on the invoice, and come off the price. The new period starts when it is paid.
 - **Refunds.** You send the money back in your bank, and record on the page of the payment that it went: all or a part, never more than
   was paid. The form asks whether the plan ends. It needs `saas.payments.refund` and a reason, and the customer gets a mail.
+  After an upgrade, begin with the last payment: once all of it went back and its plan is over, the one before it can go back too.
 - Staff can make an invoice for a plan on the page of a customer (`saas.invoices.create`), and make an open one void
   (`saas.invoices.void`). Each needs a reason, and nobody does it for themselves. An invoice has a page of its own with its payments,
   and customers see what came of each payment.
