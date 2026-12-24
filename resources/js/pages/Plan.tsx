@@ -7,6 +7,8 @@ import { day, useImpact, Warning, type Impact } from '../form';
 import { amount, money, onOff, type Included } from '../state';
 
 interface Mine {
+    /** The id of the product. */
+    product: number;
     name: string; interval: string; status: string; end: string | null; graceEnd: string | null;
     /** Its end has passed, and what follows starts within minutes. */
     over: boolean;
@@ -85,7 +87,7 @@ export default function Plan({ url, version, plan, has, lost, products, may, lab
                         {paid && <p className="saas:text-sm saas:text-muted-foreground"><Ask contact={contact} /></p>}
                     </div>
                     <div className="saas:grid saas:gap-4 saas:sm:grid-cols-2 saas:xl:grid-cols-3">
-                        {products.map((product) => <Offer key={product.id} product={product} readOnly={impersonating} onChoose={(what, interval) => setChoice({ what, product, interval })} />)}
+                        {products.map((product) => <Offer key={product.id} product={product} mine={plan?.product === product.id} readOnly={impersonating} onChoose={(what, interval) => setChoice({ what, product, interval })} />)}
                     </div>
                 </section>
             )}
@@ -137,7 +139,7 @@ function Ask({ contact }: { contact: Props['contact'] }) {
 
 const cost = (price: number, interval: string, currency: string) => (price === 0 ? t('Free') : interval === 'year' ? t(':price a year', { price: money(price, currency) }) : t(':price a month', { price: money(price, currency) }));
 
-function Offer({ product, readOnly, onChoose }: { product: Product; readOnly: boolean; onChoose: (what: What, interval: string) => void }) {
+function Offer({ product, mine, readOnly, onChoose }: { product: Product; mine: boolean; readOnly: boolean; onChoose: (what: What, interval: string) => void }) {
     const { options, prices, currency } = product;
     const label = (what: What, interval: string) => {
         const said = what === 'trial' ? t('Try it for :count days', { count: product.trialDays }) : what === 'start' ? t('Take this plan') : t('Take it after this period');
@@ -148,7 +150,10 @@ function Offer({ product, readOnly, onChoose }: { product: Product; readOnly: bo
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="saas:[overflow-wrap:anywhere]">{product.name}</CardTitle>
+                <CardTitle className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
+                    <span className="saas:[overflow-wrap:anywhere]">{product.name}</span>
+                    {mine && <Badge variant="secondary">{t('Your plan')}</Badge>}
+                </CardTitle>
                 <div className="saas:font-medium">{[...new Set(prices.map(({ price, interval }) => cost(price, interval, currency)))].map((said) => <p key={said}>{said}</p>)}</div>
                 {product.description && <CardDescription className="saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{product.description}</CardDescription>}
             </CardHeader>

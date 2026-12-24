@@ -231,7 +231,7 @@ describe('a trial', function () {
     it('gives back what they had for nothing', function () {
         ($this->send)('start', $this->basic);
         ($this->send)('trial', $this->studio)->assertSessionHasNoErrors();
-        $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('plan.then', 'next')->where('plan.next', ['name' => 'Basic', 'free' => true])->where('may.keep', true));
+        $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('plan.product', $this->studio->id)->where('plan.then', 'next')->where('plan.next', ['name' => 'Basic', 'free' => true])->where('may.keep', true));
         ($this->tick)('2027-01-25 00:00');
         expect(($this->now)())->toBe(['Basic', 'active', '2027-02-24', null, 0])->and(Saas::for($this->olga)->limit('sites'))->toBe(2);
     });

@@ -62,7 +62,7 @@ final class OwnPlan
         return [
             'version' => Subscription::version($plan),
             'plan' => ! $runs ? null : [
-                'name' => Product::query()->find($plan->product_id)?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
+                'product' => $plan->product_id, 'name' => Product::query()->find($plan->product_id)?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
                 'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(),
                 'then' => $plan->then($grace), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
                 'next' => $next === null ? null : ['name' => $next->name, 'free' => $next->price($plan->next_interval ?? $plan->interval) === 0],
