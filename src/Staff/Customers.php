@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Readiness;
 
 /**
@@ -50,12 +51,34 @@ final class Customers
      */
     public static function search(Builder $query, string $text, array $columns = ['name', 'email']): Builder
     {
-        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $text).'%';
+        $like = self::like($text);
 
         return $query->where(function (Builder $any) use ($columns, $like): void {
             foreach ($columns as $column) {
                 $any->orWhereRaw("{$column} like ? escape '!'", [$like]);
             }
         });
+    }
+
+    private static function like(string $text): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $text).'%';
+    }
+
+    /**
+     * Invoices by their number, by who has them now, or by the name that is on them.
+     *
+     * @param  Builder<Invoice>  $query
+     * @return Builder<Invoice>
+     */
+    public static function searchInvoices(Builder $query, string $text): Builder
+    {
+        $people = self::search(app(Panel::class)->getUserModel()::query(), $text);
+        $name = DB::getDriverName() === 'sqlite' ? "json_extract(customer, '$.name')" : "json_unquote(json_extract(customer, '$.name'))";
+
+        return $query->where(fn (Builder $any) => self::search($any, $text, ['number'])
+            ->orWhereIn('user_id', $people->select($people->getModel()->getKeyName()))
+            // MySQL minds capitals in what comes out of JSON.
+            ->orWhereRaw("lower({$name}) like ? escape '!'", [mb_strtolower(self::like($text))]));
     }
 }

@@ -77,7 +77,7 @@ it('lists every invoice for who may see them, and finds one by its number or its
     [$ana, $ben] = [invoice(user('Ana'), customer: ['name' => 'CV Roti']), invoice(user('Ben'), 250_000)];
     $rows = fn (string $query = ''): array => array_column($this->get("/admin/saas/invoices{$query}")->assertOk()->viewData('page')['props']['invoices']['rows'], 'number');
 
-    expect($rows())->toBe([$ben->number, $ana->number])->and($rows('?search=ana%40'))->toBe([$ana->number])->and($rows('?search=2027/0002'))->toBe([$ben->number])
+    expect($rows())->toBe([$ben->number, $ana->number])->and($rows('?search=ana%40'))->toBe([$ana->number])->and($rows('?search=2027/0002'))->toBe([$ben->number])->and($rows('?search=cv+ROTI'))->toBe([$ana->number])
         ->and($rows('?search=%25'))->toBe([])->and($rows('?status=paid'))->toBe([])->and($rows('?status=open'))->toHaveCount(2);
     $this->get('/admin/saas/invoices')->assertInertia(fn (Page $page) => $page->where('invoices.rows.1', [
         'id' => $ana->id, 'number' => $ana->number, 'status' => 'open', 'plan' => 'Studio', 'interval' => 'month', 'total' => 100_000, 'currency' => 'IDR', 'issued' => '2027-01-10', 'due' => '2027-01-17',
