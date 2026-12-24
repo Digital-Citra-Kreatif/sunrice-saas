@@ -14,6 +14,7 @@ use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Http\Staff\AccessController;
 use Sunrice\Saas\Http\Staff\CustomersController;
+use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
 use Sunrice\Saas\Plans\Tick;
 use Sunrice\Saas\Staff\StaffPermission;
@@ -41,12 +42,13 @@ final class SaasPlugin extends BasePlugin
         $panel->permissions(...StaffPermission::all());
         // Admin's "administrator" gets every permission there is. These wait until someone gives them.
         $panel->defaultRole('administrator', ['!saas.*']);
-        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.settings.*');
+        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.products.*', 'saas.settings.*');
 
         $hasTables = fn (): bool => Readiness::missing() === [];
         $panel->navigation(
             NavigationItem::make('saas.customers')->label('Customers')->url('saas/customers')->icon('users')->group('SaaS')->permission(StaffPermission::ViewCustomers->value)->visible($hasTables),
             NavigationItem::make('saas.workspaces')->label('Workspaces')->url('saas/workspaces')->icon('briefcase')->group('SaaS')->permission(StaffPermission::ViewWorkspaces->value)->visible($hasTables),
+            NavigationItem::make('saas.products')->label('Plans')->url('saas/products')->icon('package')->group('SaaS')->permission(StaffPermission::ViewProducts->value)->visible($hasTables),
         );
         // Without `fields`, or an AI agent could change them without a reason.
         $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
@@ -74,6 +76,15 @@ final class SaasPlugin extends BasePlugin
             Route::get('customers/{customer}', [CustomersController::class, 'show'])->where('customer', self::ID)->name('customers.show');
             Route::post('customers/{customer}/limits', [CustomersController::class, 'override'])->where('customer', self::ID)->name('customers.override');
             Route::post('customers/{customer}/limits/impact', [CustomersController::class, 'impact'])->where('customer', self::ID)->name('customers.impact');
+            Route::post('customers/{customer}/plan/{what}', [CustomersController::class, 'plan'])->where(['customer' => self::ID, 'what' => 'plan|status|dates'])->name('customers.plan');
+            Route::post('customers/{customer}/plan/{what}/impact', [CustomersController::class, 'planImpact'])->where(['customer' => self::ID, 'what' => 'plan|status|dates'])->name('customers.plan-impact');
+            Route::get('products', [ProductsController::class, 'index'])->name('products.index');
+            Route::post('products', [ProductsController::class, 'store'])->name('products.store');
+            Route::get('products/create', [ProductsController::class, 'create'])->name('products.create');
+            Route::put('products/order', [ProductsController::class, 'order'])->name('products.order');
+            Route::get('products/{product}', [ProductsController::class, 'edit'])->where('product', self::ID)->name('products.edit');
+            Route::put('products/{product}', [ProductsController::class, 'update'])->where('product', self::ID)->name('products.update');
+            Route::delete('products/{product}', [ProductsController::class, 'destroy'])->where('product', self::ID)->name('products.destroy');
             Route::get('workspaces', [WorkspacesController::class, 'index'])->name('workspaces.index');
             Route::get('workspaces/{workspace}', [WorkspacesController::class, 'show'])->where('workspace', self::ID)->name('workspaces.show');
             Route::post('workspaces/{workspace}/switch', [WorkspacesController::class, 'switch'])->where('workspace', self::ID)->name('workspaces.switch');

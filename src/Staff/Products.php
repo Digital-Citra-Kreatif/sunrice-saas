@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Staff;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+
+/**
+ * What staff do with the plans that are sold. It changes nobody's limits at
+ * that moment: whoever has one gets the change with their next period. So it
+ * asks for no reason, and is in the activity log with the old and new values.
+ *
+ * @internal
+ */
+final class Products
+{
+    public function __construct(private ChangeLog $log) {}
+
+    /**
+     * All of them in their order, for the list.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function rows(): array
+    {
+        $has = Subscription::query()->running()->toBase()->groupBy('product_id')->selectRaw('product_id, count(*) as people')->pluck('people', 'product_id');
+
+        return array_map(fn (Product $product): array => [
+            ...self::choice($product), 'description' => $product->description, 'currency' => $product->currency,
+            'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price,
+            'active' => $product->active, 'used' => $product->used_at !== null, 'customers' => $has[$product->id] ?? 0,
+        ], self::ordered());
+    }
+
+    /**
+     * What staff can give somebody, and what is there no more but may be what somebody has.
+     *
+     * @return list<array{id: int, name: string, active: bool, intervals: list<string>, includes: list<array{label: string, feature: bool, value: int|null}>}>
+     */
+    public static function choices(): array
+    {
+        return array_map(self::choice(...), self::ordered());
+    }
+
+    /**
+     * The form of one, or of a new one. What an app doesn't declare now isn't in it.
+     *
+     * @return array{version: string, name: string, description: string, monthly: int|null, yearly: int|null, currency: string, active: bool, includes: list<array{key: string, label: string, feature: bool, to: string, value: int|null, everyone: int|null}>}
+     */
+    public static function form(?Product $product): array
+    {
+        $includes = $product->includes ?? [];
+        $product ??= (new Product)->forceFill(['name' => '', 'active' => true, 'includes' => []]);
+
+        return [
+            'version' => self::version($product),
+            'name' => $product->name, 'description' => $product->description ?? '',
+            'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price,
+            'currency' => $product->currency ?? config()->string('sunrice-saas.currency'),
+            'active' => $product->active,
+            'includes' => array_map(fn (string $key): array => [
+                'key' => $key, 'label' => Words::key($key), 'feature' => isset(Saas::features()[$key]),
+                'to' => match (true) {
+                    ! array_key_exists($key, $includes) => 'default',
+                    isset(Saas::features()[$key]) => Allowance::whole($includes[$key]) === 1 ? 'on' : 'off',
+                    default => $includes[$key] === null ? 'unlimited' : 'number',
+                },
+                'value' => isset($includes[$key]) ? Allowance::whole($includes[$key]) : null,
+                'everyone' => Allowance::free($key),
+            ], self::keys()),
+        ];
+    }
+
+    /**
+     * Makes one, last in the order, or changes one.
+     *
+     * @param  array<mixed>  $input  the fields of the form, and the version that was seen
+     */
+    public function save(?Authenticatable $staff, ?Product $product, array $input): Product
+    {
+        ($product === null ? StaffPermission::CreateProducts : StaffPermission::UpdateProducts)->require($staff);
+        $rules = $names = [];
+        foreach (self::keys() as $key) {
+            $feature = isset(Saas::features()[$key]);
+            $rules["includes.{$key}.to"] = ['required', 'string', Rule::in($feature ? ['default', 'on', 'off'] : ['default', 'number', 'unlimited'])];
+            $rules["includes.{$key}.value"] = ["exclude_unless:includes.{$key}.to,number", 'required', 'integer:strict', 'min:0', 'max:1000000'];
+            $names["includes.{$key}.to"] = $names["includes.{$key}.value"] = Words::key($key);
+        }
+        $price = ['present', 'nullable', 'integer:strict', 'min:0', 'max:999999999999'];
+        /** @var array{name: string, description: string|null, monthly: int|null, yearly: int|null, active: bool, includes: array<string, array{to: string, value?: int}>} $valid */
+        $valid = Validator::validate($input, [
+            'name' => ['required', 'string', 'max:100'], 'description' => ['present', 'nullable', 'string', 'max:1000'],
+            'monthly' => $price, 'yearly' => $price, 'active' => ['required', 'boolean:strict'], 'includes' => ['required', 'array'], ...$rules,
+        ], [], ['name' => __('name'), 'description' => __('description'), 'monthly' => __('price'), 'yearly' => __('price'), ...$names]);
+
+        return DB::transaction(function () use ($product, $input, $valid): Product {
+            $now = $product === null ? null : Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            if ($now !== null && ($input['version'] ?? null) !== self::version($now)) {
+                throw ValidationException::withMessages(['version' => __('Someone else changed this meanwhile. Load the page again.')]);
+            }
+            $includes = array_diff_key($now->includes ?? [], array_flip(self::keys()));
+            foreach ($valid['includes'] as $key => $of) {
+                if ($of['to'] !== 'default') {
+                    $includes[$key] = $of['to'] === 'unlimited' ? null : ($of['value'] ?? (int) ($of['to'] === 'on'));
+                }
+            }
+            $before = $now === null ? null : self::said($now);
+            $new = $now ?? (new Product)->forceFill(['sort' => (Product::query()->orderByDesc('sort')->lockForUpdate()->first()->sort ?? 0) + 1]);
+            $new->forceFill([
+                'name' => $valid['name'], 'description' => $valid['description'], 'monthly_price' => $valid['monthly'], 'yearly_price' => $valid['yearly'], 'active' => $valid['active'], 'includes' => $includes,
+            ])->save();
+
+            $after = self::said($new);
+            $changes = ChangeLog::changes($before ?? array_fill_keys(array_keys($after), 'none'), $after);
+            if ($changes === []) {
+                throw ValidationException::withMessages(['version' => __('Nothing was changed.')]);
+            }
+            $this->log->record($now === null ? 'created' : 'updated', 'plan', $new->id, $new->name, '', $changes);
+
+            return $new;
+        }, 3);
+    }
+
+    /**
+     * @param  array<mixed>  $input  ids: of all of them, in the order that is wanted
+     */
+    public function order(?Authenticatable $staff, array $input): void
+    {
+        StaffPermission::UpdateProducts->require($staff);
+        DB::transaction(function () use ($input): void {
+            $products = Product::query()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $ids = is_array($input['ids'] ?? null) ? array_values(array_filter($input['ids'], is_int(...))) : [];
+            if (count($ids) !== $products->count() || array_diff($products->keys()->all(), $ids) !== []) {
+                throw ValidationException::withMessages(['ids' => __('Someone else changed this meanwhile. Load the page again.')]);
+            }
+            $from = $products->sortBy([['sort', 'asc'], ['id', 'asc']])->map(fn (Product $product): string => $product->name)->implode(', ');
+            $to = [];
+            foreach ($ids as $i => $id) {
+                $product = $products->firstOrFail('id', $id);
+                $product->forceFill(['sort' => $i + 1])->save();
+                $to[] = $product->name;
+            }
+            $to = implode(', ', $to);
+            $from === $to || $this->log->record('changed the order of', 'plan', null, 'Plans', '', ['order' => [$from, $to]]);
+        }, 3);
+    }
+
+    /** Only one that nobody ever had: the model refuses the others. */
+    public function delete(?Authenticatable $staff, Product $product): void
+    {
+        StaffPermission::DeleteProducts->require($staff);
+        DB::transaction(function () use ($product): void {
+            $now = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $now->delete();
+            $this->log->record('deleted', 'plan', $now->id, $now->name, '', array_map(fn (string $value): array => [$value, 'none'], self::said($now)));
+        }, 3);
+    }
+
+    /** What it is now, so that nobody saves over what they have not seen. Its place and whether it was used are not in the form. */
+    private static function version(Product $product): string
+    {
+        return $product->exists ? hash('xxh128', (string) json_encode(self::said($product))) : '';
+    }
+
+    /** @return array<string, string> for the log */
+    private static function said(Product $product): array
+    {
+        $price = fn (?int $price): string => $price === null ? 'none' : "{$price} {$product->currency}";
+
+        return [
+            'name' => $product->name, 'description' => $product->description ?? 'none',
+            'price per month' => $price($product->monthly_price), 'price per year' => $price($product->yearly_price),
+            'sold' => $product->active ? 'yes' : 'no', 'includes' => ChangeLog::includes($product->includes),
+        ];
+    }
+
+    /** @return list<Product> */
+    private static function ordered(): array
+    {
+        return array_values(Product::query()->orderBy('sort')->orderBy('id')->get()->all());
+    }
+
+    /** @return array{id: int, name: string, active: bool, intervals: list<string>, includes: list<array{label: string, feature: bool, value: int|null}>} */
+    private static function choice(Product $product): array
+    {
+        $keys = array_values(array_filter(self::keys(), fn (string $key): bool => array_key_exists($key, $product->includes)));
+
+        return [
+            'id' => $product->id, 'name' => $product->name, 'active' => $product->active,
+            'intervals' => array_map(fn (Interval $interval): string => $interval->value, $product->intervals()),
+            'includes' => array_map(fn (string $key): array => ['label' => Words::key($key), 'feature' => isset(Saas::features()[$key]), 'value' => Allowance::whole($product->includes[$key])], $keys),
+        ];
+    }
+
+    /** @return list<string> */
+    private static function keys(): array
+    {
+        return ['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::features())];
+    }
+}

@@ -9,6 +9,9 @@ use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Limits\AccessSettings;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Staff\Products;
 use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Staff\StaffPermission;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -37,7 +40,7 @@ function everything(): array
     return [
         ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'sites']),
         (new AccessSettings)->toArray(),
-        Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings'])->count(),
+        Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan'])->count(),
     ];
 }
 
@@ -47,7 +50,17 @@ function change(string $name): array
     $workspace = Workspace::query()->firstWhere('slug', 'bakery');
     $site = Site::query()->firstWhere('name', 'Bread');
 
+    $plan = function (string $what, array $form) use ($workspace): array {
+        $now = $what === 'plan' ? null : plan($workspace->owner, ['sites' => 3]);
+
+        return ["saas.customers.{$what}", 'post', SAAS."customers/{$workspace->owner_id}/plan/{$what}", [...$form, 'version' => Subscription::version($now?->refresh()), 'reason' => 'A favour']];
+    };
+
     return match ($name) {
+        'a plan' => $plan('plan', ['product' => product(['sites' => 9])->id, 'interval' => 'month', 'forever' => false]),
+        'a status' => $plan('status', ['to' => 'ended']),
+        'a date' => $plan('dates', ['until' => now()->addDays(60)->toDateString()]),
+        'the days of grace' => ['saas.customers.grace', 'post', SAAS."customers/{$workspace->owner_id}/limits", ['key' => 'grace_days', 'to' => 'number', 'value' => 30, 'until' => null, 'reason' => 'A favour']],
         'a limit' => ['saas.customers.overrides', 'post', SAAS."customers/{$workspace->owner_id}/limits", ['key' => 'sites', 'to' => 'number', 'value' => 9, 'until' => null, 'reason' => 'A favour']],
         'a feature' => ['saas.customers.overrides', 'post', SAAS."customers/{$workspace->owner_id}/limits", ['key' => 'custom_domain', 'to' => 'on', 'until' => null, 'reason' => 'A favour']],
         'a workspace' => ['saas.workspaces.update', 'post', SAAS."workspaces/{$workspace->id}/switch", ['on' => false, 'reason' => 'Spam']],
@@ -57,7 +70,7 @@ function change(string $name): array
     };
 }
 
-dataset('changes', ['a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings']);
+dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings']);
 
 it('makes a change with its own permission and a reason, and nothing more', function (string $change) {
     [$permission, $method, $url, $form] = change($change);
@@ -69,8 +82,8 @@ it('makes a change with its own permission and a reason, and nothing more', func
     expect(everything())->not->toBe($before)
         ->and($line->user_name)->toBe('Rina')
         ->and($line->note())->toBe($form['reason'])
-        ->and($line->properties['values'])->toHaveCount(1)
-        ->and(array_values($line->properties['values'])[0])->each->toBeString()->not->toBeEmpty();
+        ->and($line->properties['values'])->not->toBeEmpty()
+        ->and(array_merge(...array_map(array_values(...), array_values($line->properties['values']))))->each->toBeString()->not->toBeEmpty();
 })->with('changes');
 
 it('changes nothing without its own permission, whatever else someone may do', function (string $change) {
@@ -91,6 +104,20 @@ it('asks for the permission itself, whichever code calls it', function () {
             fn (StaffChanges $changes, $staff) => $changes->override($staff, $this->olga, change('a limit')[3]),
             fn (StaffChanges $changes, $staff) => $changes->overrideImpact($staff, $this->olga, change('a limit')[3]),
         ],
+        'saas.customers.grace' => [
+            fn (StaffChanges $changes, $staff) => $changes->override($staff, $this->olga, change('the days of grace')[3]),
+            fn (StaffChanges $changes, $staff) => $changes->overrideImpact($staff, $this->olga, change('the days of grace')[3]),
+        ],
+        ...array_map(fn (array $of): array => [
+            fn (StaffChanges $changes, $staff) => $changes->plan($staff, $this->olga, $of[0], $of[1][3]),
+            fn (StaffChanges $changes, $staff) => $changes->planImpact($staff, $this->olga, $of[0], $of[1][3]),
+        ], ['saas.customers.plan' => ['plan', change('a plan')], 'saas.customers.status' => ['status', change('a status')], 'saas.customers.dates' => ['dates', change('a date')]]),
+        'saas.products.create' => [fn ($changes, $staff) => app(Products::class)->save($staff, null, productForm())],
+        'saas.products.update' => [
+            fn ($changes, $staff) => app(Products::class)->save($staff, Product::query()->firstOrFail(), productForm()),
+            fn ($changes, $staff) => app(Products::class)->order($staff, ['ids' => []]),
+        ],
+        'saas.products.delete' => [fn ($changes, $staff) => app(Products::class)->delete($staff, Product::query()->firstOrFail())],
         'saas.workspaces.update' => [fn (StaffChanges $changes, $staff) => $changes->switch($staff, $this->bakery, false, ['reason' => 'Spam'])],
         'saas.workspaces.transfer' => [
             fn (StaffChanges $changes, $staff) => $changes->transfer($staff, $this->bakery, change('the owner')[3]),
@@ -102,6 +129,7 @@ it('asks for the permission itself, whichever code calls it', function () {
         ],
     ];
     $before = everything();
+    expect(array_values(array_diff($all, array_keys($calls))))->toEqualCanonicalizing(['saas.customers.view', 'saas.workspaces.view', 'saas.products.view']);
     foreach ($calls as $permission => $changes) {
         $staff = staff("Without {$permission}", ...array_diff($all, [$permission]));
         foreach ($changes as $change) {
@@ -156,8 +184,16 @@ it('gives nobody more through their own change', function () {
     $hers = SAAS."customers/{$rina->id}/limits";
     inactive($own, 'staff');
     inactive($site, 'staff');
+    $version = Subscription::version(plan($rina, ['sites' => 1])->refresh());
     $before = everything();
     $this->actingAs($rina);
+
+    $plan = SAAS."customers/{$rina->id}/plan";
+    $form = ['version' => $version, 'reason' => 'I need it'];
+    $this->post("{$plan}/plan", [...$form, 'product' => Product::query()->sole()->id, 'interval' => 'year', 'forever' => true])->assertSessionHasErrors('reason');
+    $this->post("{$plan}/dates", [...$form, 'until' => null])->assertSessionHasErrors('reason');
+    $this->post("{$plan}/status", [...$form, 'to' => 'ended'])->assertSessionHasErrors('reason');
+    $this->post($hers, ['key' => 'grace_days', 'to' => 'number', 'value' => 365, 'until' => null, 'reason' => 'I need it'])->assertSessionHasErrors('reason');
 
     foreach (['number', 'unlimited'] as $to) {
         $this->post($hers, ['key' => 'sites', 'to' => $to, 'value' => 99, 'until' => null, 'reason' => 'I need it'])->assertSessionHasErrors('reason');
@@ -185,8 +221,43 @@ it('makes no exception for a super admin, or for someone who uses the panel as a
     expect(DB::table('saas_overrides')->count())->toBe(0);
 });
 
+/** Each change of what is sold: its permission, address and form. */
+function productChange(string $name): array
+{
+    [$one, $two] = [product(['sites' => 5], ['name' => 'One', 'sort' => 1]), product([], ['name' => 'Two', 'sort' => 2])];
+
+    return match ($name) {
+        'a new one' => ['saas.products.create', 'post', SAAS.'products', productForm()],
+        'an edit' => ['saas.products.update', 'put', SAAS."products/{$one->id}", productForm(['version' => Products::form($one->refresh())['version']])],
+        'the order' => ['saas.products.update', 'put', SAAS.'products/order', ['ids' => [$two->id, $one->id]]],
+        'a delete' => ['saas.products.delete', 'delete', SAAS."products/{$one->id}", []],
+    };
+}
+
+it('changes what is sold with its own permission, which opens nothing else, and with a line in the log', function (string $change) {
+    [$permission, $method, $url, $form] = productChange($change);
+    $before = everything();
+    $this->{$method}($url, $form)->assertRedirect('/admin/login');
+    $this->actingAs($this->olga)->{$method.'Json'}($url, $form)->assertForbidden();
+    $others = array_diff([...array_column(StaffPermission::cases(), 'value'), 'sunrice.users.update'], [$permission]);
+    $this->actingAs(staff('Rina', ...$others))->{$method.'Json'}($url, $form)->assertForbidden();
+
+    $this->actingAs(staff('Nina', $permission));
+    Activity::creating(fn () => throw new RuntimeException('The disk is full.'));
+    try {
+        $this->{$method}($url, $form)->assertServerError();
+    } finally {
+        Activity::flushEventListeners();
+    }
+    expect(everything())->toBe($before);
+
+    $this->{$method}($url, $form)->assertSessionHasNoErrors()->assertRedirect();
+    $line = Activity::query()->latest('id')->first();
+    expect(everything())->not->toBe($before)->and($line->user_name)->toBe('Nina')->and($line->subject_type)->toBe('plan')->and($line->properties['values'])->not->toBeEmpty();
+})->with(['a new one', 'an edit', 'the order', 'a delete']);
+
 it('shows a page only with its own permission', function (string $permission, string $url, string $page) {
-    $url = strtr($url, ['{olga}' => (string) $this->olga->id, '{bakery}' => (string) $this->bakery->id]);
+    $url = strtr($url, ['{product}' => (string) product()->id, '{olga}' => (string) $this->olga->id, '{bakery}' => (string) $this->bakery->id]);
     $this->get($url)->assertRedirect('/admin/login');
     $this->actingAs($this->olga)->get($url)->assertForbidden();
     $others = array_diff(array_column(StaffPermission::cases(), 'value'), [$permission]);
@@ -196,26 +267,45 @@ it('shows a page only with its own permission', function (string $permission, st
 })->with([
     ['saas.customers.view', SAAS.'customers', 'Saas/Customers/Index'],
     ['saas.customers.view', SAAS.'customers/{olga}', 'Saas/Customers/Show'],
+    ['saas.products.view', SAAS.'products', 'Saas/Products/Index'],
+    ['saas.products.create', SAAS.'products/create', 'Saas/Products/Edit'],
+    ['saas.products.update', SAAS.'products/{product}', 'Saas/Products/Edit'],
     ['saas.workspaces.view', SAAS.'workspaces', 'Saas/Workspaces/Index'],
     ['saas.workspaces.view', SAAS.'workspaces/{bakery}', 'Saas/Workspaces/Show'],
     ['saas.settings.access', '/admin/settings/access', 'Saas/Access'],
 ]);
 
 it('answers what a change would do only to who may make it, and changes nothing', function () {
-    $before = everything();
+    $product = product(['sites' => 0]);
     $asks = [
+        'saas.customers.plan' => [SAAS."customers/{$this->olga->id}/plan/plan", ['product' => $product->id, 'interval' => 'month', 'forever' => false]],
+        'saas.customers.grace' => [SAAS."customers/{$this->olga->id}/limits", ['key' => 'grace_days', 'to' => 'number', 'value' => 0, 'until' => null]],
         'saas.customers.overrides' => [SAAS."customers/{$this->olga->id}/limits/impact", ['key' => 'sites', 'to' => 'number', 'value' => 0, 'until' => null]],
         'saas.workspaces.transfer' => [SAAS."workspaces/{$this->bakery->id}/transfer/impact", ['email' => 'ben@example.com']],
         'saas.settings.access' => [SAAS.'access/impact', accessForm(['limits' => ['sites' => ['value' => 0]]])],
     ];
+    $asks['saas.customers.plan'][0] .= '/impact';
+    $asks['saas.customers.grace'][0] .= '/impact';
+    $before = everything();
     foreach ($asks as $permission => [$url, $form]) {
         $this->actingAs($this->olga)->postJson($url, $form)->assertForbidden();
         $others = array_diff(array_column(StaffPermission::cases(), 'value'), [$permission]);
         $this->actingAs(staff("Not {$permission}", ...$others))->postJson($url, $form)->assertForbidden();
         $answer = $this->actingAs(staff("Has {$permission}", $permission))->postJson($url, $form)->assertOk()->json();
-        expect($answer)->toBe($permission === 'saas.workspaces.transfer' ? [] : ['sites' => 1]);
+        expect($answer)->toBe(in_array($permission, ['saas.workspaces.transfer', 'saas.customers.grace'], true) ? [] : ['sites' => 1]);
     }
     expect(everything())->toBe($before);
+});
+
+it('answers what an end or another date would do only to who may make it', function () {
+    settings(['freeLimits' => ['workspaces' => 3, 'sites' => 0]]);
+    plan($this->olga, ['sites' => 3]);
+    foreach (['status' => [['to' => 'ended'], ['sites' => 1]], 'dates' => [['until' => null], []]] as $what => [$form, $impact]) {
+        $url = SAAS."customers/{$this->olga->id}/plan/{$what}/impact";
+        $others = array_diff(array_column(StaffPermission::cases(), 'value'), ["saas.customers.{$what}"]);
+        $this->actingAs(staff("Not {$what}", ...$others))->postJson($url, $form)->assertForbidden();
+        expect($this->actingAs(staff("Has {$what}", "saas.customers.{$what}"))->postJson($url, $form)->assertOk()->json())->toBe($impact);
+    }
 });
 
 it('shows a customer\'s workspaces only to who may see workspaces', function () {
@@ -249,14 +339,14 @@ it('has no way for an AI agent to change the Access settings', function () {
 
 it('has none of it in single tenant', function () {
     $sari = user('Sari')->assignRole(Role::findOrCreate('super-admin'));
-    $changes = array_map(change(...), ['a limit', 'a workspace', 'an entity', 'the owner', 'the settings']);
+    $changes = array_map(change(...), ['a plan', 'a status', 'a date', 'a limit', 'a workspace', 'an entity', 'the owner', 'the settings']);
     $this->deploy(multiTenant: false);
     $this->actingAs($sari);
 
     foreach ($changes as [, $method, $url, $form]) {
         $this->{$method}($url, $form)->assertNotFound();
     }
-    foreach (['customers', 'workspaces'] as $page) {
+    foreach (['customers', 'workspaces', 'products', 'products/create'] as $page) {
         $this->get(SAAS.$page)->assertNotFound();
     }
     $this->get('/admin/settings/access')->assertNotFound();

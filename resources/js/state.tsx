@@ -5,6 +5,17 @@ export function State({ active, state }: { active: boolean; state: string }) {
     return <Badge variant={active ? 'success' : 'warning'} className="saas:max-w-full saas:whitespace-normal">{state}</Badge>;
 }
 
+/** What a plan says about one thing. */
+export interface Included { label: string; feature: boolean; value: number | null }
+
+/** "Sites: 10, Custom domain: on" */
+export function included(includes: Included[]): string {
+    return includes.length === 0 ? t('The same as everyone') : includes.map(({ label, feature, value }) => `${label}: ${feature ? onOff(value === 1) : amount(value)}`).join(', ');
+}
+
+export const amount = (limit: number | null) => (limit === null ? t('Unlimited') : String(limit));
+export const onOff = (on: boolean) => (on ? t('On') : t('Off'));
+
 export interface Counts { total: number; inUse: number }
 
 /** "5", or "3 of 5 in use". */

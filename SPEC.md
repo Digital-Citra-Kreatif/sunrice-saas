@@ -519,7 +519,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 | `active` | `ended` | `ends_at` passed, cancelled | Free default |
 | `trialing` | `ended` | Trial over. No grace: nothing was paid | Free default |
 | `grace` | `ended` | `grace_ends_at` passed | Free default |
-| any | any | Staff, with a reason | |
+| any, `ended` | `ended`, `active` | Staff, with a reason: section 9. Never `grace` or `trialing` by hand | |
 
 A paused subscription (`paused_at`, section 2.3) is left alone by the scheduler until `saas:on` has moved its dates.
 
@@ -898,6 +898,11 @@ Everything is done from one **Customers** screen: plan, dates, limits with where
 | Override limits and features | `saas.customers.overrides` |
 | Change the grace period of one user | `saas.customers.grace` |
 
+- **A plan by hand** is one that is sold, for a period it has a price for, or without an end date. It starts now, in place of what they have, and days that were left are not kept. The page shows what it includes.
+- **The status by hand** is one of two things. "Ended" is at once. "Running" starts the next period: after grace it follows on the last period, after a trial or an ended plan it starts now. Nobody is put into grace or a trial by hand: for more time, staff change the date.
+- **The dates by hand** are the last day of the period or trial, or of the grace that is running. Only a period can be without one.
+- **The days of grace** of one person are kept with their overrides, under the key `grace_days`, from 0 to 365. They count for grace that begins later.
+- **A plan that is not what they saw is not changed.** The form sends a version of the subscription. When the tick, a colleague or the customer changed it meanwhile, it is refused and they look again.
 - **A reason is required** for each, checked on the server. No reason, no change.
 - **Not for yourself.** Nobody changes their own limits, switches their own workspace or gives one to themselves here, super admins included, and not while using the panel as someone else. A colleague does it. The free limits are for everyone, so they also count for staff who are customers.
 - **No role gets these permissions by itself.** Only super admins start with them.
@@ -1031,7 +1036,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 |---|---|
 | Customers | section 9 |
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
-| Products | `saas.products.view`, `.create`, `.update`, `.delete` |
+| Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had) |
 | Invoices | `saas.invoices.view`, `.create` (for a plan), `.void` |
 | Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
@@ -1039,7 +1044,9 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 
-`saas.customers.*`, `saas.workspaces.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
+**The Plans page** is about products. Staff read "plan" everywhere, and "product" is the word of the code: an app that sells things has products of its own. It says that an edit reaches customers with their next period, and how many have the plan now. An edit needs no reason, because it changes nobody's limits at that moment, and is in the activity log with the old and new values. Somebody whose plan has no end date has no next period: staff give them the plan again.
+
+`saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 
 ## 13. Compatibility
 

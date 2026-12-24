@@ -223,10 +223,11 @@ Customers register at `/account/register`, verify their address, and have their 
 
 ## The staff screens
 
-In multi-tenant, staff have Customers, Workspaces and Settings → Access.
+In multi-tenant, staff have Customers, Plans, Workspaces and Settings → Access.
 
 - Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
 - Everyone may have one workspace and one of each entity, until you change that in Settings → Access, or for one customer.
+- Under Plans you make what you sell: prices, limits and features. A change reaches the customers who have a plan with their next period. Customers can't buy one yet: staff give it on the page of the customer, for a month, a year or without an end.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
 ## The customer panel

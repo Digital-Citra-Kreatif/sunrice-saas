@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Plans;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,6 +20,12 @@ use Sunrice\Saas\Limits\Reconcile;
  * have. Who may ask for it is for the caller to check. What a product
  * includes is copied when a period starts and at no other moment.
  *
+ * `$changed` is told of the plan as it was and as it is, once that is
+ * written and before what is in use follows: to write it down, or to refuse
+ * it with an exception.
+ *
+ * @phpstan-type Changed (Closure(Subscription, Subscription): mixed)|null
+ *
  * @internal
  */
 final class Subscriptions
@@ -29,15 +36,16 @@ final class Subscriptions
      *
      * @param  mixed  $user  the key of a user
      * @param  bool  $forever  without an end, which only staff give
+     * @param  Changed  $changed
      */
-    public static function start(mixed $user, Product $product, Interval $interval, bool $forever = false): Subscription
+    public static function start(mixed $user, Product $product, Interval $interval, bool $forever = false, ?Closure $changed = null): Subscription
     {
         return self::change($user, function (Subscription $plan) use ($product, $interval, $forever): void {
             $now = now()->toImmutable();
             self::period($plan, $product->id, $interval);
             $plan->starts_at = $now;
             $plan->ends_at = $forever ? null : Calendar::endOfPeriod($now, $interval, $now);
-        }, first: true);
+        }, $changed, first: true);
     }
 
     /**
@@ -47,8 +55,9 @@ final class Subscriptions
      * had ended, it starts now.
      *
      * @param  mixed  $user  the key of a user
+     * @param  Changed  $changed
      */
-    public static function renew(mixed $user): Subscription
+    public static function renew(mixed $user, ?Closure $changed = null): Subscription
     {
         return self::change($user, function (Subscription $plan): void {
             $ended = $plan->status === SubscriptionStatus::Ended;
@@ -67,17 +76,39 @@ final class Subscriptions
             self::period($plan, $plan->next_product_id ?? $plan->product_id, $interval);
             $plan->starts_at = $began;
             $plan->ends_at = $ends;
-        });
+        }, $changed);
     }
 
-    /** At once, for somebody who has one. What they have in use and may not have any more becomes inactive. */
-    public static function end(mixed $user): void
+    /**
+     * Another end for what they have now: of the grace that is running, else
+     * of the period or trial.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  CarbonImmutable|null  $end  null is never
+     * @param  Changed  $changed
+     */
+    public static function until(mixed $user, ?CarbonImmutable $end, ?Closure $changed = null): void
+    {
+        self::change($user, function (Subscription $plan) use ($end): bool {
+            $plan->{$plan->status === SubscriptionStatus::Grace ? 'grace_ends_at' : 'ends_at'} = $end;
+
+            return $plan->exists;
+        }, $changed);
+    }
+
+    /**
+     * At once, for somebody who has one. What they have in use and may not have any more becomes inactive.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Changed  $changed
+     */
+    public static function end(mixed $user, ?Closure $changed = null): void
     {
         self::change($user, function (Subscription $plan): bool {
             $plan->status = SubscriptionStatus::Ended;
 
             return $plan->exists;
-        });
+        }, $changed);
     }
 
     /**
@@ -87,18 +118,17 @@ final class Subscriptions
      * length later changes the next. A trial and a cancelled plan have none.
      *
      * @param  mixed  $user  the key of a user
-     * @param  Closure(Subscription, Subscription): mixed  $moved  told of the plan as it was and as it is, before what is in use follows
+     * @param  Changed  $changed
      * @return bool whether something was over
      */
-    public static function expire(mixed $user, Closure $moved): bool
+    public static function expire(mixed $user, ?Closure $changed = null): bool
     {
         $over = false;
-        self::change($user, function (Subscription $plan) use ($user, $moved, &$over): bool {
+        self::change($user, function (Subscription $plan) use ($user, &$over): bool {
             $over = $plan->exists && $plan->isOver();
             if (! $over) {
                 return false;
             }
-            $was = clone $plan;
             $days = $plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null ? (new Allowance($user, locked: true))->graceDays() : 0;
             if ($days > 0) {
                 $plan->status = SubscriptionStatus::Grace;
@@ -106,10 +136,9 @@ final class Subscriptions
             } else {
                 $plan->status = SubscriptionStatus::Ended;
             }
-            $moved($was, $plan);
 
             return true;
-        });
+        }, $changed);
 
         return $over;
     }
@@ -129,16 +158,19 @@ final class Subscriptions
      * In the order of SPEC 5.3: the person, their workspaces, the subscription. A product comes last.
      *
      * @param  Closure(Subscription): mixed  $change  false changes nothing
+     * @param  Changed  $changed
      * @param  bool  $first  whether this can be the first they have
      */
-    private static function change(mixed $user, Closure $change, bool $first = false): Subscription
+    private static function change(mixed $user, Closure $change, ?Closure $changed = null, bool $first = false): Subscription
     {
-        return DB::transaction(function () use ($user, $change, $first): Subscription {
+        return DB::transaction(function () use ($user, $change, $changed, $first): Subscription {
             $id = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($user)->lockForUpdate()->firstOrFail()->getKey();
             (new Allowance($id, locked: true))->workspaces();
-            $write = function (Subscription $plan) use ($id, $change): Subscription {
+            $write = function (Subscription $plan) use ($id, $change, $changed): Subscription {
+                $was = clone $plan;
                 if ($change($plan) !== false) {
                     $plan->save();
+                    $changed === null || $changed($was, $plan);
                     Reconcile::owner($id);
                 }
 

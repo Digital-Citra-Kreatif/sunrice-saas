@@ -56,7 +56,30 @@ final readonly class Allowance
         $plan = Subscription::query()->running()->where('user_id', $this->owner)
             ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->first()->includes ?? [];
 
-        return array_key_exists($key, $plan) ? self::whole($plan[$key]) : self::free($key);
+        return self::planned($plan, $key);
+    }
+
+    /**
+     * @internal their limits if this were in their plan
+     *
+     * @param  array<string, int|null>  $includes
+     * @return array<string, int|null> by key
+     */
+    public function with(array $includes): array
+    {
+        $limits = [];
+        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
+            $own = $this->override($key);
+            $limits[$key] = $own === null ? self::planned($includes, $key) : self::whole($own->value);
+        }
+
+        return $limits;
+    }
+
+    /** @param  array<string, mixed>  $includes */
+    private static function planned(array $includes, string $key): ?int
+    {
+        return array_key_exists($key, $includes) ? self::whole($includes[$key]) : self::free($key);
     }
 
     /** @internal what everyone may have without a plan: how many, or 0 and 1 for a feature */

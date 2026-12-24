@@ -74,6 +74,16 @@ export function useImpact(url: string, form: Record<string, unknown>, errors: ob
     return answer?.body === body && answer.errors === errors ? answer.impact : null;
 }
 
+/** Said before saving, once it is known. */
+export function Lost({ impact, labels }: { impact: Impact | null; labels: Record<string, string> }) {
+    const lost = Object.entries(impact ?? {});
+    if (lost.length > 0) {
+        return <Warning>{t('This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, count]) => `${labels[key] ?? key}: ${count}`).join(', ') })}</Warning>;
+    }
+
+    return impact === null ? null : <p className="saas:text-sm saas:text-muted-foreground">{t('Nothing goes out of use.')}</p>;
+}
+
 /** The number in a field, or null when there is none: never a guess. */
 export function whole(text: string): number | null {
     return /^\d+$/.test(text.trim()) ? Number(text) : null;

@@ -9,6 +9,7 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Override;
+use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 
 /**
@@ -65,13 +66,26 @@ final class ChangeLog
         }).' '.($own->expires_at === null ? 'without an end' : 'until '.Calendar::day($own->expires_at));
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string> what somebody has */
     public static function plan(Subscription $plan): array
     {
-        return [
+        return $plan->exists ? [
+            'plan' => (Product::query()->find($plan->product_id)->name ?? '?').', by the '.$plan->interval->value,
             'status' => $plan->status->value,
             'end' => $plan->ends_at === null ? 'none' : Calendar::day($plan->ends_at),
             'end of grace' => $plan->grace_ends_at === null ? 'none' : Calendar::day($plan->grace_ends_at),
-        ];
+            'includes' => self::includes($plan->includes),
+        ] : array_fill_keys(['plan', 'status', 'end', 'end of grace', 'includes'], 'none');
+    }
+
+    /** @param  array<string, int|null>  $includes */
+    public static function includes(array $includes): string
+    {
+        ksort($includes); // MySQL keeps the keys of JSON in an order of its own.
+
+        return $includes === [] ? 'the same as everyone' : implode(', ', array_map(fn (string $key): string => $key.': '.match (true) {
+            isset(Saas::features()[$key]) => $includes[$key] === 1 ? 'on' : 'off',
+            default => $includes[$key] ?? 'unlimited',
+        }, array_keys($includes)));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Staff;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -26,6 +27,11 @@ use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Limits\ReconcileOwners;
+use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\Subscriptions;
+use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -48,14 +54,14 @@ final class StaffChanges
     public function __construct(private ChangeLog $log, private Impersonation $impersonation) {}
 
     /**
-     * Gives one customer a limit or feature of their own, or takes that away.
+     * Gives one customer a limit, a feature or days of grace of their own, or takes that away.
      *
      * @param  array<mixed>  $input  key, to (number, unlimited, on, off, default), value, until, reason, confirmed
      */
     public function override(?Authenticatable $staff, Model $customer, array $input): void
     {
-        StaffPermission::Override->require($staff);
-        $this->requireOther($staff, $customer->getKey(), __('You can\'t change your own limits and features. Ask a colleague.'));
+        StaffPermission::forOverride($input['key'] ?? null)->require($staff);
+        $this->requireOther($staff, $customer->getKey(), __('You can\'t change what you may have yourself. Ask a colleague.'));
         [$key, $value, $until] = $this->wanted($customer, $input);
         $reason = $this->reason($input);
 
@@ -73,7 +79,7 @@ final class StaffChanges
             $before?->delete();
             $after?->save();
 
-            $isLimit = ! isset(Saas::features()[$key]);
+            $isLimit = self::isLimit($key);
             $isLimit && $this->confirm(Excess::of($id), $input);
             $this->log->record('changed the limits of', 'customer', $id, Words::person($customer)['name'], $reason, [$key => [$from, $to]]);
             $isLimit && Reconcile::owner($id);
@@ -88,10 +94,120 @@ final class StaffChanges
      */
     public function overrideImpact(?Authenticatable $staff, Model $customer, array $input): array
     {
-        StaffPermission::Override->require($staff);
+        StaffPermission::forOverride($input['key'] ?? null)->require($staff);
         [$key, $value] = $this->wanted($customer, $input);
 
-        return isset(Saas::features()[$key]) ? [] : Excess::of($customer->getKey(), instead: [$key => $value]);
+        return self::isLimit($key) ? Excess::of($customer->getKey(), instead: [$key => $value]) : [];
+    }
+
+    /**
+     * Gives one customer a plan, changes when it ends, or its status.
+     *
+     * @param  'plan'|'status'|'dates'  $what
+     * @param  array<mixed>  $input  version, reason, confirmed, and for a plan: product, interval, forever; a status: to; the dates: until
+     */
+    public function plan(?Authenticatable $staff, Model $customer, string $what, array $input): void
+    {
+        StaffPermission::forPlan($what)->require($staff);
+        $id = $customer->getKey();
+        $this->requireOther($staff, $id, __('You can\'t change what you may have yourself. Ask a colleague.'));
+        $reason = $this->reason($input);
+
+        DB::transaction(function () use ($staff, $customer, $id, $what, $input, $reason): void {
+            $this->lock([$id, Access::id($staff)])->contains($id) || throw (new ModelNotFoundException)->setModel($customer::class);
+            $now = Subscription::query()->where('user_id', $id)->first();
+            // The same choice means something else when the plan isn't what they saw.
+            if (($input['version'] ?? null) !== Subscription::version($now)) {
+                throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
+            }
+            [, $change] = $this->wantedPlan($id, $what, $now, $input);
+            $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason): void {
+                $changes = ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan));
+                if ($changes === []) {
+                    throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
+                }
+                $this->confirm(Excess::of($id), $input);
+                $this->log->record('changed the plan of', 'customer', $id, Words::person($customer)['name'], $reason, $changes);
+            });
+        }, 3);
+    }
+
+    /**
+     * What that would take out of use.
+     *
+     * @param  'plan'|'status'|'dates'  $what
+     * @param  array<mixed>  $input
+     * @return array<string, int> how many, by key
+     */
+    public function planImpact(?Authenticatable $staff, Model $customer, string $what, array $input): array
+    {
+        StaffPermission::forPlan($what)->require($staff);
+        $id = $customer->getKey();
+        [$includes] = $this->wantedPlan($id, $what, Subscription::query()->where('user_id', $id)->first(), $input);
+
+        return Excess::of($id, instead: (new Allowance($id))->with($includes));
+    }
+
+    /**
+     * What their plan would include, and what makes the change.
+     *
+     * @param  'plan'|'status'|'dates'  $what
+     * @param  array<mixed>  $input
+     * @return array{array<string, int|null>, Closure(Closure(Subscription, Subscription): void): mixed}
+     */
+    private function wantedPlan(mixed $id, string $what, ?Subscription $now, array $input): array
+    {
+        if ($what === 'plan') {
+            /** @var array{product: int, interval: string, forever: bool} $wanted */
+            $wanted = Validator::validate($input, [
+                'product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)], 'forever' => ['required', 'boolean:strict'],
+            ], [], ['product' => __('plan'), 'interval' => __('period')]);
+            $product = Product::query()->whereKey($wanted['product'])->where('active', true)->first() ?? throw ValidationException::withMessages(['product' => __('Choose a plan that is sold.')]);
+            $interval = Interval::from($wanted['interval']);
+            in_array($interval, $product->intervals(), true) || throw ValidationException::withMessages(['interval' => __('This plan has no price for that period.')]);
+
+            return [$product->includes, fn (Closure $changed) => Subscriptions::start($id, $product, $interval, $wanted['forever'], $changed)];
+        }
+
+        if ($now === null || ($what === 'dates' && $now->status === SubscriptionStatus::Ended)) {
+            throw ValidationException::withMessages(['to' => __('They have no plan now. Give them one first.')]);
+        }
+
+        if ($what === 'dates') {
+            $mustEnd = $now->status !== SubscriptionStatus::Active;
+            /** @var array{until: string|null} $wanted */
+            $wanted = Validator::validate($input, ['until' => ['present', $mustEnd ? 'required' : 'nullable', ...self::day()]], ['until.present' => __('Choose until when, or that it has no end.')], ['until' => __('end date')]);
+
+            return [$now->includes, fn (Closure $changed) => Subscriptions::until($id, $wanted['until'] === null ? null : Calendar::endOf($wanted['until']), $changed)];
+        }
+
+        /** @var array{to: string} $wanted */
+        $wanted = Validator::validate($input, ['to' => ['required', 'string', Rule::in(['active', 'ended'])]], [], ['to' => __('choice')]);
+        if ($wanted['to'] === $now->status->value) {
+            throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
+        }
+        if ($wanted['to'] === 'ended') {
+            return [[], fn (Closure $changed) => Subscriptions::end($id, $changed)];
+        }
+        $product = Product::query()->findOrFail($now->next_product_id ?? $now->product_id);
+
+        return [$product->includes, fn (Closure $changed) => $now->status === SubscriptionStatus::Trialing
+            ? Subscriptions::start($id, $product, $now->next_interval ?? $now->interval, changed: $changed)
+            : Subscriptions::renew($id, $changed)];
+    }
+
+    /** Whether it is about how much they may have in use. */
+    private static function isLimit(string $key): bool
+    {
+        return (new Override)->forceFill(['key' => $key])->isLimit();
+    }
+
+    /** @return list<string> the rules for the last day of something: it counts in full */
+    private static function day(): array
+    {
+        $today = now(Calendar::zone());
+
+        return ['date_format:Y-m-d', 'after_or_equal:'.$today->toDateString(), 'before:'.$today->addYears(10)->toDateString()];
     }
 
     /**
@@ -259,19 +375,23 @@ final class StaffChanges
     private function wanted(Model $customer, array $input): array
     {
         $isFeature = is_string($input['key'] ?? null) && isset(Saas::features()[$input['key']]);
-        $zone = Calendar::zone();
+        $isGrace = ($input['key'] ?? null) === 'grace_days';
         /** @var array{key: string, to: string, value?: int, until?: string|null} $wanted */
         $wanted = Validator::validate($input, [
-            'key' => ['required', 'string', Rule::in(['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::features())])],
-            'to' => ['required', 'string', Rule::in($isFeature ? ['on', 'off', 'default'] : ['number', 'unlimited', 'default'])],
-            'value' => ['exclude_unless:to,number', 'required', 'integer:strict', 'min:0', 'max:1000000'],
-            'until' => ['exclude_if:to,default', 'present', 'nullable', 'date_format:Y-m-d', 'after_or_equal:'.now($zone)->toDateString(), 'before:'.now($zone)->addYears(10)->toDateString()],
+            'key' => ['required', 'string', Rule::in(['workspaces', 'grace_days', ...array_keys(Saas::entities()), ...array_keys(Saas::features())])],
+            'to' => ['required', 'string', Rule::in(match (true) {
+                $isFeature => ['on', 'off', 'default'],
+                $isGrace => ['number', 'default'],
+                default => ['number', 'unlimited', 'default'],
+            })],
+            'value' => ['exclude_unless:to,number', 'required', 'integer:strict', 'min:0', $isGrace ? 'max:365' : 'max:1000000'],
+            'until' => ['exclude_if:to,default', 'present', 'nullable', ...self::day()],
         ], ['until.present' => __('Choose until when, or that it has no end.')], ['to' => __('choice'), 'value' => __('number'), 'until' => __('end date')]);
 
         $value = match ($wanted['to']) {
             'number' => $wanted['value'] ?? 0,
             'unlimited' => null,
-            'default' => (new Allowance($customer->getKey()))->withoutOverride($wanted['key']),
+            'default' => $isGrace ? 0 : (new Allowance($customer->getKey()))->withoutOverride($wanted['key']),
             default => (int) ($wanted['to'] === 'on'),
         };
         $until = isset($wanted['until']) ? Calendar::endOf($wanted['until']) : null;

@@ -116,7 +116,10 @@ final class PanelIsolation
             // Guests, and the locked and unverified, get the same answer everywhere: one of each is enough.
             $isIn = $this->send($user, 'GET', $this->url('dashboard'))[0] === 'ok';
             $strangers = $who === 'the owner of another workspace' ? [$ours] : ($role === null ? [$theirs, $ours] : [$theirs]);
-            $assertUnseen = function (string $is, string $text) use ($strangers): void {
+            $assertUnseen = function (string $is, string $text) use ($strangers, $role, $ours): void {
+                if ($role !== Role::Owner) {
+                    Assert::assertStringNotContainsString("plan-{$ours['marker']}", $text, "{$is}, shows the plan of the owner.");
+                }
                 foreach ($strangers as $side) {
                     Assert::assertStringNotContainsStringIgnoringCase($side['marker'], $text, "{$is}, shows a workspace they don't belong to.");
                 }
