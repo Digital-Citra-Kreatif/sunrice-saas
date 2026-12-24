@@ -1173,7 +1173,7 @@ Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual
 | `expire`, `cancel` | `failed` |
 | `refund`, `chargeback` and parts of them | Written down for staff to see. One that was never settled here goes to `review` |
 
-One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected.
+One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected. Only `cancel`, `refund` and `chargeback` take it away again. Any other answer after that was slow, and is ignored.
 
 **Messages that never come.** `saas:midtrans` is scheduled every five minutes when there is a key, in both modes and whatever is turned off. It asks about payments under way: after 5 minutes at first, then less and less often, up to an hour, and once more when the page is over. A doubt about a card is asked about each hour until Midtrans has decided. A page that should be closed and isn't, is closed. When Midtrans is down, the run stops and the next one goes on. One payment that fails holds up none of the others.
 
