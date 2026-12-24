@@ -461,4 +461,8 @@ A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes 
 - Create, restore and move an entity in `DB::transaction(fn () => …, 3)`, made or loaded inside it. `Sunrice\Saas\Limits\LimitReached` says that there is no room.
 - Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
 - `Saas::for($owner)->allows('custom_domain')` answers for a feature you declared with `Saas::feature('custom_domain', 'Custom domain')`.
+- `Saas::isCustomer($user)` says whether somebody may be a customer now: verified, not locked, multi-tenant. A job or a mail can ask it. It says nothing about a workspace; `$workspace->roleOf($user)` does.
+- `Saas::for($owner)->planName()` is the name of the plan they have, or null. Show it to them and to staff only.
+- Files that customers send: extend `Sunrice\Saas\Support\PrivateFiles`. It draws pictures again, keeps a PDF for a download only, refuses a public disk, and sends a file so that a browser runs nothing of it. **Who may see a file, you check yourself before you send it.**
+- Mails about a workspace: extend `Sunrice\Saas\Mail\CustomerMail`. It goes out after the commit, encrypted in the queue, and asks `isTrue()` again when it is sent.
 - Listen to `Sunrice\Saas\Limits\ActivationChanged` to do something when a workspace or entity goes into use, or out of it.

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Sunrice\Saas;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 
 /** What apps call, through the Facades\Saas facade. */
@@ -101,6 +103,17 @@ final class Saas
         return $match(fn (Entity $entity): bool => $entity->model === $model::class)
             ?? $match(fn (Entity $entity): bool => $model instanceof $entity->model)
             ?? throw new LogicException($model::class.' uses '.BelongsToWorkspace::class.' and isn\'t declared with Saas::entity().');
+    }
+
+    /**
+     * Whether this person may be a customer now, as the database has them:
+     * multi-tenant, not locked, and with a verified address. The customer
+     * panel lets in the same people. A job or a mail can ask it too. It says
+     * nothing about a workspace: that is $workspace->roleOf($user).
+     */
+    public function isCustomer(?Authenticatable $user): bool
+    {
+        return Access::person($user)?->exists() === true;
     }
 
     /** What this owner of workspaces may have. Ask it for the owner, whoever is signed in. */

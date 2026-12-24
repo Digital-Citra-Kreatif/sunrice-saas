@@ -501,6 +501,9 @@ $plan->limit('sites');        // 10, or null for unlimited
 $plan->used('sites');         // 7
 $plan->remaining('sites');    // 3
 $plan->allows('custom_domain');
+$plan->planName();            // 'Studio', or null without a plan and in single tenant
+
+Saas::isCustomer($user);      // whether the customer panel would let them in: verified, not locked, multi-tenant
 
 $site->plan()->allows('custom_domain');   // works without a workspace, in single tenant too
 
@@ -512,6 +515,8 @@ $workspace->allowsEntity($user, 'sites', EntityAbility::Create);
 The entity model uses one trait, `BelongsToWorkspace`: the relation, `active()`, `accessibleTo($user)` and enforcement. Creating over the limit throws `LimitReached`. It extends `ValidationException`, so forms, HTTP and MCP tools already show it properly. Only the owner is told numbers. Others read: "This workspace cannot take more sites. Ask its owner."
 
 `accessibleTo` answers "may I see this". Checks on a limit always go to the **owner**, whoever is signed in.
+
+Other packages can also extend `Support\PrivateFiles` (files of customers: pictures drawn again, a PDF only as a download, never on a public disk) and `Mail\CustomerMail`. The proofs of payment and the mails here use the same classes.
 
 ### 5.3 Two requests at once
 

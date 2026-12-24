@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 use stdClass;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Plans\PlanSettings;
+use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
@@ -54,10 +55,14 @@ final readonly class Allowance
     /** @internal what they may have when staff decided nothing for them: by their plan, else as everyone */
     public function withoutOverride(string $key): ?int
     {
-        $plan = ! Readiness::hasPlans() ? [] : Subscription::query()->running()->where('user_id', $this->owner)
-            ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->first()->includes ?? [];
+        return self::planned($this->plan()->includes ?? [], $key);
+    }
 
-        return self::planned($plan, $key);
+    /** The plan they have now. */
+    private function plan(): ?Subscription
+    {
+        return ! Readiness::hasPlans() ? null : Subscription::query()->running()->where('user_id', $this->owner)
+            ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->first();
     }
 
     /**
@@ -149,6 +154,18 @@ final readonly class Allowance
         }
 
         return $this->value($feature) === 1;
+    }
+
+    /**
+     * What the plan is called that they have now, in a trial and in grace too.
+     * Null without one, and in single tenant. It is about their money: show it
+     * to them and to staff, and not to others in their workspaces.
+     */
+    public function planName(): ?string
+    {
+        $plan = Saas::multiTenant() ? $this->plan() : null;
+
+        return $plan === null ? null : Product::query()->find($plan->product_id)?->name;
     }
 
     /** @internal how long they keep their plan after a period: what staff set for them, else what is for everyone */

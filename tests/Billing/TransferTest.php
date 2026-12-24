@@ -22,9 +22,6 @@ use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\Tick;
 
-// Whether Imagick is there decides what draws a picture, and both have to do the same.
-eval('namespace Sunrice\Saas\Billing; function extension_loaded(string $name): bool { return $name !== "imagick" || (! ($GLOBALS["withoutImagick"] ?? false) && \extension_loaded($name)); }');
-
 /** A black picture that is as small as a file as it can be. */
 function wide(int $width, int $height): string
 {

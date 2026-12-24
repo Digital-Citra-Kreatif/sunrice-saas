@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **For packages that build on this one**, four things are public now: `Saas::isCustomer($user)`, whether somebody may be a customer now;
+  `Saas::for($owner)->planName()`, the name of their plan; `Sunrice\Saas\Support\PrivateFiles`, to keep and send files of customers as proofs of payment are;
+  and `Sunrice\Saas\Mail\CustomerMail`, to extend for mails of your own. See "In your own code" in the README. Nothing changes for apps.
+
 ## 0.4.0 (2026-12-25)
 
 - **Midtrans.** With a server key in `.env`, customers can pay an invoice on a page of Midtrans, and their plan starts by itself.
