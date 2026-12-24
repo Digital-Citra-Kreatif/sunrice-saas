@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Credit;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
@@ -206,6 +207,22 @@ final class Subscriptions
     }
 
     /**
+     * They have their money back for the period that they paid early, so it
+     * doesn't come, and they are not asked to pay for it again.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Changed  $changed
+     */
+    public static function forgo(mixed $user, ?Closure $changed = null): void
+    {
+        self::change($user, function (Subscription $plan): bool {
+            $plan->forceFill(['next_invoice_id' => null, 'cancelled_at' => $plan->cancelled_at ?? now()]);
+
+            return $plan->exists;
+        }, $changed);
+    }
+
+    /**
      * What a date does that has passed, if it has. A next period that was
      * paid or costs nothing starts. After any other grace begins, counted from now and not
      * from that date, so that it is never shorter than it should be. Its end
@@ -236,7 +253,10 @@ final class Subscriptions
                 return true;
             }
             $end = $plan->end()?->getTimestamp();
-            $unseen = $end <= app(PlanSettings::class)->resumedAt || ($plan->extended_at === null && $end <= Tick::late()->getTimestamp());
+            // Nobody could pay for the next one while billing was off. An invoice from before that is for another day.
+            $wasHeld = $end <= app(BillingSettings::class)->resumedAt && $plan->invoice_id !== null && $plan->cancelled_at === null;
+            $wasHeld && Invoices::withdraw($plan->user_id);
+            $unseen = $wasHeld || $end <= app(PlanSettings::class)->resumedAt || ($plan->extended_at === null && $end <= Tick::late()->getTimestamp());
             if ($plan->goesOnForFree(locked: true) && ! ($unseen && $plan->next_product_id !== null)) {
                 self::follow($plan);
 
@@ -274,7 +294,9 @@ final class Subscriptions
         if ($plan->next_invoice_id !== null) {
             $paid = Invoice::query()->lockForUpdate()->findOrFail($plan->next_invoice_id);
             $cancelled = $plan->cancelled_at; // They want none after this one, and keep what they paid.
+            $worth = $paid->worth; // Some of it can have gone back since.
             self::paid($plan, $paid, $follows);
+            $paid->worth = $worth;
             $plan->forceFill(['next_invoice_id' => null, 'cancelled_at' => $cancelled]);
             $paid->save();
 

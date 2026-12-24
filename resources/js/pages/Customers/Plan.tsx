@@ -11,12 +11,12 @@ import { included, type Included } from '../../state';
 /** What staff decided for this customer. A null value is unlimited, a null until has no end. */
 export interface Own { value: number | null; until: string | null; reason: string; by: string | null; on: string | null }
 /** `next` is the id of the product of the next period, `chosen` its name when they chose another. */
-export interface Plan { name: string | null; interval: string; status: string; end: string | null; graceEnd: string | null; next: number; chosen: string | null; then: string; cancelled: boolean }
-export interface Product { id: number; name: string; active: boolean; intervals: string[]; includes: Included[] }
+export interface Plan { name: string | null; interval: string; status: string; end: string | null; graceEnd: string | null; next: number; nextInterval: string; chosen: string | null; then: string; cancelled: boolean }
+export interface Product { id: number; name: string; active: boolean; intervals: string[]; prices: (number | null)[]; currency: string; includes: Included[] }
 /** What a dialog changes: it is the last part of its address. */
 export type What = 'plan' | 'status' | 'dates';
 
-const per = (interval: string) => (interval === 'year' ? t('By the year') : t('By the month'));
+export const per = (interval: string) => (interval === 'year' ? t('By the year') : t('By the month'));
 
 function status(name: string): { label: string; variant: 'success' | 'warning' | 'secondary' } {
     switch (name) {
@@ -105,6 +105,7 @@ function then({ then, chosen }: Plan): string | null {
     switch (then) {
         case 'same': return t('Then the next period begins by itself, since it costs nothing.');
         case 'paid': return t('The next period is paid already, and begins then.');
+        case 'held': return t('It stays after that day: billing is off, so nobody can pay for the next period. When billing is on again, the days of grace begin.');
         case 'next': return t('Then they get what they chose: :plan.', { plan: chosen ?? '' });
         case 'grace': return t('Then the days of grace begin.');
         case 'end': return t('Then the plan ends.');
@@ -196,10 +197,10 @@ export function PlanDialog({ what, customer, plan, version, products, suggested,
     );
 }
 
-function Choose({ id, value, options, onChange }: { id: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+export function Choose({ id, value, options, empty, onChange }: { id: string; value: string; empty?: string; options: [string, string][]; onChange: (value: string) => void }) {
     return (
         <Select value={value} onValueChange={onChange}>
-            <SelectTrigger id={id} className="saas:w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger id={id} className="saas:w-full"><SelectValue placeholder={empty} /></SelectTrigger>
             <SelectContent>{options.map(([option, label]) => <SelectItem key={option} value={option}>{label}</SelectItem>)}</SelectContent>
         </Select>
     );

@@ -22,7 +22,9 @@ use Sunrice\Saas\Http\Staff\PlanRulesController;
 use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
 use Sunrice\Saas\Plans\Pause;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Tick;
+use Sunrice\Saas\Staff\Customers;
 use Sunrice\Saas\Staff\StaffPermission;
 use Sunrice\Saas\Workspaces\OwnerStays;
 
@@ -69,6 +71,7 @@ final class SaasPlugin extends BasePlugin
         $panel->widgets(
             Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)),
             Widget::notice('saas.tick')->title('Plans and limits of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::late(...)),
+            Widget::notice('saas.held')->title('Plans of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::held(...)),
             Widget::notice('saas.payments')->title('Payments of customers')->permission(StaffPermission::ReviewPayments->value)->data(self::waiting(...)),
         );
     }
@@ -106,13 +109,18 @@ final class SaasPlugin extends BasePlugin
         });
         Route::prefix('saas')->name('saas.')->middleware(EnsureTables::class.':invoices')->group(function (): void {
             Route::get('invoices', [InvoicesController::class, 'index'])->name('invoices.index');
+            Route::get('invoices/{invoice}', [InvoicesController::class, 'show'])->where('invoice', self::ID)->name('invoices.show');
             Route::get('invoices/{invoice}/print', [InvoicesController::class, 'print'])->where('invoice', self::ID)->name('invoices.print');
+            Route::post('invoices/{invoice}/void', [InvoicesController::class, 'void'])->where('invoice', self::ID)->name('invoices.void');
+            Route::post('customers/{customer}/invoices', [InvoicesController::class, 'store'])->where('customer', self::ID)->name('customers.invoices');
             Route::controller(PaymentsController::class)->prefix('payments')->name('payments.')->where(['payment' => self::ID])->group(function (): void {
                 Route::get('/', 'index')->name('index');
                 Route::get('{payment}', 'show')->name('show');
                 Route::get('{payment}/proof', 'proof')->name('proof');
                 Route::post('{payment}/approve', 'approve')->name('approve');
                 Route::post('{payment}/reject', 'reject')->name('reject');
+                Route::post('{payment}/refund', 'refund')->name('refund');
+                Route::post('{payment}/refund/impact', 'refundImpact')->name('refund-impact');
             });
             Route::post('billing/number', [BillingController::class, 'number'])->name('billing.number');
         });
@@ -136,6 +144,17 @@ final class SaasPlugin extends BasePlugin
         return $count === 0 ? null : [
             'text' => $count === 1 ? __('1 payment waits for you to look at it.') : __(':count payments wait for you to look at them.', ['count' => $count]),
             'url' => 'saas/payments', 'label' => __('Open payments'),
+        ];
+    }
+
+    /** @return array{text: string, url: string, label: string}|null */
+    private static function held(): ?array
+    {
+        $count = Subscription::holds() ? Customers::held()->count() : 0;
+
+        return $count === 0 ? null : [
+            'text' => $count === 1 ? __('1 paid plan is over and doesn\'t end, because billing is off and nobody can pay.') : __(':count paid plans are over and don\'t end, because billing is off and nobody can pay.', ['count' => $count]),
+            'url' => 'saas/customers?show=held', 'label' => __('See who has them'),
         ];
     }
 

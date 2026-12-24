@@ -11,7 +11,8 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
   with `null`.
 - The addresses `saas/invoices` and `saas/payments` in the staff panel, and the key `billing` of a settings page there. If a page of yours has
   one of these, rename it.
-- The permissions `saas.invoices.view`, `saas.payments.view`, `saas.payments.review` and `saas.settings.billing`, and the
+- The permissions `saas.invoices.view`, `saas.invoices.create`, `saas.invoices.void`, `saas.payments.view`, `saas.payments.review`,
+  `saas.payments.refund` and `saas.settings.billing`, and the
   settings key `saas_billing`.
 
 - **Invoices.** Each has a number, the plan, the amounts, and copies of the customer and the seller as they were at that
@@ -37,6 +38,13 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
   early loses no day. Both numbers are new fields of the page Plan rules. An invoice nobody pays is made void 30 days after its last day.
 - **Upgrades.** Who has a paid plan can buy a larger one, or a year instead of a month. The days they paid and don't use are a line of
   their own on the invoice, and come off the price. The new period starts when it is paid.
+- **Refunds.** You send the money back in your bank, and record on the page of the payment that it went: all or a part, never more than
+  was paid. The form asks whether the plan ends. It needs `saas.payments.refund` and a reason, and the customer gets a mail.
+- Staff can make an invoice for a plan on the page of a customer (`saas.invoices.create`), and make an open one void
+  (`saas.invoices.void`). Each needs a reason, and nobody does it for themselves. An invoice has a page of its own with its payments,
+  and customers see what came of each payment.
+- **Billing off again:** a plan that was paid doesn't end while nobody can pay for the next period. The dashboard shows these, and when
+  billing is on again they get days of grace and an invoice.
 - Proofs are on the disk `local`: `proofs` in `config/sunrice-saas.php` names another one, and the largest size (5 MB). A
   public disk is refused. **Look whether PHP takes files of that size** (`upload_max_filesize`, `post_max_size`).
 - Your app can listen for `Sunrice\Saas\Billing\InvoicePaid`: once for each invoice, after everything is saved.

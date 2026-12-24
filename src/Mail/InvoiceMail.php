@@ -17,7 +17,8 @@ use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
 
 /**
- * That a plan ends and how to keep it, to whoever has it and nobody else.
+ * That a plan ends and how to keep it, or that staff made an invoice: to
+ * whoever has to pay it and nobody else.
  *
  * @internal
  */
@@ -27,7 +28,8 @@ final class InvoiceMail extends CustomerMail
 
     private readonly int $about;
 
-    public function __construct(Invoice $invoice)
+    /** @param  bool  $isMade  staff made it, so it is no answer to what the customer did, or to an end */
+    public function __construct(Invoice $invoice, private readonly bool $isMade = false)
     {
         parent::__construct();
         [$this->invoice, $this->about] = [$invoice->id, $invoice->reminded];
@@ -39,8 +41,8 @@ final class InvoiceMail extends CustomerMail
         $invoice = Invoice::query()->findOrFail($this->invoice);
         $plan = Subscription::of($invoice->user_id);
 
-        return $invoice->status === InvoiceStatus::Open && $invoice->reminded === $this->about && Payment::query()->waiting($invoice->user_id)->doesntExist()
-            && $plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->cancelled_at === null && $plan->next_invoice_id === null;
+        return $invoice->status === InvoiceStatus::Open && ($this->isMade || $invoice->reminded === $this->about) && Payment::query()->waiting($invoice->user_id)->doesntExist()
+            && ($this->isMade || ($plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->cancelled_at === null && $plan->next_invoice_id === null));
     }
 
     public function toMail(): MailMessage
@@ -49,13 +51,16 @@ final class InvoiceMail extends CustomerMail
         $plan = Subscription::of($invoice->user_id);
         $day = fn (mixed $moment): string => $moment instanceof CarbonInterface ? Paper::day($moment) : '';
         $words = [
-            'plan' => Product::query()->find($plan?->product_id)->name ?? '', 'end' => $day($plan?->ends_at), 'until' => $day($plan?->grace_ends_at),
+            'plan' => $this->isMade ? $invoice->product['name'] : Product::query()->find($plan?->product_id)->name ?? '', 'end' => $day($plan?->ends_at), 'until' => $day($plan?->grace_ends_at),
             'number' => $invoice->number, 'amount' => Paper::money($invoice->total, $invoice->currency), 'due' => $day($invoice->due_at),
         ];
         $say = fn (string $text): HtmlString => new HtmlString(__($text, self::coded($words)));
         $isTrial = $plan?->status === SubscriptionStatus::Trialing;
 
-        $mail = match ($this->about) {
+        $mail = match ($this->isMade ? null : $this->about) {
+            null => $this->message(__('Invoice :number', $words))
+                ->line($say('We made an invoice for you: :number of :amount, for :plan. You can pay it until :due.'))
+                ->line(__($invoice->renews ? 'It is for your next period, which follows on the one you have.' : 'The plan starts when we have your payment.')),
             Renewals::ISSUED => $this->message(__('Invoice :number', $words))
                 ->line($say($isTrial ? 'Your trial of :plan ends on :end. To keep it after that, pay invoice :number of :amount.' : 'Your period of :plan ends on :end. The next one costs :amount: that is invoice :number.'))
                 ->line($say('You can pay it until :due. Paying early costs you no days: the new period starts when this one ends.')),

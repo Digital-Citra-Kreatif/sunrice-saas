@@ -6,21 +6,24 @@ import { Confirm } from '../../confirm';
 import { day, Field, Warning } from '../../form';
 import { Facts, forWhat, InvoiceState, PaymentState, PrintButton, type Account, type Invoice } from '../../invoices';
 import { money } from '../../state';
-import type { Payment } from './Index';
+import { Refund, type Refundable } from './Refund';
 
 interface Props {
-    payment: Payment & { account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
+    payment: Refundable & { account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
     /** `renews`: it is for the period after the one they have. */
     invoice: Invoice & { end: string | null; renews: boolean };
     customer: { id: number; name: string; email: string };
     /** The plan they have now, which this one replaces. */
     has: { name: string; status: string; end: string | null } | null;
-    may: { review: boolean; invoices: boolean; customers: boolean };
+    /** Of what a plan includes, for what goes out of use. */
+    labels: Record<string, string>;
+    may: { review: boolean; refund: boolean; invoices: boolean; customers: boolean };
 }
 
-export default function PaymentsShow({ payment, invoice, customer, has, may }: Props) {
+export default function PaymentsShow({ payment, invoice, customer, has, labels, may }: Props) {
     useBreadcrumbs([{ label: t('Payments'), href: adminUrl('saas/payments') }, { label: payment.invoice }]);
     const [choice, setChoice] = useState<'approve' | 'reject' | null>(null);
+    const [refunding, setRefunding] = useState(false);
     const [note, setNote] = useState('');
     const url = adminUrl(`saas/payments/${payment.id}`);
     const amount = money(payment.amount, payment.currency);
@@ -41,10 +44,11 @@ export default function PaymentsShow({ payment, invoice, customer, has, may }: P
                         <Facts facts={[
                             [t('State'), <PaymentState status={payment.status} />],
                             [t('Amount'), amount],
+                            ...(payment.refunded > 0 ? [[t('Paid back'), money(payment.refunded, payment.currency)] as [string, string]] : []),
                             ...(payment.account ? [[t('To the account'), `${payment.account.bank} ${payment.account.number}, ${payment.account.holder}`] as [string, string]] : []),
                             [t('Customer'), <>{may.customers ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name} ({customer.email})</>],
                             [t('Name on the invoice'), payment.customer],
-                            [t('Invoice'), <InvoiceState status={invoice.status} />],
+                            [t('Invoice'), <span className="saas:inline-flex saas:items-center saas:gap-2">{may.invoices ? <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link> : invoice.number}<InvoiceState status={invoice.status} /></span>],
                             ...(invoice.end ? [[t('Paid until'), day(invoice.end)] as [string, string]] : []),
                         ]} />
                         {payment.message && <Field id="said" label={t('What we told the customer')}><p id="said" className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p></Field>}
@@ -56,10 +60,11 @@ export default function PaymentsShow({ payment, invoice, customer, has, may }: P
                             </Warning>
                         )}
                     </CardContent>
-                    {waits && may.review && (
-                        <CardFooter className="saas:gap-2">
-                            <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>
-                            <Button variant="outline" onClick={() => setChoice('reject')}>{t('Reject')}</Button>
+                    {((waits && may.review) || (payment.left > 0 && may.refund)) && (
+                        <CardFooter className="saas:flex-wrap saas:gap-2">
+                            {waits && may.review && <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>}
+                            {waits && may.review && <Button variant="outline" onClick={() => setChoice('reject')}>{t('Reject')}</Button>}
+                            {payment.left > 0 && may.refund && <Button variant="outline" onClick={() => setRefunding(true)}>{t('Money went back')}</Button>}
                         </CardFooter>
                     )}
                 </Card>
@@ -74,6 +79,7 @@ export default function PaymentsShow({ payment, invoice, customer, has, may }: P
                 </Card>
             </div>
 
+            {refunding && <Refund payment={payment} customer={customer.name} plan={payment.plan} labels={labels} onClose={() => setRefunding(false)} />}
             {choice && (
                 <Confirm title={choice === 'approve' ? t('Approve :amount?', { amount }) : t('Reject this payment?')} action={choice === 'approve' ? t('Yes, the money is there') : t('Reject')} destructive={choice === 'reject'} onClose={() => setChoice(null)}
                     more={(

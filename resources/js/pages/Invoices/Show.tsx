@@ -1,0 +1,66 @@
+import { adminUrl, t } from '@imajiner/admin-sdk';
+import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+import { Confirm } from '../../confirm';
+import { day, Reason } from '../../form';
+import { Attempts, Facts, forWhat, InvoiceState, PrintButton, type Attempt, type Invoice } from '../../invoices';
+import { money } from '../../state';
+
+interface Props {
+    /** `credited`: how much of it was taken off a later invoice. */
+    invoice: Invoice & { start: string | null; end: string | null; renews: boolean; credit: number; credited: number; paid: string | null; voided: string | null };
+    customer: { id: number; name: string };
+    payments: Attempt[];
+    may: { customers: boolean; payments: boolean; void: boolean };
+}
+
+export default function InvoicesShow({ invoice, customer, payments, may }: Props) {
+    useBreadcrumbs([{ label: t('Invoices'), href: adminUrl('saas/invoices') }, { label: invoice.number }]);
+    const [voiding, setVoiding] = useState(false);
+    const [reason, setReason] = useState('');
+    const url = adminUrl(`saas/invoices/${invoice.id}`);
+    const line = (shown: unknown, label: string, value: string): [string, string][] => (shown ? [[label, value]] : []);
+
+    return (
+        <div className="saas:flex saas:flex-col saas:gap-6">
+            <Head title={invoice.number} />
+            <PageHeader title={invoice.number} description={forWhat(invoice)} actions={<PrintButton href={`${url}/print`} number={invoice.number} />} />
+
+            <div className="saas:grid saas:items-start saas:gap-6 saas:lg:grid-cols-2">
+                <Card>
+                    <CardHeader><CardTitle>{t('Invoice')}</CardTitle></CardHeader>
+                    <CardContent>
+                        <Facts facts={[
+                            [t('State'), <InvoiceState status={invoice.status} />],
+                            [t('Total'), money(invoice.total, invoice.currency)],
+                            [t('Customer'), may.customers ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name],
+                            [t('Date'), day(invoice.issued)],
+                            ...line(invoice.status === 'open', t('To be paid by'), day(invoice.due)),
+                            ...line(invoice.paid, t('Paid on'), day(invoice.paid ?? '')),
+                            ...line(invoice.voided, t('No longer valid since'), day(invoice.voided ?? '')),
+                            ...line(invoice.start && invoice.end, t('Period'), `${day(invoice.start ?? '')} – ${day(invoice.end ?? '')}`),
+                            ...line(invoice.status === 'paid' && !invoice.end, t('Period'), t('After the one they have')),
+                            ...line(invoice.credit, t('Taken off for days not used'), money(invoice.credit, invoice.currency)),
+                            ...line(invoice.credited, t('Taken off a later invoice'), money(invoice.credited, invoice.currency)),
+                        ]} />
+                    </CardContent>
+                    {may.void && <CardFooter><Button variant="outline" onClick={() => setVoiding(true)}>{t('Make it void')}</Button></CardFooter>}
+                </Card>
+
+                <Card>
+                    <CardHeader><CardTitle>{t('Payments')}</CardTitle></CardHeader>
+                    <CardContent><Attempts list={payments} link={may.payments ? (id) => adminUrl(`saas/payments/${id}`) : undefined} /></CardContent>
+                </Card>
+            </div>
+
+            {voiding && (
+                <Confirm title={t('Make :number void?', { number: invoice.number })} action={t('Make it void')} destructive onClose={() => setVoiding(false)}
+                    more={<Reason value={reason} onChange={setReason} />} send={(options) => router.post(`${url}/void`, { reason }, options)}>
+                    {t('It keeps its number, and nobody can pay it any more. This can\'t be undone.')}{' '}
+                    {invoice.renews && t('It is for the next period: while the plan goes on, a new invoice is made for that within minutes, with the price of now.')}
+                </Confirm>
+            )}
+        </div>
+    );
+}

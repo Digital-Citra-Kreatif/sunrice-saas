@@ -35,6 +35,15 @@ final class Paper
         ];
     }
 
+    /** @return array{id: int, day: string, amount: int, currency: string, status: string, refunded: int} one attempt to pay, for the history on both sides */
+    public static function payment(Payment $payment): array
+    {
+        return [
+            'id' => $payment->id, 'day' => Calendar::day($payment->paid_at ?? $payment->updated_at ?? now()), 'amount' => $payment->amount, 'currency' => $payment->currency,
+            'status' => $payment->status->value, 'refunded' => $payment->refunded_amount,
+        ];
+    }
+
     /** As the pages write it, in the language of who reads it. PHP can be without intl. */
     public static function money(int $amount, string $currency): string
     {

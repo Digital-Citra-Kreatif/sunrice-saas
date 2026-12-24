@@ -4,7 +4,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Check, Copy } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import { day, Field, Warning } from '../../form';
-import { Facts, forWhat, InvoiceState, PrintButton, type Account, type Invoice } from '../../invoices';
+import { Attempts, Facts, forWhat, InvoiceState, PrintButton, type Account, type Attempt, type Invoice } from '../../invoices';
 import { money } from '../../state';
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
     list: string;
     /** The last attempt. */
     payment: { status: string; account: Account | null; message: string; day: string; hasProof: boolean } | null;
+    /** What came of each attempt. */
+    history: Attempt[];
     takesProof: boolean;
     maxKilobytes: number;
     /** Whom to ask, as the invoice says. */
@@ -21,10 +23,11 @@ interface Props {
     impersonating: boolean;
 }
 
-export default function MyInvoicesShow({ invoice, list, payment, takesProof, maxKilobytes, ask, impersonating }: Props) {
+export default function MyInvoicesShow({ invoice, list, payment, history, takesProof, maxKilobytes, ask, impersonating }: Props) {
     useBreadcrumbs([{ label: t('Invoices'), href: list }, { label: invoice.number }]);
     const url = `${list}/${invoice.id}`;
     const total = money(invoice.total, invoice.currency);
+    const back = history.reduce((sum, one) => sum + one.refunded, 0);
     const rejected = invoice.status === 'open' && payment?.status === 'failed';
 
     return (
@@ -82,6 +85,13 @@ export default function MyInvoicesShow({ invoice, list, payment, takesProof, max
                     {invoice.status === 'open' && invoice.credit > 0 && <CardContent><p className="saas:text-sm saas:text-muted-foreground">{t(':credit came off for days you paid and would not use. If you pay later than the day of this invoice, the new period is shorter by the days you used until then.', { credit: money(invoice.credit, invoice.currency) })}</p></CardContent>}
                     {payment?.hasProof && <CardFooter><Button variant="outline" asChild><a href={`${url}/proof`} target="_blank" rel="noopener">{t('See the proof you sent')}</a></Button></CardFooter>}
                 </Card>
+
+                {history.length > 0 && (
+                    <Card className="saas:lg:col-span-2">
+                        <CardHeader><CardTitle>{t('Your payments')}</CardTitle></CardHeader>
+                        <CardContent><Attempts list={history} mine /></CardContent>
+                    </Card>
+                )}
             </div>
             <p className="saas:text-sm saas:text-muted-foreground">{t('Questions about this invoice?')} <a href={`mailto:${ask}`} className="saas:font-medium saas:text-foreground saas:underline saas:underline-offset-4 saas:[overflow-wrap:anywhere]">{ask}</a></p>
         </div>
@@ -89,10 +99,11 @@ export default function MyInvoicesShow({ invoice, list, payment, takesProof, max
 
     function next(): string {
         switch (true) {
+            case invoice.status === 'paid' && back > 0: return t('Nothing. We have your payment, and sent you back :amount.', { amount: money(back, invoice.currency) });
             case invoice.status === 'paid' && !invoice.end: return t('Nothing. We have your payment. Your next period of :plan starts when the one you have ends.', { plan: invoice.plan });
             case invoice.status === 'paid': return t('Nothing. We have your payment, and you have :plan until :day.', { plan: invoice.plan, day: day(invoice.end ?? '') });
-            case invoice.status === 'void': return t('Nothing. This invoice is no longer valid, so do not pay it.');
             case payment?.status === 'review': return t('You sent a proof on :day. We look whether the money is there, and send you a mail.', { day: day(payment?.day ?? '') });
+            case invoice.status === 'void': return t('Nothing. This invoice is no longer valid, so do not pay it.');
             case takesProof: return t('Send a picture or PDF of the transfer here. We look whether the money is there, and send you a mail.');
             default: return t('You cannot send another proof here. Ask us how to go on.');
         }

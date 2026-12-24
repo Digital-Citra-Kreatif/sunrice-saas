@@ -40,7 +40,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
                     {
                         label: t('Number'), cell: (row) => (
                             <>
-                                <span className="saas:font-medium">{row.number}</span>
+                                <Link href={adminUrl(`saas/invoices/${row.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link>
                                 <div className="saas:text-xs saas:text-muted-foreground">
                                     {may.customers ? <Link href={adminUrl(`saas/customers/${row.customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{row.customer.name}</Link> : row.customer.name}
                                 </div>

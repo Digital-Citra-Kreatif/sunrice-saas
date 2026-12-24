@@ -13,6 +13,7 @@ use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
 use Sunrice\Saas\Plans\PlanSettings;
+use Sunrice\Saas\Plans\Subscription;
 
 /**
  * The page "Billing", with only what has an effect now.
@@ -41,6 +42,7 @@ final class BillingForm
             'plans' => app(PlanSettings::class)->plans,
             'open' => Invoice::query()->where('status', InvoiceStatus::Open)->count(),
             'waiting' => Payment::query()->waiting()->count(),
+            'held' => Subscription::query()->held()->count(),
         ];
     }
 
@@ -81,7 +83,12 @@ final class BillingForm
         [$whole, $part] = [...explode('.', $valid['taxRate']), ''];
         $valid['taxRate'] = (int) $whole * 100 + (int) str_pad($part, 2, '0');
 
-        return self::number($input)->fill($valid);
+        $settings = self::number($input);
+        if ($valid['billing'] && ! $settings->billing) {
+            $settings->resumedAt = now()->getTimestamp();
+        }
+
+        return $settings->fill($valid);
     }
 
     /**

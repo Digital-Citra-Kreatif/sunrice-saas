@@ -14,6 +14,8 @@ use Inertia\Response;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Paper;
+use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\ProofFiles;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
@@ -51,6 +53,8 @@ final class InvoicesController
                 'status' => $last->status->value, 'account' => $last->details['account'] ?? null, 'message' => $last->details['message'] ?? '',
                 'day' => Calendar::day($last->updated_at ?? now()), 'hasProof' => $last->proof_path !== null,
             ],
+            // What came of each: only the last one can wait for something.
+            'history' => array_values(Payment::query()->where('invoice_id', $invoice->id)->where('status', '!=', PaymentStatus::Pending)->latest('id')->get()->map(Paper::payment(...))->all()),
             'takesProof' => Transfers::takesProof($invoice, $last),
             'maxKilobytes' => ProofFiles::kilobytes(),
             'ask' => $invoice->seller['email'],

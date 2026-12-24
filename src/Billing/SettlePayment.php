@@ -46,7 +46,7 @@ final class SettlePayment
             $settled = false; // Also when a deadlock undid it, and this is the second try.
             $invoice = Invoice::query()->whereKey($of)->lockForUpdate()->firstOrFail();
             $paid = Payment::query()->whereKey($payment)->lockForUpdate()->firstOrFail();
-            if ($paid->status === PaymentStatus::Paid) {
+            if (in_array($paid->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
                 return null;
             }
             if ($invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency

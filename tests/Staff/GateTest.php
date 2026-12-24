@@ -9,7 +9,9 @@ use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
@@ -45,7 +47,7 @@ function everything(): array
         (new AccessSettings)->toArray(),
         (new PlanSettings)->toArray(),
         (new BillingSettings)->toArray(),
-        Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan', 'payment'])->count(),
+        Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan', 'payment', 'invoice'])->count(),
     ];
 }
 
@@ -61,6 +63,13 @@ function change(string $name): array
         return ["saas.customers.{$what}", 'post', SAAS."customers/{$workspace->owner_id}/plan/{$what}", [...$form, 'version' => Subscription::version($now?->refresh()), 'reason' => 'A favour']];
     };
 
+    $sells = function (Closure $make): array {
+        rules(['plans' => true]);
+        billing();
+
+        return $make();
+    };
+
     return match ($name) {
         'a plan' => $plan('plan', ['product' => product(['sites' => 9])->id, 'interval' => 'month', 'forever' => false]),
         'a status' => $plan('status', ['to' => 'ended']),
@@ -74,10 +83,17 @@ function change(string $name): array
         'the settings' => ['saas.settings.access', 'put', '/admin/settings/access', accessForm(['limits' => ['sites' => ['value' => 9]]])],
         'the plan rules' => ['saas.settings.plans', 'put', '/admin/settings/plans', rulesForm(['graceDays' => 30])],
         'billing' => ['saas.settings.billing', 'put', '/admin/settings/billing', billingForm(['taxRate' => '11'])],
+        'an invoice' => $sells(fn (): array => ['saas.invoices.create', 'post', SAAS."customers/{$workspace->owner_id}/invoices", ['product' => product([], ['monthly_price' => 100])->id, 'interval' => 'month', 'version' => Subscription::version(null), 'reason' => 'A favour']]),
+        'a void invoice' => $sells(fn (): array => ['saas.invoices.void', 'post', SAAS.'invoices/'.invoice($workspace->owner)->id.'/void', ['reason' => 'A mistake']]),
+        'a refund' => $sells(function () use ($workspace): array {
+            SettlePayment::run($id = payment($workspace->owner)->id);
+
+            return ['saas.payments.refund', 'post', SAAS."payments/{$id}/refund", ['amount' => 100_000, 'refunded' => 0, 'end' => false, 'reason' => 'A favour']];
+        }),
     };
 }
 
-dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing']);
+dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing', 'an invoice', 'a void invoice', 'a refund']);
 
 it('makes a change with its own permission and a reason, and nothing more', function (string $change) {
     [$permission, $method, $url, $form] = change($change);
@@ -136,6 +152,12 @@ it('asks for the permission itself, whichever code calls it', function () {
         ],
         'saas.settings.plans' => [fn (StaffChanges $changes, $staff) => $changes->planRules($staff, change('the plan rules')[3])],
         'saas.settings.billing' => [fn (StaffChanges $changes, $staff) => $changes->billing($staff, change('billing')[3])],
+        'saas.payments.refund' => [
+            fn (StaffChanges $changes, $staff) => $changes->refund($staff, new Payment, []),
+            fn (StaffChanges $changes, $staff) => $changes->refundImpact($staff, new Payment, []),
+        ],
+        'saas.invoices.create' => [fn (StaffChanges $changes, $staff) => $changes->invoice($staff, $this->olga, [])],
+        'saas.invoices.void' => [fn (StaffChanges $changes, $staff) => $changes->voidInvoice($staff, new Invoice, [])],
         'saas.payments.review' => [fn (StaffChanges $changes, $staff) => $changes->payment($staff, new Payment, true, [])],
     ];
     $before = everything();

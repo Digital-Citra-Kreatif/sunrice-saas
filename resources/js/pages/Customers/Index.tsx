@@ -7,16 +7,18 @@ import { counted, type Counts } from '../../state';
 interface Customer { id: number; name: string; email: string; workspaces: number; usage: Record<string, Counts>; own: boolean; plan: string | null }
 
 interface Props {
-    query: { search: string; own: boolean };
+    query: { search: string; show: 'own' | 'held' | null };
+    /** Whether paid plans wait now, because nobody can pay. */
+    holds: boolean;
     entities: { key: string; label: string }[];
     customers: Listing<Customer>;
 }
 
-export default function CustomersIndex({ query, entities, customers }: Props) {
+export default function CustomersIndex({ query, holds, entities, customers }: Props) {
     useBreadcrumbs([{ label: t('Customers') }]);
     const visit = (change: Partial<Props['query']>) => {
         const next = { ...query, ...change };
-        router.get(adminUrl('saas/customers'), { ...(next.search && { search: next.search }), ...(next.own && { own: 1 }) }, { preserveState: true, replace: true });
+        router.get(adminUrl('saas/customers'), { ...(next.search && { search: next.search }), ...(next.show && { show: next.show }) }, { preserveState: true, replace: true });
     };
 
     return (
@@ -25,16 +27,17 @@ export default function CustomersIndex({ query, entities, customers }: Props) {
             <PageHeader title={t('Customers')} description={t('Everyone with an account who is not staff, what they have, and what they may have.')} />
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by name or email…')} />
-                <Select value={query.own ? 'own' : 'all'} onValueChange={(value: string) => visit({ own: value === 'own' })}>
-                    <SelectTrigger className="saas:w-56" aria-label={t('Limits')}><SelectValue /></SelectTrigger>
+                <Select value={query.show ?? 'all'} onValueChange={(value: string) => visit({ show: value === 'own' || value === 'held' ? value : null })}>
+                    <SelectTrigger className="saas:w-56" aria-label={t('Who to show')}><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">{t('All customers')}</SelectItem>
                         <SelectItem value="own">{t('With limits set by staff')}</SelectItem>
+                        {(holds || query.show === 'held') && <SelectItem value="held">{t('Paid plan is over, but stays')}</SelectItem>}
                     </SelectContent>
                 </Select>
             </div>
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
-                <List list={customers} empty={query.search || query.own ? t('No customer matches this.') : t('No customers yet. They appear here once they have an account.')} columns={[
+                <List list={customers} empty={query.search || query.show ? t('No customer matches this.') : t('No customers yet. They appear here once they have an account.')} columns={[
                     {
                         label: t('Customer'), cell: (row) => (
                             <>

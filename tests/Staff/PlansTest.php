@@ -221,7 +221,7 @@ it('gives one person other days of grace, that count when grace begins', functio
     expect(($this->last)())->toEqual(['changed the limits of', 'Olga', ['grace_days' => ['from' => 'the default', 'to' => '30 without an end']], 'They are travelling']);
     $this->get($this->page)->assertInertia(fn ($page) => $page->where('grace.days', 30)->where('grace.everyone', 7)->where('grace.own.reason', 'They are travelling'));
     // It is no limit of theirs, for the list of customers with one.
-    $this->get('/admin/saas/customers?own=1')->assertInertia(fn ($page) => $page->where('customers.total', 0));
+    $this->get('/admin/saas/customers?show=own')->assertInertia(fn ($page) => $page->where('customers.total', 0));
     $this->get('/admin/saas/customers')->assertInertia(fn ($page) => $page->where('customers.rows.0.own', false)->where('customers.rows.0.plan', 'Studio'));
 
     $this->travelTo(CarbonImmutable::parse('2027-02-11 09:00', 'Asia/Jakarta'));
@@ -236,7 +236,7 @@ it('says which plan a number comes from, while the plan runs', function () {
     ($this->give)()->assertSessionHasNoErrors();
     override($this->olga, 'sites', 4);
     $this->get($this->page)->assertInertia(fn ($page) => $page
-        ->where('plan', ['name' => 'Studio', 'interval' => 'month', 'status' => 'active', 'end' => '2027-02-10', 'graceEnd' => null, 'next' => $this->studio->id, 'chosen' => null, 'then' => 'grace', 'cancelled' => false])
+        ->where('plan', ['name' => 'Studio', 'interval' => 'month', 'status' => 'active', 'end' => '2027-02-10', 'graceEnd' => null, 'next' => $this->studio->id, 'nextInterval' => 'month', 'chosen' => null, 'then' => 'grace', 'cancelled' => false])
         ->where('limits.0.plan', null)->where('limits.1.plan', 'Studio')->where('limits.1.limit', 4)->where('limits.1.free', 10)
         ->where('features.0.plan', 'Studio')->where('features.0.free', true)->where('features.0.off', false));
 

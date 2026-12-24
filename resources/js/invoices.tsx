@@ -1,5 +1,6 @@
 import { t } from '@imajiner/admin-sdk';
 import { Badge, Button } from '@imajiner/admin-sdk/ui';
+import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Printer } from 'lucide-react';
 import { day } from './form';
@@ -22,13 +23,36 @@ export function InvoiceState({ status }: { status: string }) {
 /** The account a payment goes to (PHP: Billing\Payment). */
 export interface Account { bank: string; number: string; holder: string; instructions: string }
 
-export function PaymentState({ status }: { status: string }) {
+/** One attempt to pay (PHP: Billing\Paper). */
+export interface Attempt { id: number; day: string; amount: number; currency: string; status: string; refunded: number }
+
+/** `mine`: said to who paid, not to who looks at it. */
+export function PaymentState({ status, mine = false }: { status: string; mine?: boolean }) {
     switch (status) {
         case 'paid': return <Badge variant="success">{t('Approved')}</Badge>;
-        case 'review': return <Badge variant="warning">{t('To review')}</Badge>;
+        case 'review': return <Badge variant="warning">{mine ? t('We look at it') : t('To review')}</Badge>;
+        case 'refunded': return <Badge variant="secondary">{t('Paid back')}</Badge>;
         case 'failed': return <Badge variant="secondary">{t('Rejected or replaced')}</Badge>;
         default: return <Badge variant="outline">{t('No proof yet')}</Badge>;
     }
+}
+
+/** What came of each, the last one first. */
+export function Attempts({ list, mine, link }: { list: Attempt[]; mine?: boolean; link?: (id: number) => string }) {
+    return (
+        <ul className="saas:divide-y saas:divide-border/60 saas:text-sm">
+            {list.map((one) => (
+                <li key={one.id} className="saas:flex saas:flex-wrap saas:items-center saas:justify-between saas:gap-x-4 saas:gap-y-1 saas:py-3 saas:first:pt-0 saas:last:pb-0">
+                    <div>
+                        {link ? <Link href={link(one.id)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{money(one.amount, one.currency)}</Link> : <span className="saas:font-medium">{money(one.amount, one.currency)}</span>}
+                        <span className="saas:text-muted-foreground"> · {day(one.day)}</span>
+                        {one.refunded > 0 && <div className="saas:text-muted-foreground">{t('Paid back: :amount', { amount: money(one.refunded, one.currency) })}</div>}
+                    </div>
+                    <PaymentState status={one.status} mine={mine} />
+                </li>
+            ))}
+        </ul>
+    );
 }
 
 /** Names and what they are, one under the other. */

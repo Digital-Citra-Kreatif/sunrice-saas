@@ -22,16 +22,17 @@ final class PaymentMail extends CustomerMail
 
     private readonly PaymentStatus $status;
 
-    public function __construct(Payment $payment)
+    /** @param  int  $refunded  when it is about money that went back: how much */
+    public function __construct(Payment $payment, private readonly int $refunded = 0)
     {
         parent::__construct();
         [$this->payment, $this->status] = [$payment->id, $payment->status];
     }
 
-    /** Not when it went on meanwhile. */
+    /** Not when it went on meanwhile. Money that went back stays that, also when more follows. */
     protected function isTrue(object $person): bool
     {
-        return Payment::query()->whereKey($this->payment)->where('status', $this->status)->exists();
+        return $this->refunded > 0 || Payment::query()->whereKey($this->payment)->where('status', $this->status)->exists();
     }
 
     public function toMail(): MailMessage
@@ -42,6 +43,12 @@ final class PaymentMail extends CustomerMail
         $say = fn (string $text): HtmlString => new HtmlString(__($text, self::coded($words)));
 
         $why = $words['why'] === '' ? [] : [new HtmlString(self::coded($words)['why'])];
+
+        if ($this->refunded > 0) {
+            return $this->message(__('Your money back for :number', $words))
+                ->line(new HtmlString(__('We sent you back :amount of what you paid for invoice :number.', self::coded([...$words, 'amount' => Paper::money($this->refunded, $payment->currency)]))))
+                ->action(__('Open the invoice'), $this->url('invoices.show', ['invoice' => $invoice->id]));
+        }
 
         $mail = $payment->status === PaymentStatus::Paid
             ? $this->message(__('We received your payment of :number', $words))

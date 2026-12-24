@@ -28,6 +28,8 @@ interface Props {
     open: number;
     /** How many payments somebody has to look at. */
     waiting: number;
+    /** How many have a plan that they paid, and would have to pay again. */
+    held: number;
     settingsNav: SettingsNavEntry[];
 }
 
@@ -38,7 +40,7 @@ export default function Billing(props: Props) {
 
 type Text = 'bankName' | 'bankNumber' | 'bankHolder' | 'bankInstructions' | 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits' | 'daysToPay' | 'proofEmail';
 
-function BillingForm({ version, values, plans, open, waiting, settingsNav }: Props) {
+function BillingForm({ version, values, plans, open, waiting, held, settingsNav }: Props) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Billing') }]);
     const form = useForm({ ...values, numberDigits: String(values.numberDigits), daysToPay: String(values.daysToPay), reason: '' });
     const { data } = form;
@@ -68,6 +70,7 @@ function BillingForm({ version, values, plans, open, waiting, settingsNav }: Pro
                         <Problem message={errors.billing} />
                         {!plans && <Warning>{t('Plans are off. Turn them on first, under Plan rules.')}</Warning>}
                         {values.billing && !data.billing && open > 0 && <Warning>{open === 1 ? t('1 invoice is still to be paid, and stays.') : t(':count invoices are still to be paid, and stay.', { count: open })}</Warning>}
+                        {values.billing && !data.billing && held > 0 && <Warning>{held === 1 ? t('1 customer has a plan they paid. It doesn\'t end while billing is off, as they can\'t pay for the next period.') : t(':count customers have a plan they paid. Those don\'t end while billing is off, as they can\'t pay for the next period.', { count: held })}</Warning>}
                         <Field id="daysToPay" label={t('Days to pay')} help={t('For new invoices. The last day counts in full. After 30 more days an invoice is no longer valid.')} error={errors.daysToPay}>
                             <Input type="number" min={1} max={60} step={1} inputMode="numeric" required className="saas:w-28" {...text('daysToPay')} />
                         </Field>

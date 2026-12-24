@@ -7,7 +7,7 @@ import { List, type Listing } from '../../list';
 import { money } from '../../state';
 
 /** One line (PHP: PaymentsController). `day` is when it last changed. */
-export interface Payment { id: number; invoice: string; customer: string; plan: string; interval: string; amount: number; currency: string; status: string; day: string }
+export interface Payment { id: number; invoice: string; customer: string; plan: string; interval: string; amount: number; currency: string; status: string; refunded: number; day: string }
 
 interface Props {
     query: { search: string; status: string | null };
@@ -34,6 +34,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                         <SelectItem value="review">{t('To review')}</SelectItem>
                         <SelectItem value="pending">{t('No proof yet')}</SelectItem>
                         <SelectItem value="paid">{t('Approved')}</SelectItem>
+                        <SelectItem value="refunded">{t('Paid back, or a part')}</SelectItem>
                         <SelectItem value="failed">{t('Rejected or replaced')}</SelectItem>
                     </SelectContent>
                 </Select>
@@ -51,7 +52,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                     { label: t('What it is for'), cell: forWhat },
                     { label: t('Amount'), cell: (row) => <span className="saas:tabular-nums">{money(row.amount, row.currency)}</span> },
                     { label: t('Changed'), cell: (row) => day(row.day) },
-                    { label: t('State'), cell: (row) => <PaymentState status={row.status} /> },
+                    { label: t('State'), cell: (row) => <><PaymentState status={row.status} />{row.refunded > 0 && row.status === 'paid' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('Paid back: :amount', { amount: money(row.refunded, row.currency) })}</div>}</> },
                 ]} />
             </Card>
         </div>
