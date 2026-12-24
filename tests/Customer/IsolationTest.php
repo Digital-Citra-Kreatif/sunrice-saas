@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -53,6 +54,13 @@ final class SitesWithACard extends PlainSites
     public static function aside(Model $record, Authorizable $user): array
     {
         return [Card::make('Others')->rows(['Similar' => Site::query()->pluck('name')->implode(', ')])];
+    }
+}
+final class SitesWithAPlan extends PlainSites
+{
+    public static function aside(Model $record, Authorizable $user): array
+    {
+        return [Card::make('Plan')->rows(['Name' => DB::table('saas_products')->whereIn('id', DB::table('saas_subscriptions')->where('user_id', $record->workspace->owner_id)->select('product_id'))->value('name')])];
     }
 }
 final class SitesWithAChoice extends PlainSites
@@ -502,6 +510,10 @@ describe('a leak in an app', function () {
         'in a bulk action for the trash, for ids that are not all theirs' => [SitesWithACarelessBulk::class, 'sites.store', 'The bulk action "tidy" of sites, sent by the owner, reaches another workspace.'],
         'in a field that has no input' => [SitesWithAnOptionalName::class, 'sites.store', 'The field "name" in sites.store', ['other']],
     ]);
+
+    it('is found when it tells someone else what plan the owner has', function (string $who) {
+        expect(fn () => ($this->isolate)(SitesWithAPlan::class, ['sites.edit'], who: [$who]))->toThrow(AssertionFailedError::class, "asked by {$who} about an own one, shows the plan of the owner");
+    })->with(['a workspace admin', 'a member']);
 
     it('is found in a tool', function (string $tool, string $why, array $input = ['name'], array $gives = []) {
         expect(fn () => ($this->isolate)(PlainSites::class, ['tools.*'], $input, tools: [$tool], gives: $gives))->toThrow(AssertionFailedError::class, $why);

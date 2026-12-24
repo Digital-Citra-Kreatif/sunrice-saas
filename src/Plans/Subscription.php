@@ -40,6 +40,12 @@ final class Subscription extends Model
         'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class,
     ];
 
+    /** What it is now, so that nobody changes what they have not seen. */
+    public static function version(?self $plan): string
+    {
+        return $plan === null ? 'none' : hash('xxh128', serialize(array_diff_key($plan->getRawOriginal(), ['created_at' => 1, 'updated_at' => 1])));
+    }
+
     /**
      * Those that give somebody what they include.
      *

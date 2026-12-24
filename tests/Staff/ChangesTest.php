@@ -119,7 +119,7 @@ describe('a limit of their own', function () {
 
         settings(['disabledFeatures' => ['custom_domain']]);
         expect(Saas::for($this->olga)->allows('custom_domain'))->toBeFalse();
-        $this->get("/admin/saas/customers/{$this->olga->id}")->assertInertia(fn ($page) => $page->where('features.0.on', false)->where('features.0.everyone', 'off')->where('features.0.own.value', 1));
+        $this->get("/admin/saas/customers/{$this->olga->id}")->assertInertia(fn ($page) => $page->where('features.0.on', false)->where('features.0.off', true)->where('features.0.own.value', 1));
 
         settings(['disabledFeatures' => [], 'freeFeatures' => ['custom_domain']]);
         $this->post($this->limits, [...$form, 'to' => 'off'])->assertSessionHasNoErrors();

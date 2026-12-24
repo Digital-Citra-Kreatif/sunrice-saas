@@ -123,6 +123,8 @@ it('catches a planted leak', function (Closure $plant, string $message) {
         ->whereIn('workspace_id', Workspace::query()->accessibleTo($user)->select('id'))->where('name', 'x')->orWhere('name', 'like', '%s%')->get()), 'shows another workspace'],
     'a count of everything' => [fn (Isolation $i) => $i->read('total', fn () => Site::query()->count()), 'changes with what is in another workspace'],
     'a count shown to a member of nothing' => [fn (Isolation $i) => $i->read('total', fn (?User $user) => $user === null ? DB::table('sites')->count() : 0), 'changes with what is in another workspace'],
+    'the plan of the owner' => [fn (Isolation $i) => $i->read('plan', fn (?User $user) => DB::table('saas_products')
+        ->whereIn('id', DB::table('saas_subscriptions')->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->select('product_id'))->pluck('name')), 'shows the plan of the owner'],
     'an address shown to a member' => [fn (Isolation $i) => $i->read('people', fn (?User $user) => Member::query()
         ->whereIn('workspace_id', Workspace::query()->accessibleTo($user)->select('id'))->get()), 'shows an email address or invitation'],
     'a former member who still gets in' => [fn (Isolation $i) => $i->read('cached', function (?User $user) {

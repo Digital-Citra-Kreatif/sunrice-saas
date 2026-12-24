@@ -4,7 +4,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { List, type Listing } from '../../list';
 import { counted, type Counts } from '../../state';
 
-interface Customer { id: number; name: string; email: string; workspaces: number; usage: Record<string, Counts>; own: boolean }
+interface Customer { id: number; name: string; email: string; workspaces: number; usage: Record<string, Counts>; own: boolean; plan: string | null }
 
 interface Props {
     query: { search: string; own: boolean };
@@ -43,9 +43,10 @@ export default function CustomersIndex({ query, entities, customers }: Props) {
                             </>
                         ),
                     },
+                    { label: t('Plan'), cell: (row) => row.plan ?? <span className="saas:text-muted-foreground">{t('None')}</span> },
                     { label: t('Workspaces they own'), cell: (row) => row.workspaces },
                     ...entities.map((entity) => ({ label: entity.label, cell: (row: Customer) => counted(row.usage[entity.key] ?? { total: 0, inUse: 0 }) })),
-                    { label: t('Limits'), cell: (row) => row.own ? <Badge variant="outline">{t('Set by staff')}</Badge> : <span className="saas:text-muted-foreground">{t('Same as everyone')}</span> },
+                    { label: t('Limits'), cell: (row) => row.own ? <Badge variant="outline">{t('Set by staff')}</Badge> : <span className="saas:text-muted-foreground">{row.plan ? t('By their plan') : t('Same as everyone')}</span> },
                 ]} />
             </Card>
         </div>

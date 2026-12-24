@@ -27,6 +27,9 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
+use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
@@ -279,8 +282,8 @@ final class Isolation
     }
 
     /**
-     * A workspace with an owner, an admin, a member and an open invitation,
-     * and of each entity one in use, one switched off and one in the trash, if
+     * A workspace with an owner who has a plan, an admin, a member and an open
+     * invitation, and of each entity one in use, one switched off and one in the trash, if
      * it has that: LIVE, OFF and TRASHED. "gone" are ids that
      * existed and don't any more. "tokens" are of an invitation for an address
      * that nobody here has.
@@ -301,6 +304,10 @@ final class Isolation
         $workspaces->accept($people['member'], $workspaces->invite($people['owner'], $workspace, "{$marker}-member@example.com")->plainToken ?? '');
         $revoked = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com");
         $open = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com"); // Instead of the one before.
+
+        $plan = (new Product)->forceFill(['name' => "plan-{$marker}", 'includes' => []]);
+        $plan->save();
+        Subscriptions::start($people['owner']->getKey(), $plan, Interval::Month);
 
         $ghost = $workspaces->create($people['owner'], "Gone {$marker}");
         $ids = ['workspaces' => [$workspace->id], 'members' => [$this->rowOf($people['member'], $workspace)]];
@@ -411,6 +418,9 @@ final class Isolation
                 Assert::assertStringNotContainsString($ours['marker'], $answer[1], "{$is} shows a workspace they don't belong to.");
             } elseif (! in_array($role, Ability::SeeContacts->roles(), true)) {
                 Assert::assertStringNotContainsString("private-{$ours['marker']}", $answer[1], "{$is} shows an email address or invitation.");
+            }
+            if ($role !== Role::Owner) {
+                Assert::assertStringNotContainsString("plan-{$ours['marker']}", $answer[1], "{$is} shows the plan of the owner.");
             }
             foreach (array_keys($this->entities) as $key) {
                 if ($role !== null && ! $this->sees($role, $key)) {

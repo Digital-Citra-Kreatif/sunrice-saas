@@ -221,7 +221,7 @@ describe('what stays', function () {
         Subscriptions::start($this->olga->id, $used, Interval::Month)->forceFill(['next_product_id' => $next->id])->save();
 
         foreach ([$before, $used] as $product) {
-            expect(fn () => $product->delete())->toThrow(ValidationException::class, 'Somebody has or had this plan, so it can\'t be deleted. Make it inactive instead.');
+            expect(fn () => $product->delete())->toThrow(ValidationException::class, 'Somebody has or had this plan, so it can\'t be deleted. Stop selling it instead.');
         }
         foreach ([$used, $next] as $product) { // also around the model
             DB::transaction(fn () => expect(fn () => DB::transaction(fn () => DB::table('saas_products')->where('id', $product->id)->delete()))->toThrow(QueryException::class));

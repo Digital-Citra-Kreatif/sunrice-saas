@@ -4,9 +4,15 @@
 
 - The base for plans: products, and one subscription for each person who owns workspaces. What a plan includes is copied
   when a period starts, so editing a product changes nobody's limits until their next period. `Saas::for($owner)` goes by
-  what staff gave that person, then the plan, then what everyone has. **There is no screen to sell or give a plan yet.**
+  what staff gave that person, then the plan, then what everyone has. Customers can't buy one yet: staff give it.
 - Run `php artisan migrate`: it makes two empty tables, `saas_products` and `saas_subscriptions`. Everybody keeps exactly
   what they have. Until it has run, the customer panel says that it is being set up.
+- Staff have a page **Plans**: make, edit, order and retire what you sell, with prices, limits and features. A plan that
+  somebody ever had can't be deleted. A change reaches customers with their next period, and the page says so.
+- On the page of a customer, staff give them a plan, end it or start it again, change when it ends, and how many days of
+  grace they get. Each has its own permission (`saas.customers.plan`, `.status`, `.dates` and `.grace`) and needs a
+  reason. Nobody has these yet but super admins: give them under Roles.
+- The page of a customer says which plan a limit or feature comes from. It said "Same as everyone".
 - `saas:tick` ends what is over: a period, which is followed by days of grace (7), then grace, trials, and limits that
   staff gave until a day. It is scheduled every five minutes in multi-tenant, so **your server has to run Laravel's
   scheduler**. Until it runs, customers keep what they have, and staff read on the dashboard that something is late.

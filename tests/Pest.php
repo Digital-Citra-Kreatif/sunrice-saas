@@ -121,6 +121,15 @@ function accessForm(array $instead = []): array
     ], $instead);
 }
 
+/** A plan as its page would send it, with these answers instead. */
+function productForm(array $instead = []): array
+{
+    return array_replace_recursive([
+        'version' => '', 'name' => 'Studio', 'description' => 'For a team', 'monthly' => 100_000, 'yearly' => null, 'active' => true,
+        'includes' => ['workspaces' => ['to' => 'default'], 'sites' => ['to' => 'number', 'value' => 9], 'custom_domain' => ['to' => 'on']],
+    ], $instead);
+}
+
 /** A row as a bulk import leaves it: past the model. */
 function orphan(string $name): Site
 {

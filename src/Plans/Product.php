@@ -35,6 +35,14 @@ final class Product extends Model
         'sort' => 'integer', 'monthly_price' => 'integer', 'yearly_price' => 'integer', 'trial_days' => 'integer', 'includes' => 'array', 'active' => 'boolean', 'used_at' => 'datetime',
     ];
 
+    /** @return list<Interval> what it can be had for: by its prices, or anything when it has none and is only given */
+    public function intervals(): array
+    {
+        $sold = array_values(array_filter(Interval::cases(), fn (Interval $interval): bool => ($interval === Interval::Year ? $this->yearly_price : $this->monthly_price) !== null));
+
+        return $sold === [] ? Interval::cases() : $sold;
+    }
+
     protected static function booted(): void
     {
         // Kept with the price: another currency in the config must not change what a price means.
@@ -42,7 +50,7 @@ final class Product extends Model
         // The foreign keys only see who has it now.
         self::deleting(function (self $product): void {
             if (self::query()->whereKey($product->id)->whereNotNull('used_at')->exists()) {
-                throw ValidationException::withMessages(['product' => __('Somebody has or had this plan, so it can\'t be deleted. Make it inactive instead.')]);
+                throw ValidationException::withMessages(['product' => __('Somebody has or had this plan, so it can\'t be deleted. Stop selling it instead.')]);
             }
         });
     }

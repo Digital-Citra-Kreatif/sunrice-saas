@@ -17,7 +17,7 @@ use Workbench\App\Models\User;
 
 beforeEach(function () {
     settings(['freeLimits' => ['workspaces' => 3, 'sites' => 3]]);
-    $this->rina = staff('Rina', 'saas.customers.view', 'saas.workspaces.view');
+    $this->rina = staff('Rina', 'saas.customers.view', 'saas.workspaces.view', 'saas.products.view');
     $this->names = fn (string $url, string $list): array => array_column($this->actingAs($this->rina)->get($url)->assertOk()->inertiaProps($list)['rows'], 'name');
 });
 
@@ -59,7 +59,7 @@ it('counts what each has, without the trash', function () {
 
     expect([$row['workspaces'], $row['usage'], $row['own']])->toBe([1, ['sites' => ['total' => 2, 'inUse' => 1]], false]);
     $this->get("/admin/saas/customers/{$row['id']}")->assertInertia(fn ($page) => $page
-        ->where('limits.1', ['key' => 'sites', 'label' => 'Sites', 'limit' => 3, 'free' => 3, 'total' => 2, 'inUse' => 1, 'own' => null]));
+        ->where('limits.1', ['key' => 'sites', 'label' => 'Sites', 'limit' => 3, 'free' => 3, 'total' => 2, 'inUse' => 1, 'own' => null, 'plan' => null]));
 });
 
 it('finds workspaces by name, address and owner, and those not in use', function () {
@@ -82,7 +82,7 @@ it('asks the database as often for many rows as for one', function () {
         return count(DB::getQueryLog());
     };
     $first = workspaces()->create(user('Olga'), 'Bakery');
-    $pages = ['/admin/saas/customers', "/admin/saas/customers/{$first->owner_id}", '/admin/saas/workspaces', "/admin/saas/workspaces/{$first->id}"];
+    $pages = ['/admin/saas/customers', '/admin/saas/products', "/admin/saas/customers/{$first->owner_id}", '/admin/saas/workspaces', "/admin/saas/workspaces/{$first->id}"];
     array_map($count, $pages); // what is read once
     $one = array_map($count, $pages);
     foreach (range(1, 20) as $i) {
@@ -90,6 +90,7 @@ it('asks the database as often for many rows as for one', function () {
         site("Site {$i}", workspaces()->create($user, "Workspace {$i}"));
         admit($user, $first);
         override($user, 'sites', 10);
+        plan($user, ['sites' => 10]);
     }
 
     // The people in it, and the one who gave the limit, each in one query more.
@@ -114,8 +115,8 @@ it('hides its pages while a table is missing, and leaves the rest of the panel',
 });
 
 it('finds nobody and nothing by a number that is too long', function () {
-    $this->actingAs(staff('Sari', 'saas.workspaces.view', 'saas.customers.view'));
-    foreach (['workspaces', 'customers'] as $page) {
+    $this->actingAs(staff('Sari', 'saas.workspaces.view', 'saas.customers.view', 'saas.products.update'));
+    foreach (['workspaces', 'customers', 'products'] as $page) {
         $this->get("/admin/saas/{$page}/99999999999999999999")->assertNotFound();
     }
 });
