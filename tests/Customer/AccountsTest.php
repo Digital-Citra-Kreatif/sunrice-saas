@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
@@ -119,7 +121,11 @@ describe('taking away the personal data', function () {
     it('works in single tenant without the tables of this package', function () {
         $this->deploy(multiTenant: false);
         Schema::partialMock()->shouldReceive('hasTable')->andReturnUsing(fn (string $table): bool => ! str_starts_with($table, 'saas_'));
-        expect(app(AnonymizeAccount::class)->handle(user('Mia')))->toBeTrue();
+        $asked = [];
+        DB::listen(function (QueryExecuted $query) use (&$asked): void {
+            ! str_contains($query->sql, 'saas_') || $asked[] = $query->sql;
+        });
+        expect(app(AnonymizeAccount::class)->handle(user('Mia')))->toBeTrue()->and($asked)->toBe([]);
     });
 
     it('takes back an invitation to who is gone', function () {

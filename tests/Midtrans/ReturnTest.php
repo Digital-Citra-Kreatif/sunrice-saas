@@ -87,6 +87,17 @@ it('gives it to staff also when the page was over before they came back', functi
     'its day is over' => [fn ($test) => ($test->follow)(60 * 25)],
 ]);
 
+it('asks later about a page that was over when Midtrans is down as they come back', function () {
+    ($this->follow)(60 * 25);
+    expect(($this->waits)())->toBe([PaymentStatus::Failed, 0])->and($this->payment->check_at)->toBeNull();
+    $this->midtrans->down = 500;
+    Exceptions::fake();
+    ($this->back)($this->paid);
+    $this->midtrans->down = null;
+    ($this->follow)(1);
+    expect(($this->waits)())->toBe([PaymentStatus::Review, 1]);
+});
+
 it('finds it later by the number they came back with', function () {
     $this->midtrans->down = 500;
     Exceptions::fake();
@@ -115,7 +126,9 @@ it('asks nobody to look when they say so too late, or after staff decided', func
     ($this->back)($this->paid);
     ($this->follow)(60 * 25);
     ($this->reject)($this->payment);
+    $this->midtrans->asked = [];
     ($this->back)($this->paid);
+    expect($this->midtrans->asked)->toBe([]);
     ($this->follow)(60 * 25);
     expect(($this->waits)())->toBe([PaymentStatus::Failed, 1]);
 

@@ -20,6 +20,7 @@ use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
+use Sunrice\Saas\Staff\Customers;
 use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 use Workbench\App\Models\User;
 
@@ -132,6 +133,7 @@ it('keeps nobody on a paid plan because of what they chose themselves', function
 it('gives the usual days to who was kept for that reason until now', function () {
     choosesNext('USD');
     $this->travelTo(Carbon::parse('2028-01-07 09:00', 'Asia/Jakarta'));
+    expect(Customers::held()->count())->toBe(0); // Also before that is put right.
     ($this->tick)('2028-01-07 09:00');
     expect(($this->is)()[0])->toBe(SubscriptionStatus::Grace)->and(Subscription::query()->sole()->next_product_id)->toBeNull();
     ($this->tick)('2028-01-14 09:00', '2028-01-15 00:05');
