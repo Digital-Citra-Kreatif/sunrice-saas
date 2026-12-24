@@ -92,6 +92,16 @@ it('gives back what the period was worth once, also when the second went back to
     expect($third->refresh()->status)->toBe(PaymentStatus::Paid)->and($this->invoice->refresh()->worth)->toBe(100_000)->and([$this->first->refresh()->status, $second->refresh()->status])->toBe([PaymentStatus::Refunded, PaymentStatus::Refunded]);
 })->with(['the first was recorded' => [true], 'or not' => [false]]);
 
+it('gives that back once also when the second came after staff recorded the first', function () {
+    ($this->says)('settlement');
+    ($this->says)('chargeback');
+    ($this->record)($this->first, 100_000);
+    $second = ($this->again)();
+    expect($second->details['midtrans'])->not->toHaveKey('took');
+    ($this->approve)($second);
+    expect($this->invoice->refresh()->worth)->toBe(100_000);
+});
+
 it('approves no second one that isn\'t as much, or not all there, or for what they no longer have', function (Closure $but) {
     ($this->says)('settlement');
     $second = $but($this);

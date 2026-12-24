@@ -682,7 +682,7 @@ final class Midtrans
 
             return;
         }
-        unset($now['token'], $now['url'], $now['doubt']);
+        unset($now['token'], $now['url'], $now['doubt'], $now['took'], $now['heard']); // Those are of the first.
         $payment = Payment::for($first->invoice, self::METHOD, ['midtrans' => [...$now, 'order' => self::order($first), 'came' => true]]);
         $payment->forceFill(['amount' => $first->amount, 'currency' => $first->currency, 'status' => PaymentStatus::Review])->save();
         DB::afterCommit(fn () => self::tell($payment));
