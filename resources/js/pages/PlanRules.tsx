@@ -10,6 +10,9 @@ interface Props {
     plans: boolean;
     trials: boolean;
     graceDays: number;
+    /** Before the end of a period: for the invoice of the next one, and for the mail that says it isn't paid. */
+    renewalDays: number;
+    reminderDays: number;
     /** How many have a plan; of those on trial, in grace, and with an end that has passed. */
     people: { all: number; trialing: number; grace: number; over: number };
     settingsNav: SettingsNavEntry[];
@@ -20,16 +23,20 @@ export default function PlanRules(props: Props) {
     return <RulesForm key={props.version} {...props} />;
 }
 
-function RulesForm({ version, plans, trials, graceDays, people, settingsNav }: Props) {
+function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDays, people, settingsNav }: Props) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Plan rules') }]);
-    const form = useForm({ plans, trials, graceDays: String(graceDays), reason: '' });
+    const form = useForm({ plans, trials, graceDays: String(graceDays), renewalDays: String(renewalDays), reminderDays: String(reminderDays), reason: '' });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const save = () => {
-        form.transform((now) => ({ ...now, version, graceDays: whole(now.graceDays) }) as unknown as typeof data);
+        form.transform((now) => ({ ...now, version, graceDays: whole(now.graceDays), renewalDays: whole(now.renewalDays), reminderDays: whole(now.reminderDays) }) as unknown as typeof data);
         form.put(adminUrl('settings/plans'), { preserveScroll: true });
     };
     useUnsavedChanges(form.isDirty, save);
+    const days = (id: 'graceDays' | 'renewalDays' | 'reminderDays', min: number, max: number) => ({
+        id, type: 'number', min, max, step: 1, inputMode: 'numeric' as const, required: true, className: 'saas:w-28', value: data[id], 'aria-invalid': errors[id] !== undefined,
+        onChange: (e: ChangeEvent<HTMLInputElement>) => form.setData(id, e.target.value),
+    });
 
     return (
         <SettingsLayout items={settingsNav} current="plans">
@@ -59,12 +66,23 @@ function RulesForm({ version, plans, trials, graceDays, people, settingsNav }: P
 
                 <Card>
                     <CardHeader>
+                        <CardTitle>{t('Before the end of a period')}</CardTitle>
+                        <CardDescription>{t('With billing on, a plan that has a price is renewed by an invoice. Who pays it early loses no days: the next period starts when this one ends.')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
+                        <Field id="renewalDays" label={t('Send the invoice, days before the end')} error={errors.renewalDays} help={t('Counts from the next run. Invoices that were sent stay.')}><Input {...days('renewalDays', 1, 60)} /></Field>
+                        <Field id="reminderDays" label={t('Send a reminder, days before the end')} error={errors.reminderDays} help={t('Only to who has not paid. They also get a mail when the days of grace start, and one day before those are over.')}><Input {...days('reminderDays', 1, 60)} /></Field>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
                         <CardTitle>{t('After a period')}</CardTitle>
                         <CardDescription>{t('A plan that is not paid for the next period stays for some days, so that a late payment takes nothing away.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
-                        <Field id="grace" label={t('Days of grace')} error={errors.graceDays} help={t('0: the plan ends at once. A number set on a customer\'s own page comes before this one.')}>
-                            <Input id="grace" type="number" min={0} max={365} step={1} inputMode="numeric" required className="saas:w-28" value={data.graceDays} aria-invalid={errors.graceDays !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('graceDays', e.target.value)} />
+                        <Field id="graceDays" label={t('Days of grace')} error={errors.graceDays} help={t('0: the plan ends at once. A number set on a customer\'s own page comes before this one.')}>
+                            <Input {...days('graceDays', 0, 365)} />
                         </Field>
                         {whole(data.graceDays) !== graceDays && people.grace > 0 && (
                             <Warning>{people.grace === 1 ? t('1 person is in grace now. Their end date stays as it is.') : t(':count people are in grace now. Their end dates stay as they are.', { count: people.grace })} {t('This is for grace that begins later.')}</Warning>

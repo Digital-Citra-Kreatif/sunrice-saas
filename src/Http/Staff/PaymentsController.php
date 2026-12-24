@@ -76,7 +76,7 @@ final class PaymentsController
                     default => 'pdf',
                 },
             ],
-            'invoice' => [...Paper::row($invoice), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end)],
+            'invoice' => [...Paper::row($invoice), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end), 'renews' => $invoice->renews],
             'customer' => ['id' => $invoice->user_id, ...Words::person($person)],
             // It is replaced when this is approved, so staff have to know of it.
             'has' => ! $has ? null : ['name' => Product::query()->find($plan->product_id)?->name, 'status' => $plan->status->value, 'end' => $plan->end() === null ? null : Calendar::day($plan->end())],
@@ -96,7 +96,7 @@ final class PaymentsController
         StaffPermission::ReviewPayments->require($request->user());
         $changes->payment($request->user(), Payment::query()->findOrFail($payment), true, $request->all());
 
-        return back()->with('success', __('Approved. The customer has the plan now.'));
+        return back()->with('success', __('Approved. The customer has what they paid for.'));
     }
 
     public function reject(Request $request, StaffChanges $changes, int $payment): RedirectResponse

@@ -45,7 +45,7 @@ final class InvoicesController
         $last = Transfers::last($invoice);
 
         return Inertia::render('Saas/MyInvoices/Show', [
-            'invoice' => [...Paper::row($invoice), 'start' => $invoice->period_start === null ? null : Calendar::day($invoice->period_start), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end)],
+            'invoice' => [...Paper::row($invoice), 'start' => $invoice->period_start === null ? null : Calendar::day($invoice->period_start), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end), 'renews' => $invoice->renews, 'credit' => $invoice->credit],
             'list' => dirname($request->url()),
             'payment' => $last === null ? null : [
                 'status' => $last->status->value, 'account' => $last->details['account'] ?? null, 'message' => $last->details['message'] ?? '',

@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Renewals;
 use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Staff\ChangeLog;
@@ -51,7 +52,8 @@ final class Tick
             }
         } while (count($people) === self::CHUNK);
 
-        return [$done, $failed];
+        // After that: what has just ended needs an invoice, and one mail and not two.
+        return [$done, $failed + Renewals::run()];
     }
 
     /**

@@ -11,6 +11,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
+use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Staff\ChangeLog;
 use Sunrice\Saas\Staff\Words;
 
@@ -28,7 +29,8 @@ final class SettlePayment
 {
     /**
      * One that doesn't fit its invoice goes to a person instead: it is for
-     * another amount, or the invoice was paid or made void meanwhile.
+     * another amount, the invoice was paid or made void meanwhile, or it is
+     * for a next period and there will be none, or it is paid already.
      *
      * @param  (Closure(Payment): mixed)|null  $with  to write more on it, once it is locked and known to be settled
      * @return bool whether this settled it
@@ -40,14 +42,15 @@ final class SettlePayment
         $user = Invoice::query()->findOrFail($of)->user_id;
         $settled = false;
 
-        Subscriptions::pay($user, function () use ($payment, $of, &$settled): ?Invoice {
+        Subscriptions::pay($user, function (Subscription $plan) use ($payment, $of, &$settled): ?Invoice {
             $settled = false; // Also when a deadlock undid it, and this is the second try.
             $invoice = Invoice::query()->whereKey($of)->lockForUpdate()->firstOrFail();
             $paid = Payment::query()->whereKey($payment)->lockForUpdate()->firstOrFail();
             if ($paid->status === PaymentStatus::Paid) {
                 return null;
             }
-            if ($invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency) {
+            if ($invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency
+                || ($invoice->renews && ($plan->next_invoice_id !== null || ($plan->status !== SubscriptionStatus::Ended && $plan->ends_at === null)))) {
                 $paid->forceFill(['status' => PaymentStatus::Review])->save();
 
                 return null;

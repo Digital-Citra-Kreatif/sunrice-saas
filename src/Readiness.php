@@ -47,7 +47,7 @@ final class Readiness
     {
         return [
             ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments'], fn (string $table): bool => ! Schema::hasTable($table))),
-            ...(Schema::hasTable('saas_subscriptions') && ! Schema::hasColumn('saas_subscriptions', 'invoice_id') ? ['saas_subscriptions.invoice_id'] : []),
+            ...(Schema::hasTable('saas_subscriptions') && ! Schema::hasColumn('saas_subscriptions', 'next_invoice_id') ? ['saas_subscriptions.next_invoice_id'] : []),
         ];
     }
 

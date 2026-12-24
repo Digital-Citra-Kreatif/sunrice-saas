@@ -103,9 +103,9 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
      *
      * @param  array<string, mixed>  $parameters
      */
-    final protected function url(string $route, array $parameters): string
+    final protected function url(string $route, array $parameters, string $panel = CustomerPanelProvider::ID): string
     {
-        $name = 'sunrice.'.CustomerPanelProvider::ID.'.'.$route;
+        $name = "sunrice.{$panel}.{$route}";
         $app = config('app.url');
 
         return rtrim(is_string($app) ? $app : '', '/').(Route::has($name) ? route($name, $parameters, absolute: false) : '');

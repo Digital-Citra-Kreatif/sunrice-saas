@@ -13,6 +13,7 @@
     "require": {
         "php": "^8.4",
         "illuminate/support": "^13.0",
+        "intervention/image": "^3.7",
         "sunrice/admin": "^0.8.26"
     },
     "require-dev": {

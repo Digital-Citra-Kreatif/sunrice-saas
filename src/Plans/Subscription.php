@@ -32,6 +32,8 @@ use Sunrice\Saas\Readiness;
  * @property CarbonImmutable|null $paused_at
  * @property CarbonImmutable|null $extended_at when they got days because an end was noticed late: once, until a new period
  * @property int|null $invoice_id what paid for this period, null for one that was given or is free
+ * @property CarbonImmutable|null $paid_until the end that was paid for: staff can have given days after it, or taken some away
+ * @property int|null $next_invoice_id what paid for the next period already
  * @property int|null $next_product_id what the next period is of, when that is something else
  * @property Interval|null $next_interval
  * @property Carbon|null $updated_at
@@ -43,9 +45,9 @@ final class Subscription extends Model
     protected $table = 'saas_subscriptions';
 
     protected $casts = [
-        'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer', 'invoice_id' => 'integer',
+        'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer', 'invoice_id' => 'integer', 'next_invoice_id' => 'integer',
         'interval' => Interval::class, 'next_interval' => Interval::class, 'status' => SubscriptionStatus::class, 'includes' => 'array',
-        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class,
+        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class, 'paid_until' => Utc::class,
     ];
 
     /**
@@ -65,6 +67,9 @@ final class Subscription extends Model
             $this->starts_at = Calendar::later($this->starts_at, $days);
             $this->ends_at = $this->ends_at === null ? null : Calendar::later($this->ends_at, $days);
             $this->grace_ends_at = $this->grace_ends_at === null ? null : Calendar::later($this->grace_ends_at, $days);
+            if ($this->paid_until !== null) {
+                $this->paid_until = Calendar::later($this->paid_until, $days);
+            }
             $this->paused_at = null;
         }
 
@@ -112,7 +117,21 @@ final class Subscription extends Model
     public function isOver(): bool
     {
         return $this->paused_at === null && $this->end()?->isPast() === true
-            && ! ($this->status === SubscriptionStatus::Grace && Readiness::hasInvoices() && Payment::query()->waiting($this->user_id)->exists());
+            && ! ($this->status === SubscriptionStatus::Grace && $this->isInReview());
+    }
+
+    /** Whether a person looks at a payment of theirs. They have done their part. */
+    public function isInReview(): bool
+    {
+        return Readiness::hasInvoices() && Payment::query()->waiting($this->user_id)->exists();
+    }
+
+    /** Until when they paid, with the period that they paid early. Null when there is none. */
+    public function nextEnd(): ?CarbonImmutable
+    {
+        $next = $this->next_invoice_id === null ? null : Invoice::query()->find($this->next_invoice_id);
+
+        return $next === null || $this->ends_at === null ? null : Calendar::endOfPeriod($this->ends_at, $next->interval, $this->status === SubscriptionStatus::Trialing ? $this->ends_at : $this->starts_at);
     }
 
     /** When what they have now ends: the grace that is running, else the period or trial. Null is never. */
@@ -139,12 +158,13 @@ final class Subscription extends Model
     /**
      * What comes at that end, for the pages.
      *
-     * @return 'never'|'same'|'next'|'grace'|'end' the same again, what they chose, days of grace, or what everyone has
+     * @return 'never'|'paid'|'same'|'next'|'grace'|'end' what they paid early, the same again, what they chose, days of grace, or what everyone has
      */
     public function then(int $graceDays): string
     {
         return match (true) {
             $this->end() === null => 'never',
+            $this->next_invoice_id !== null => 'paid',
             $this->cancelled_at !== null => 'end',
             $this->next_product_id !== null && ($this->status === SubscriptionStatus::Active || $this->goesOnForFree()) => 'next',
             $this->goesOnForFree() => 'same',

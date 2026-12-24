@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Mail;
+
+use Carbon\CarbonInterface;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\HtmlString;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Paper;
+use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\Renewals;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\SubscriptionStatus;
+
+/**
+ * That a plan ends and how to keep it, to whoever has it and nobody else.
+ *
+ * @internal
+ */
+final class InvoiceMail extends CustomerMail
+{
+    private readonly int $invoice;
+
+    private readonly int $about;
+
+    public function __construct(Invoice $invoice)
+    {
+        parent::__construct();
+        [$this->invoice, $this->about] = [$invoice->id, $invoice->reminded];
+    }
+
+    /** Not when they paid, sent a proof or cancelled meanwhile, or when a later one was sent. */
+    protected function isTrue(object $person): bool
+    {
+        $invoice = Invoice::query()->findOrFail($this->invoice);
+        $plan = Subscription::of($invoice->user_id);
+
+        return $invoice->status === InvoiceStatus::Open && $invoice->reminded === $this->about && Payment::query()->waiting($invoice->user_id)->doesntExist()
+            && $plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->cancelled_at === null && $plan->next_invoice_id === null;
+    }
+
+    public function toMail(): MailMessage
+    {
+        $invoice = Invoice::query()->findOrFail($this->invoice);
+        $plan = Subscription::of($invoice->user_id);
+        $day = fn (mixed $moment): string => $moment instanceof CarbonInterface ? Paper::day($moment) : '';
+        $words = [
+            'plan' => Product::query()->find($plan?->product_id)->name ?? '', 'end' => $day($plan?->ends_at), 'until' => $day($plan?->grace_ends_at),
+            'number' => $invoice->number, 'amount' => Paper::money($invoice->total, $invoice->currency), 'due' => $day($invoice->due_at),
+        ];
+        $say = fn (string $text): HtmlString => new HtmlString(__($text, self::coded($words)));
+        $isTrial = $plan?->status === SubscriptionStatus::Trialing;
+
+        $mail = match ($this->about) {
+            Renewals::ISSUED => $this->message(__('Invoice :number', $words))
+                ->line($say($isTrial ? 'Your trial of :plan ends on :end. To keep it after that, pay invoice :number of :amount.' : 'Your period of :plan ends on :end. The next one costs :amount: that is invoice :number.'))
+                ->line($say('You can pay it until :due. Paying early costs you no days: the new period starts when this one ends.')),
+            Renewals::ENDS => $this->message(__('Your plan ends on :end', $words))
+                ->line($say($isTrial ? 'Your trial of :plan ends on :end.' : 'Your period of :plan ends on :end.'))
+                ->line($say('Invoice :number of :amount is not paid yet. Pay it to keep what you have.')),
+            Renewals::GRACE => $this->message(__('Your plan has ended, and you still have it until :until', $words))
+                ->line($say('Your period of :plan ended on :end. You keep it until :until.'))
+                ->line($say('Invoice :number of :amount is not paid yet. Pay it to keep what you have.')),
+            default => $this->message(__('You have your plan until :until', $words))
+                ->line($say('Your period of :plan ended on :end. You keep it until :until, and after that you have what comes without a plan.'))
+                ->line($say('Invoice :number of :amount is not paid yet. Pay it to keep what you have.')),
+        };
+
+        return $mail->line(__('Did you pay already? Then send us the proof, on the page of the invoice.'))
+            ->action(__('Open the invoice'), $this->url('invoices.show', ['invoice' => $invoice->id]));
+    }
+}

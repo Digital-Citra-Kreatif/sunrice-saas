@@ -8,7 +8,9 @@ import type { ChangeEvent } from 'react';
 import { Choice, Field, Problem, Reason, useAnswer, Warning, whole } from '../form';
 
 interface Values {
-    billing: boolean;
+    billing: boolean; daysToPay: number;
+    /** Who gets a mail for each new proof. Empty is nobody. */
+    proofEmail: string;
     sellerName: string; sellerAddress: string; sellerTaxNumber: string; sellerEmail: string;
     bankTransfer: boolean; bankName: string; bankNumber: string; bankHolder: string; bankInstructions: string;
     /** In percent: "11" or "11.5". */
@@ -34,17 +36,17 @@ export default function Billing(props: Props) {
     return <BillingForm key={props.version} {...props} />;
 }
 
-type Text = 'bankName' | 'bankNumber' | 'bankHolder' | 'bankInstructions' | 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits';
+type Text = 'bankName' | 'bankNumber' | 'bankHolder' | 'bankInstructions' | 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits' | 'daysToPay' | 'proofEmail';
 
 function BillingForm({ version, values, plans, open, waiting, settingsNav }: Props) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Billing') }]);
-    const form = useForm({ ...values, numberDigits: String(values.numberDigits), reason: '' });
+    const form = useForm({ ...values, numberDigits: String(values.numberDigits), daysToPay: String(values.daysToPay), reason: '' });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const number = { numberFormat: data.numberFormat, numberDigits: whole(data.numberDigits), numberYearly: data.numberYearly };
     const answer = useAnswer<{ next: string; problem: string }>(adminUrl('saas/billing/number'), number, form.errors);
     const save = () => {
-        form.transform((now) => ({ ...now, version, taxRate: now.taxRate.trim().replace(',', '.'), numberDigits: whole(now.numberDigits) }) as unknown as typeof data);
+        form.transform((now) => ({ ...now, version, taxRate: now.taxRate.trim().replace(',', '.'), numberDigits: whole(now.numberDigits), daysToPay: whole(now.daysToPay) }) as unknown as typeof data);
         form.put(adminUrl('settings/billing'), { preserveScroll: true });
     };
     useUnsavedChanges(form.isDirty, save);
@@ -66,6 +68,9 @@ function BillingForm({ version, values, plans, open, waiting, settingsNav }: Pro
                         <Problem message={errors.billing} />
                         {!plans && <Warning>{t('Plans are off. Turn them on first, under Plan rules.')}</Warning>}
                         {values.billing && !data.billing && open > 0 && <Warning>{open === 1 ? t('1 invoice is still to be paid, and stays.') : t(':count invoices are still to be paid, and stay.', { count: open })}</Warning>}
+                        <Field id="daysToPay" label={t('Days to pay')} help={t('For new invoices. The last day counts in full. After 30 more days an invoice is no longer valid.')} error={errors.daysToPay}>
+                            <Input type="number" min={1} max={60} step={1} inputMode="numeric" required className="saas:w-28" {...text('daysToPay')} />
+                        </Field>
                     </CardContent>
                 </Card>
 
@@ -82,13 +87,14 @@ function BillingForm({ version, values, plans, open, waiting, settingsNav }: Pro
                         <Field id="bankNumber" label={t('Account number')} error={errors.bankNumber}><Input maxLength={50} inputMode="numeric" autoComplete="off" {...text('bankNumber')} /></Field>
                         <Field id="bankHolder" label={t('Account holder')} error={errors.bankHolder}><Input maxLength={100} {...text('bankHolder')} /></Field>
                         <Field id="bankInstructions" label={t('What else to know (optional)')} help={t('Shown under the account. A new account is for new invoices: who was told this one keeps it.')} error={errors.bankInstructions}><Textarea rows={2} maxLength={500} {...text('bankInstructions')} /></Field>
+                        <Field id="proofEmail" label={t('Mail for each new proof to (optional)')} help={t('The mail has the number of the invoice, and nothing else about it. Payments that wait are also on the dashboard.')} error={errors.proofEmail}><Input type="email" maxLength={255} {...text('proofEmail')} /></Field>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('Who sells')}</CardTitle>
-                        <CardDescription>{t('It is on every invoice, so billing needs all of it.')}</CardDescription>
+                        <CardDescription>{t('It is on every invoice, so billing needs it. The tax number only when you ask tax.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
                         <Field id="sellerName" label={t('Name')} error={errors.sellerName}><Input maxLength={100} {...text('sellerName')} /></Field>

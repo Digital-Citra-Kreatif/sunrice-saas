@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Credit;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\Reconcile;
@@ -43,6 +45,7 @@ final class Subscriptions
     public static function start(mixed $user, Product $product, Interval $interval, bool $forever = false, ?Closure $changed = null): Subscription
     {
         return self::change($user, function (Subscription $plan) use ($product, $interval, $forever): void {
+            Invoices::withdraw($plan->user_id);
             $now = now()->toImmutable();
             self::period($plan, $product->id, $interval);
             $plan->starts_at = $now;
@@ -54,7 +57,8 @@ final class Subscriptions
      * The next period, once this one is over: of what they chose for it, else
      * of the same, as the product is now. It follows on the last, without days
      * that are free or lost. When all of it has passed already, or the plan
-     * had ended, it starts now.
+     * had ended, it starts now. One that was paid early is what that invoice
+     * says.
      *
      * @param  mixed  $user  the key of a user
      * @param  Changed  $changed
@@ -71,11 +75,16 @@ final class Subscriptions
 
     /**
      * What an invoice is for, now that it is paid: with what it says, and not
-     * what the product says by now. In grace it follows on the period that was
-     * over, as renew() does. Else it starts now, in place of what they have.
+     * what the product says by now. A renewal that is paid early waits for
+     * the end of what they have. In grace, and for a renewal, it follows on
+     * the period that was over, as renew() does. Else it starts now, in place
+     * of what they have.
+     *
+     * An invoice with a credit counted days they would not use. They used
+     * some until they paid, so the new period is as much shorter.
      *
      * @param  mixed  $user  the key of a user
-     * @param  Closure(): (Invoice|null)  $invoice  locks it and gives it, or null when nothing starts. It is asked again when somebody else was first
+     * @param  Closure(Subscription): (Invoice|null)  $invoice  locks it and gives it, or null when nothing starts. It is asked again when somebody else was first
      * @param  Closure(Subscription, Subscription, Invoice): mixed  $changed  the plan as it was and as it is, and the invoice with its period, not saved yet
      */
     public static function pay(mixed $user, Closure $invoice, Closure $changed): void
@@ -83,15 +92,22 @@ final class Subscriptions
         /** @var Invoice|null $paid */
         $paid = null;
         self::change($user, function (Subscription $plan) use ($invoice, &$paid): bool {
-            $paid = $invoice();
+            $paid = $invoice($plan);
             if ($paid === null) {
                 return false;
             }
-            [$began, $from, $ends] = self::dates($plan, $paid->interval, follows: $plan->status === SubscriptionStatus::Grace);
-            self::begin($plan, $paid->product_id, $paid->interval, $paid->product['includes'], $paid->id);
-            $plan->starts_at = $began;
-            $plan->ends_at = $ends;
-            $paid->forceFill(['period_start' => $from, 'period_end' => $ends]);
+            if ($paid->renews && $plan->status !== SubscriptionStatus::Grace && $plan->end()?->isPast() === false) {
+                $paid->worth = $paid->lines[0]['amount'];
+                $plan->forceFill(['next_invoice_id' => $paid->id, 'next_product_id' => null, 'next_interval' => null]);
+
+                return true;
+            }
+            $cancelled = $paid->renews ? $plan->cancelled_at : null; // They paid, and want none after it.
+            self::paid($plan, $paid, follows: $plan->status === SubscriptionStatus::Grace || ($paid->renews && $plan->status !== SubscriptionStatus::Ended), missing: Credit::give($paid, $plan));
+            $plan->cancelled_at = $cancelled;
+            if ($paid->credit > 0 && $plan->next_invoice_id !== null) {
+                $plan->next_invoice_id = null; // Its credit was all of it.
+            }
 
             return true;
         }, function (Subscription $was, Subscription $plan) use ($changed, &$paid): void {
@@ -111,6 +127,7 @@ final class Subscriptions
     {
         return self::change($user, function (Subscription $plan) use ($product, $interval): void {
             $plan->trialed_at === null || throw ValidationException::withMessages(['to' => __('You had your trial already.')]);
+            Invoices::withdraw($plan->user_id);
             $now = now()->toImmutable();
             $back = $plan->exists && $plan->status === SubscriptionStatus::Active && $plan->goesOnForFree(locked: true) ? [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] : [null, null];
             $product = self::period($plan, $product->id, $interval);
@@ -131,6 +148,7 @@ final class Subscriptions
     public static function next(mixed $user, ?Product $product = null, ?Interval $interval = null, bool $cancel = false, ?Closure $changed = null): void
     {
         self::change($user, function (Subscription $plan) use ($product, $interval, $cancel): bool {
+            Invoices::withdraw($plan->user_id);
             $product === null || Product::taken($product->id);
             $plan->forceFill(['next_product_id' => $product?->id, 'next_interval' => $interval, 'cancelled_at' => $cancel ? now() : null]);
 
@@ -149,7 +167,12 @@ final class Subscriptions
     public static function until(mixed $user, ?CarbonImmutable $end, ?Closure $changed = null): void
     {
         self::change($user, function (Subscription $plan) use ($end): bool {
-            $plan->{$plan->status === SubscriptionStatus::Grace ? 'grace_ends_at' : 'ends_at'} = $end;
+            if ($plan->status === SubscriptionStatus::Grace) {
+                $plan->grace_ends_at = $end;
+            } else {
+                Invoices::withdraw($plan->user_id);
+                $plan->ends_at = $end;
+            }
 
             return $plan->exists;
         }, $changed);
@@ -164,6 +187,7 @@ final class Subscriptions
     public static function end(mixed $user, ?Closure $changed = null): void
     {
         self::change($user, function (Subscription $plan): bool {
+            Invoices::withdraw($plan->user_id);
             $plan->status = SubscriptionStatus::Ended;
 
             return $plan->exists;
@@ -182,8 +206,8 @@ final class Subscriptions
     }
 
     /**
-     * What a date does that has passed, if it has. A next period that costs
-     * nothing starts. After any other grace begins, counted from now and not
+     * What a date does that has passed, if it has. A next period that was
+     * paid or costs nothing starts. After any other grace begins, counted from now and not
      * from that date, so that it is never shorter than it should be. Its end
      * is fixed then: who changes the length later changes the next. Who chose
      * something smaller has that from then on, also in grace. A trial and a
@@ -192,6 +216,7 @@ final class Subscriptions
      * the app was single tenant or the scheduler stood still, and nobody loses
      * something on the day that is over. The hour gives days once until a new
      * period, or nothing would ever end where the scheduler runs once a day.
+     * Nothing ends while a person looks at a payment: then it is grace.
      *
      * @param  mixed  $user  the key of a user
      * @param  Changed  $changed
@@ -205,6 +230,11 @@ final class Subscriptions
             if (! $over) {
                 return false;
             }
+            if ($plan->next_invoice_id !== null) {
+                self::follow($plan);
+
+                return true;
+            }
             $end = $plan->end()?->getTimestamp();
             $unseen = $end <= app(PlanSettings::class)->resumedAt || ($plan->extended_at === null && $end <= Tick::late()->getTimestamp());
             if ($plan->goesOnForFree(locked: true) && ! ($unseen && $plan->next_product_id !== null)) {
@@ -214,11 +244,15 @@ final class Subscriptions
             }
             $hasGrace = $plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null;
             $days = $unseen || $hasGrace ? max((int) $unseen, (new Allowance($user, locked: true))->graceDays()) : 0;
+            $days = max($days, (int) $plan->isInReview());
             if ($days > 0) {
                 $unseen || self::shrink($plan);
                 // Grace they have anyway, of the same plan, is no extension.
                 if ($unseen && ! ($hasGrace && $plan->next_product_id === null)) {
                     $plan->extended_at = now()->toImmutable();
+                }
+                if ($plan->status === SubscriptionStatus::Trialing) {
+                    $plan->starts_at = $plan->ends_at ?? $plan->starts_at; // The periods are counted from there.
                 }
                 $plan->status = SubscriptionStatus::Grace;
                 $plan->grace_ends_at = Calendar::endOf(Calendar::day(now()->addDays($days)));
@@ -235,11 +269,39 @@ final class Subscriptions
     /** The next period, in place of the one that is over. */
     private static function follow(Subscription $plan): void
     {
+        Invoices::withdraw($plan->user_id); // Nobody has to pay for it any more.
+        $follows = $plan->status !== SubscriptionStatus::Ended;
+        if ($plan->next_invoice_id !== null) {
+            $paid = Invoice::query()->lockForUpdate()->findOrFail($plan->next_invoice_id);
+            $cancelled = $plan->cancelled_at; // They want none after this one, and keep what they paid.
+            self::paid($plan, $paid, $follows);
+            $plan->forceFill(['next_invoice_id' => null, 'cancelled_at' => $cancelled]);
+            $paid->save();
+
+            return;
+        }
         $interval = $plan->next_interval ?? $plan->interval;
-        [$began, , $ends] = self::dates($plan, $interval, follows: $plan->status !== SubscriptionStatus::Ended);
+        [$began, , $ends] = self::dates($plan, $interval, $follows);
         self::period($plan, $plan->next_product_id ?? $plan->product_id, $interval);
         $plan->starts_at = $began;
         $plan->ends_at = $ends;
+    }
+
+    /**
+     * The period that an invoice is for.
+     *
+     * @param  int  $missing  how much of its price was neither paid nor credited: that part of the days is left out
+     */
+    private static function paid(Subscription $plan, Invoice $paid, bool $follows, int $missing = 0): void
+    {
+        [$began, $from, $ends] = self::dates($plan, $paid->interval, $follows);
+        $price = $paid->lines[0]['amount'];
+        if ($missing > 0) {
+            $ends = Calendar::later($ends, -(int) ceil($missing * Credit::days($from, $ends) / $price));
+        }
+        self::begin($plan, $paid->product_id, $paid->interval, $paid->product['includes'], $paid->id);
+        $plan->forceFill(['starts_at' => $began, 'ends_at' => $ends, 'paid_until' => $ends]);
+        $paid->forceFill(['period_start' => $from, 'period_end' => $ends, 'worth' => $price - $missing]);
     }
 
     /**
@@ -291,9 +353,12 @@ final class Subscriptions
             'product_id' => $product, 'interval' => $interval, 'status' => SubscriptionStatus::Active, 'includes' => array_map(Allowance::whole(...), $includes),
             'grace_ends_at' => null, 'cancelled_at' => null, 'extended_at' => null, 'next_product_id' => null, 'next_interval' => null,
         ]);
-        // Written only when it changes: after an update the column isn't there before `migrate`.
-        if (($plan->getAttributes()['invoice_id'] ?? null) !== $invoice) {
+        // Written only when they change: after an update the columns aren't there before `migrate`.
+        if ($invoice !== ($plan->getAttributes()['invoice_id'] ?? null)) {
             $plan->invoice_id = $invoice;
+        }
+        if (isset($plan->getAttributes()['paid_until'])) {
+            $plan->paid_until = null;
         }
     }
 

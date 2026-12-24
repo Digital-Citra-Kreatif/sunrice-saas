@@ -34,6 +34,9 @@ final class ProofFiles
     /** A small file can be a picture that needs more memory than there is. */
     private const PIXELS = 25_000_000;
 
+    /** One that loads in steps has about ten. Each is work for all of its points, and takes a few bytes. */
+    private const SCANS = 50;
+
     /** Enough to read every letter of a receipt. */
     private const SIDE = 2400;
 
@@ -58,8 +61,12 @@ final class ProofFiles
         if ($kind === 'pdf') {
             return [$bytes, $kind];
         }
+        // Every picture of one that moves would be opened. The flag for it is in the header of the file; of a PNG or JPEG only the first is ever read.
+        if ($type === 'image/webp' && substr($bytes, 12, 4) === 'VP8X' && (ord($bytes[20] ?? '') & 2) !== 0) {
+            $refuse(__('This picture moves. Send a screenshot, or a PDF.'));
+        }
         [$width, $height] = @getimagesizefromstring($bytes) ?: [0, 0];
-        if ($width < 1 || $height < 1 || $width * $height > self::PIXELS) {
+        if ($width < 1 || $height < 1 || $width * $height > self::PIXELS || ($type === 'image/jpeg' && substr_count($bytes, "\xFF\xDA") > self::SCANS)) {
             $refuse(__('This picture can\'t be read, or it is too large. Send a screenshot, or a PDF.'));
         }
         try {

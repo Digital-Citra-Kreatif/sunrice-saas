@@ -18,7 +18,7 @@ beforeEach(function () {
 
 it('is off, without tax, and numbers as agreed until staff change it', function () {
     $this->get('/admin/settings/billing')->assertInertia(fn (Page $page) => $page->component('Saas/Billing')
-        ->where('values', ['billing' => false, 'sellerName' => '', 'sellerAddress' => '', 'sellerTaxNumber' => '', 'sellerEmail' => '', 'bankTransfer' => false, 'bankName' => '', 'bankNumber' => '', 'bankHolder' => '', 'bankInstructions' => '', 'taxRate' => '0', 'taxIncluded' => false, 'numberFormat' => 'INV/{year}/{number}', 'numberDigits' => 4, 'numberYearly' => true])
+        ->where('values', ['billing' => false, 'daysToPay' => 7, 'proofEmail' => '', 'sellerName' => '', 'sellerAddress' => '', 'sellerTaxNumber' => '', 'sellerEmail' => '', 'bankTransfer' => false, 'bankName' => '', 'bankNumber' => '', 'bankHolder' => '', 'bankInstructions' => '', 'taxRate' => '0', 'taxIncluded' => false, 'numberFormat' => 'INV/{year}/{number}', 'numberDigits' => 4, 'numberYearly' => true])
         ->where('open', 0)->where('plans', true)->has('settingsNav')->where('version', billingForm()['version']));
 });
 
@@ -41,12 +41,19 @@ it('refuses what is wrong, and then changes nothing', function (array $instead, 
     ($this->save)([...$this->seller, ...$this->bank, 'billing' => true, ...$instead])->assertSessionHasErrors($field);
     expect((new BillingSettings)->toArray())->toBe($before)->and(Activity::query()->where('subject_id', 'billing')->exists())->toBeFalse();
 })->with([
-    'no name' => [['sellerName' => ''], 'sellerName'], 'only spaces' => [['sellerAddress' => "  \n "], 'sellerAddress'], 'no tax number' => [['sellerTaxNumber' => null], 'sellerTaxNumber'],
+    'no name' => [['sellerName' => ''], 'sellerName'], 'only spaces' => [['sellerAddress' => "  \n "], 'sellerAddress'], 'no tax number, with a tax' => [['sellerTaxNumber' => null, 'taxRate' => '0.5'], 'sellerTaxNumber'],
+    'nobody to write to' => [['proofEmail' => 'nobody'], 'proofEmail'], 'no day to pay' => [['daysToPay' => 0], 'daysToPay'], 'too many days to pay' => [['daysToPay' => 61], 'daysToPay'],
     'no address of mail' => [['sellerEmail' => 'nobody'], 'sellerEmail'], 'no reason' => [['reason' => ''], 'reason'],
     'no bank' => [['bankName' => ' '], 'bankName'], 'no account' => [['bankNumber' => ''], 'bankNumber'], 'nobody\'s account' => [['bankHolder' => null], 'bankHolder'], 'no way to pay' => [['bankTransfer' => false], 'bankTransfer'], 'what was changed meanwhile' => [['version' => 'x'], 'version'],
     'less than no tax' => [['taxRate' => '-1'], 'taxRate'], 'too much tax' => [['taxRate' => '100.01'], 'taxRate'], 'three decimals' => [['taxRate' => '1.125'], 'taxRate'], 'tax in letters' => [['taxRate' => '1e1'], 'taxRate'],
     'a number format that repeats' => [['numberFormat' => 'INV/{number}'], 'numberFormat'], 'no digits' => [['numberDigits' => 0], 'numberDigits'], 'a text for a switch' => [['numberYearly' => 'yes'], 'numberYearly'],
 ]);
+
+it('needs no tax number from who asks no tax', function () {
+    ($this->save)([...$this->seller, ...$this->bank, 'billing' => true, 'sellerTaxNumber' => '', 'taxRate' => '0'])->assertSessionHasNoErrors();
+    expect(BillingSettings::isOn())->toBeTrue();
+    ($this->save)(['taxRate' => '11'])->assertSessionHasErrors(['sellerTaxNumber' => 'An invoice with tax needs this.']);
+});
 
 it('takes the seller away only with billing off', function () {
     billing();

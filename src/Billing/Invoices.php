@@ -11,6 +11,8 @@ use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Staff\Words;
 
 /**
@@ -22,52 +24,83 @@ use Sunrice\Saas\Staff\Words;
  */
 final class Invoices
 {
-    /** How long somebody has to pay, the last day in full. */
-    public const DAYS = 7;
-
     /**
      * For one period of this product. Another one that was open becomes void:
      * nobody has two to pay. Refused while a person looks at a payment of it.
      *
+     * What they paid and will not use comes off, unless it is a renewal: then
+     * they use all of it first. It always leaves something to pay.
+     *
      * @param  mixed  $user  the key of a user
      * @param  array{name?: string, address?: string, tax_number?: string}  $customer  whom it is made out to, instead of the name of the account
+     * @param  Subscription|null  $renews  the plan it is the next period of
      */
-    public static function issue(mixed $user, int $product, Interval $interval, array $customer = []): Invoice
+    public static function issue(mixed $user, int $product, Interval $interval, array $customer = [], ?Subscription $renews = null): Invoice
     {
-        return DB::transaction(function () use ($user, $product, $interval, $customer): Invoice {
+        return DB::transaction(function () use ($user, $product, $interval, $customer, $renews): Invoice {
             $person = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($user)->lockForUpdate()->firstOrFail();
             $settings = app(BillingSettings::class);
             $sold = Product::taken($product);
             $price = $sold->price($interval);
-            if (! BillingSettings::isOn() || $price === null || $price < 1) {
+            $plan = $renews ?? Subscription::query()->where('user_id', $person->getKey())->lockForUpdate()->first()?->resume();
+            $credits = $renews === null ? Credit::of($plan, $sold->currency, $settings->taxRate, $settings->taxIncluded) : [];
+            $credit = Credit::sum($credits);
+            if (! BillingSettings::isOn() || $price === null || $price - $credit < 1) {
                 throw ValidationException::withMessages(['to' => __('This is not possible now. Load the page again.')]);
             }
-            $sums = Tax::of($price, $settings->taxRate, $settings->taxIncluded);
+            $sums = Tax::of($price - $credit, $settings->taxRate, $settings->taxIncluded);
             ['name' => $name, 'email' => $email] = Words::person($person);
             $now = now()->toImmutable();
             $number = InvoiceNumber::take($settings);
             // Only now: this can lock the place where the next person's invoice goes, and they wait for the number already.
             foreach (Invoice::query()->where('user_id', $person->getKey())->where('status', InvoiceStatus::Open)->lockForUpdate()->get() as $open) {
-                $payments = Payment::query()->where('invoice_id', $open->id)->lockForUpdate()->get();
-                if ($payments->contains('status', PaymentStatus::Review)) {
-                    throw ValidationException::withMessages(['to' => __('We are still looking at your payment of :number. You can choose another plan after that.', ['number' => $open->number])]);
-                }
-                $payments->where('status', PaymentStatus::Pending)->each(fn (Payment $payment) => $payment->forceFill(['status' => PaymentStatus::Failed])->save());
-                $open->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => $now])->save(); // It keeps its number, and nobody has to pay it any more.
+                self::void($open) || throw ValidationException::withMessages(['to' => __('We are still looking at your payment of :number. You can choose another plan after that.', ['number' => $open->number])]);
             }
+            $due = Calendar::endOf(Calendar::day(Calendar::later($now, $settings->daysToPay)));
 
             $invoice = (new Invoice)->forceFill([
                 'number' => $number, 'user_id' => $person->getKey(), 'status' => InvoiceStatus::Open, 'product_id' => $sold->id, 'interval' => $interval,
                 'product' => ['name' => $sold->name, 'includes' => array_map(Allowance::whole(...), $sold->includes)],
                 'customer' => ['name' => $name, 'email' => $email, 'address' => '', 'tax_number' => '', ...array_filter($customer, fn (string $said): bool => $said !== '')],
                 'seller' => ['name' => $settings->sellerName, 'email' => $settings->sellerEmail, 'address' => $settings->sellerAddress, 'tax_number' => $settings->sellerTaxNumber],
-                'lines' => [['name' => $sold->name, 'interval' => $interval->value, 'amount' => $price]],
+                'lines' => [['name' => $sold->name, 'interval' => $interval->value, 'amount' => $price], ...array_map(fn (array $one): array => ['name' => $one['invoice']->number, 'interval' => 'credit', 'amount' => -$one['amount']], $credits)],
+                'renews' => $renews !== null, 'credit' => $credit, 'reminded' => Renewals::stage($plan),
                 'currency' => $sold->currency, 'subtotal' => $sums->subtotal, 'tax_rate' => $settings->taxRate, 'tax_included' => $settings->taxIncluded, 'tax' => $sums->tax, 'total' => $sums->total,
-                'issued_at' => $now, 'due_at' => Calendar::endOf(Calendar::day(Calendar::later($now, self::DAYS))),
+                // Nobody is late for a period that hasn't begun.
+                'issued_at' => $now, 'due_at' => $renews?->ends_at === null ? $due : $due->max($renews->ends_at),
             ]);
             $invoice->save();
 
             return $invoice;
         }, 3);
+    }
+
+    /**
+     * It keeps its number, and nobody has to pay it any more.
+     *
+     * @param  Invoice  $open  locked, with the person before it
+     * @return bool not while a person looks at a payment of it
+     */
+    public static function void(Invoice $open): bool
+    {
+        $payments = Payment::query()->where('invoice_id', $open->id)->lockForUpdate()->get();
+        if ($payments->contains('status', PaymentStatus::Review)) {
+            return false;
+        }
+        $payments->where('status', PaymentStatus::Pending)->each(fn (Payment $payment) => $payment->forceFill(['status' => PaymentStatus::Failed])->save());
+
+        return $open->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
+    }
+
+    /**
+     * What comes after this period is something else now, or begins on another
+     * day: the invoice for it is void, and the next saas:tick issues the
+     * right one. Not when they sent a proof already.
+     */
+    public static function withdraw(mixed $user): void
+    {
+        if (Readiness::hasInvoices()) {
+            Invoice::query()->where('user_id', $user)->where('status', InvoiceStatus::Open)->where('renews', true)->lockForUpdate()->get()->each(self::void(...));
+        }
     }
 }

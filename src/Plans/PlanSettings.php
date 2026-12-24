@@ -23,6 +23,12 @@ final class PlanSettings extends Settings
     /** How long somebody keeps their plan after a period, to pay for the next. For grace that starts from now on. */
     public int $graceDays = 7;
 
+    /** Days before the end of a period that the invoice for the next one is made. */
+    public int $renewalDays = 7;
+
+    /** Days before that end that they are reminded of it, when it isn't paid. */
+    public int $reminderDays = 1;
+
     /** When plans were last turned on, in seconds. What was over by then ended while they were off, and is not held against anybody. */
     public ?int $resumedAt = null;
 

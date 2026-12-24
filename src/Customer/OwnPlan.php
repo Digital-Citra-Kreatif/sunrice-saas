@@ -15,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Credit;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\Payment;
@@ -71,7 +72,6 @@ final class OwnPlan
         $grace = $allowance->graceDays();
         $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
         $sells = self::sells($id);
-        $settings = app(BillingSettings::class);
         $next = $plan?->next_product_id === null ? null : Product::query()->find($plan->next_product_id);
 
         return [
@@ -79,15 +79,17 @@ final class OwnPlan
             'plan' => ! $runs ? null : [
                 'product' => $plan->product_id, 'name' => Product::query()->find($plan->product_id)?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
                 'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(),
-                'then' => $plan->then($grace), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
+                'then' => $plan->then($grace), 'paidUntil' => $day($plan->nextEnd()), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
                 'next' => $next === null ? null : ['name' => $next->name, 'free' => $next->price($plan->next_interval ?? $plan->interval) === 0],
             ],
+            // Whether an invoice for the next period comes by itself.
+            'renews' => OwnInvoices::canPay(),
             'has' => self::said($allowance->with($runs ? $plan->includes : [])),
             // What they would lose at that end as things are now, so that they can do something about it.
             'lost' => $runs && in_array($plan->then($grace), ['next', 'grace', 'end'], true) ? self::lost($id, $next !== null && $plan->cancelled_at === null ? $next->includes : []) : [],
             'products' => array_map(fn (Product $product): array => [
                 'id' => $product->id, 'name' => $product->name, 'description' => $product->description, 'currency' => $product->currency, 'trialDays' => $product->trial_days,
-                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), 'total' => Tax::of((int) $product->price($interval), $settings->taxRate, $settings->taxIncluded)->total], self::sold($product)),
+                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), ...self::cost($plan, $product, $interval, $sells)], self::sold($product)),
                 'includes' => self::said($allowance->with($product->includes)),
                 'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product, $sells)),
             ], array_values(Product::query()->where('active', true)->orderBy('sort')->orderBy('id')->get()->filter(fn (Product $product): bool => self::sold($product) !== [])->all())),
@@ -213,8 +215,10 @@ final class OwnPlan
     /**
      * What they can do with this product. What has a price can be tried once,
      * or be chosen for the next period when it is less than what they have:
-     * that period is paid like any other, and until then gives no more. It can
-     * be bought by who has nothing that was paid and still runs.
+     * that period is paid like any other, and until then gives no more. Who
+     * has nothing that was paid and still runs can buy any. Who has can buy
+     * more, or a year instead of a month, and gets the days that are left off
+     * the price: never one that would then cost nothing.
      *
      * @param  bool  $sells  whether there is a way to pay
      * @return list<array{'trial'|'start'|'buy'|'next', Interval}>
@@ -230,7 +234,9 @@ final class OwnPlan
         // Not in place of days that were paid, also when something free comes after them.
         $costNothing = $hasPeriod && $status === SubscriptionStatus::Active && $plan->invoice_id === null && Product::query()->find($plan->product_id)?->price($plan->interval) === 0;
         $hasFree = $costNothing && $plan->goesOnForFree();
-        $mayBuy = $sells && ($costNothing || $status !== SubscriptionStatus::Active);
+        $isPaid = $status === SubscriptionStatus::Active && ! $costNothing;
+        // What comes after this period is settled once it is paid, or somebody looks at that.
+        $mayChoose = $hasPeriod && $plan->next_invoice_id === null && ! $plan->isInReview();
         $mayTry = $product->trial_days > 0 && app(PlanSettings::class)->trials && $plan?->trialed_at === null
             && ($status === SubscriptionStatus::Ended || $hasFree);
 
@@ -244,17 +250,36 @@ final class OwnPlan
             if ($isFree && in_array($status, [SubscriptionStatus::Ended, SubscriptionStatus::Grace], true)) {
                 $options[] = ['start', $interval];
             }
-            if ($mayBuy && ! $isFree) {
+            $isNow = $plan !== null && $plan->product_id === $product->id && $plan->interval === $interval;
+            $isMore = $plan !== null && $plan->product_id === $product->id ? $interval === Interval::Year && ! $isNow : $plan !== null && Allowance::isMore($product->includes, $plan->includes);
+            if ($sells && ! $isFree && (! $isPaid || ($hasPeriod && $isMore)) && self::credit($plan, $product) < $product->price($interval)) {
                 $options[] = ['buy', $interval];
             }
-            $isNow = $plan !== null && $plan->product_id === $product->id && $plan->interval === $interval;
             $isNext = $plan !== null && $plan->next_product_id === $product->id && $plan->next_interval === $interval;
-            if ($hasPeriod && ! $isNow && ! $isNext && ($isFree || ($status === SubscriptionStatus::Active && self::isLess($product, $plan)))) {
+            $isLess = $plan !== null && (self::isLess($product, $plan) || ($plan->product_id === $product->id && $interval === Interval::Month));
+            if ($mayChoose && ! $isNow && ! $isNext && ($isFree || ($status === SubscriptionStatus::Active && $isLess))) {
                 $options[] = ['next', $interval];
             }
         }
 
         return $options;
+    }
+
+    /** For days that were paid and would not be used. */
+    private static function credit(?Subscription $plan, Product $product): int
+    {
+        $settings = app(BillingSettings::class);
+
+        return Credit::sum(Credit::of($plan, $product->currency, $settings->taxRate, $settings->taxIncluded));
+    }
+
+    /** @return array{credit: int, total: int} what comes off the price, and what there is to pay with the tax */
+    private static function cost(?Subscription $plan, Product $product, Interval $interval, bool $sells): array
+    {
+        [$settings, $price] = [app(BillingSettings::class), (int) $product->price($interval)];
+        $credit = $sells && in_array(['buy', $interval], self::options($plan, $product, true), true) ? self::credit($plan, $product) : 0;
+
+        return ['credit' => $credit, 'total' => Tax::of($price - $credit, $settings->taxRate, $settings->taxIncluded)->total];
     }
 
     /** Less of something, and of nothing more. */
@@ -273,7 +298,7 @@ final class OwnPlan
     private static function mayKeep(?Subscription $plan): bool
     {
         return $plan !== null && in_array($plan->status, [SubscriptionStatus::Active, SubscriptionStatus::Trialing], true)
-            && ($plan->cancelled_at !== null || $plan->next_product_id !== null) && ! $plan->isOver();
+            && ($plan->cancelled_at !== null || ($plan->next_product_id !== null && ! $plan->isInReview())) && ! $plan->isOver();
     }
 
     /**

@@ -90,7 +90,7 @@
             <thead><tr><th scope="col">{{ __('What it is for') }}</th><th scope="col">{{ __('Amount') }}</th></tr></thead>
             <tbody>
                 @foreach ($invoice->lines as $line)
-                    <tr><td>{{ $line['interval'] === 'year' ? __(':plan, for a year', ['plan' => $line['name']]) : __(':plan, for a month', ['plan' => $line['name']]) }}</td><td>{{ $money($line['amount']) }}</td></tr>
+                    <tr><td>{{ match ($line['interval']) { 'credit' => __('Days you paid with :number and will not use', ['number' => $line['name']]), 'year' => __(':plan, for a year', ['plan' => $line['name']]), default => __(':plan, for a month', ['plan' => $line['name']]) } }}</td><td>{{ $money($line['amount']) }}</td></tr>
                 @endforeach
             </tbody>
         </table>

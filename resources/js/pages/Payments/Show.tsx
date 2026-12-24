@@ -10,7 +10,8 @@ import type { Payment } from './Index';
 
 interface Props {
     payment: Payment & { account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
-    invoice: Invoice & { end: string | null };
+    /** `renews`: it is for the period after the one they have. */
+    invoice: Invoice & { end: string | null; renews: boolean };
     customer: { id: number; name: string; email: string };
     /** The plan they have now, which this one replaces. */
     has: { name: string; status: string; end: string | null } | null;
@@ -51,7 +52,7 @@ export default function PaymentsShow({ payment, invoice, customer, has, may }: P
                             <Warning>
                                 {has.status === 'grace'
                                     ? t('The period of :plan is over, and they keep it while this waits. The new period follows on that one.', { plan: has.name })
-                                    : has.end ? t('They have :plan now, until :day. Approving this starts the new plan at once, in its place.', { plan: has.name, day: day(has.end) }) : t('They have :plan now, without an end. Approving this starts the new plan at once, in its place.', { plan: has.name })}
+                                    : invoice.renews ? t('They have :plan now, until :day. This is for the period after it, which starts then.', { plan: has.name, day: day(has.end ?? '') }) : has.end ? t('They have :plan now, until :day. Approving this starts the new plan at once, in its place.', { plan: has.name, day: day(has.end) }) : t('They have :plan now, without an end. Approving this starts the new plan at once, in its place.', { plan: has.name })}
                             </Warning>
                         )}
                     </CardContent>

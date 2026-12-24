@@ -30,7 +30,12 @@ use Sunrice\Saas\Plans\Utc;
  * @property array{name: string, includes: array<string, int|null>} $product
  * @property Party $customer
  * @property Party $seller
- * @property list<array{name: string, interval: string, amount: int}> $lines
+ * @property list<array{name: string, interval: string, amount: int}> $lines first the plan, by the month or year. Then what comes off, with "credit" for the interval and the number of the other invoice
+ * @property bool $renews whether it is for the period that follows on the one they have
+ * @property int $credit
+ * @property int $worth what its period was given for, as its price counts: with what was credited on it. Zero until it is paid
+ * @property int $credited how much of the total went to a later invoice
+ * @property int $reminded the last of the mails about it, as Renewals numbers them
  * @property string $currency
  * @property int $subtotal
  * @property int $tax_rate in hundredths of a percent
@@ -47,23 +52,30 @@ use Sunrice\Saas\Plans\Utc;
 final class Invoice extends Model
 {
     /** What moves on. All the rest is as it was issued. */
-    private const MOVES = ['status', 'period_start', 'period_end', 'paid_at', 'voided_at', 'updated_at'];
+    private const MOVES = ['status', 'period_start', 'period_end', 'paid_at', 'voided_at', 'worth', 'reminded', 'updated_at'];
+
+    /** And of one that is paid: its period can start later, and what is left of that can be credited. */
+    private const MOVES_PAID = ['period_start', 'period_end', 'worth', 'credited', 'updated_at'];
 
     protected $table = 'saas_invoices';
+
+    protected $attributes = ['renews' => false, 'credit' => 0, 'worth' => 0, 'credited' => 0, 'reminded' => 0];
 
     protected $casts = [
         'user_id' => 'integer', 'product_id' => 'integer', 'status' => InvoiceStatus::class, 'interval' => Interval::class,
         'product' => 'array', 'customer' => 'array', 'seller' => 'array', 'lines' => 'array',
         'subtotal' => 'integer', 'tax_rate' => 'integer', 'tax_included' => 'boolean', 'tax' => 'integer', 'total' => 'integer',
+        'renews' => 'boolean', 'credit' => 'integer', 'worth' => 'integer', 'credited' => 'integer', 'reminded' => 'integer',
         'period_start' => Utc::class, 'period_end' => Utc::class, 'issued_at' => Utc::class, 'due_at' => Utc::class, 'paid_at' => Utc::class, 'voided_at' => Utc::class,
     ];
 
     protected static function booted(): void
     {
         self::updating(function (self $invoice): void {
-            $edited = array_diff(array_keys($invoice->getDirty()), self::MOVES);
+            $status = $invoice->getOriginal('status');
+            $invoice->isDirty('status') && $status !== InvoiceStatus::Open && throw new LogicException('A paid or void invoice stays that.');
+            $edited = array_diff(array_keys($invoice->getDirty()), $status === InvoiceStatus::Paid ? self::MOVES_PAID : self::MOVES);
             $edited === [] || throw new LogicException('An issued invoice is never edited: '.implode(', ', $edited).'.');
-            $invoice->getOriginal('status') === InvoiceStatus::Open || throw new LogicException('A paid or void invoice stays that.');
         });
         self::deleting(fn () => throw new LogicException('An issued invoice is never deleted. Void it.'));
     }

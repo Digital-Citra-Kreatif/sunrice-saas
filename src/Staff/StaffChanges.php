@@ -202,8 +202,10 @@ final class StaffChanges
             return [[], fn (Closure $changed) => Subscriptions::end($id, $changed)];
         }
         $product = Product::query()->findOrFail($now->next_product_id ?? $now->product_id);
+        // One that was paid early is as its invoice says.
+        $paid = $now->next_invoice_id === null || $now->status === SubscriptionStatus::Trialing ? null : Invoice::query()->findOrFail($now->next_invoice_id);
 
-        return [$product->includes, fn (Closure $changed) => $now->status === SubscriptionStatus::Trialing
+        return [$paid->product['includes'] ?? $product->includes, fn (Closure $changed) => $now->status === SubscriptionStatus::Trialing
             ? Subscriptions::start($id, $product, $now->next_interval ?? $now->interval, changed: $changed)
             : Subscriptions::renew($id, $changed)];
     }
