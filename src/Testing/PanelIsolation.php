@@ -129,9 +129,9 @@ final class PanelIsolation
                 }
             }
 
-            $listed = $isIn && Router::has(self::NAME.'ai.mcp') ? $this->listed($user) : '';
+            $listed = $isIn && $this->hasAiAccess() ? $this->listed($user) : '';
             $assertUnseen("The list of tools, read by {$who}", $listed);
-            $keep('tools', "The list of tools, read by {$who}", $listed, fn (): string => $this->listed($user));
+            $listed === '' || $keep('tools', "The list of tools, read by {$who}", $listed, fn (): string => $this->listed($user));
 
             foreach ($asks as $ask) {
                 $is = "{$ask['name']}, asked by {$who}";
@@ -222,7 +222,7 @@ final class PanelIsolation
     /** For answers about another record: its id is another too. What is JSON stays so. */
     private function withoutNumbers(string $text): string
     {
-        return (string) preg_replace('/\\\\u[0-9a-f]{4}(*SKIP)(*FAIL)|\d+/', '0', $text);
+        return (string) preg_replace('/\\\\u[0-9a-f]{4}(*SKIP)(*FAIL)|\b[0-9a-z]{26}\b|\d+/i', '0', $text); // An ULID has 26 characters.
     }
 
     private function ran(string $name, string $outcome): void
@@ -276,7 +276,7 @@ final class PanelIsolation
         $create = function (array $values) use ($send, $area): array {
             $answer = $send('POST', $this->url("{$area}.store"), $values);
 
-            return ['text' => preg_replace('#/\d+(?=/edit\b)#', '/{id}', $answer['text'])] + $answer;
+            return ['text' => preg_replace('#/\w+(?=/edit\b)#', '/{id}', $answer['text'])] + $answer;
         };
         $answers = array_map(fn (Workspace $to): array => $create([...$values, 'workspace_id' => $to->id]), [$theirs['workspace'], $ours['ghost']]);
         $this->assertSameAnswer($answers[1], $answers[0], "A new one of {$is}, into a workspace they don't belong to, isn't answered as for one that doesn't exist.");
@@ -471,7 +471,7 @@ final class PanelIsolation
     private function toolsAndLinks(array $ours, array $theirs): array
     {
         $asks = [];
-        Router::has(self::NAME.'ai.mcp') && $this->url('ai.mcp'); // Without tools there is nothing to ask it.
+        $this->hasAiAccess() && $this->url('ai.mcp'); // Without tools there is nothing to ask it.
         foreach ($this->tools() as $name => $class) {
             $key = $this->typeOf($class::resource());
             if ($key === null) { // Not an entity, so there is none to ask about.
@@ -502,11 +502,17 @@ final class PanelIsolation
         return $asks;
     }
 
+    /** Not every app asks for it, and the config can turn it off. */
+    private function hasAiAccess(): bool
+    {
+        return Router::has(self::NAME.'ai.mcp');
+    }
+
     /** @return array<string, class-string<CustomerTool>> by name */
     private function tools(): array
     {
         $tools = [];
-        foreach (app(Panel::class)->getTools() as $class) {
+        foreach ($this->hasAiAccess() ? app(Panel::class)->getTools() : [] as $class) {
             $tool = app()->make($class);
             assert($tool instanceof CustomerTool); // Or the app doesn't start.
             $tools[$tool->name()] = $tool::class;
