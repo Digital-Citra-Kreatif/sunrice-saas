@@ -349,7 +349,7 @@ final class Midtrans
     /** Whether Midtrans can't say what becomes of one that waits, so that staff may end it: it doesn't know it any more, or says something new, or can't be asked. */
     public static function isStuck(Payment $payment): bool
     {
-        return $payment->status === PaymentStatus::Review && ! self::came($payment) && (self::doubt($payment) !== 'card' || ! self::isOwnMode($payment) || MidtransApi::problem() !== null);
+        return $payment->status === PaymentStatus::Review && ! self::came($payment) && (self::doubt($payment) !== 'card' || ! self::isOwnMode($payment) || MidtransApi::problem() !== null || MidtransApi::isRefused());
     }
 
     /** @return 'card'|'lost'|'unknown' why one waits of which the money isn't there: a doubted card, one that Midtrans no longer knows, or an answer that we don't know */
@@ -470,7 +470,7 @@ final class Midtrans
                 unset($now['refunded'], $now['unrecorded']); // Those are of the first.
                 $back === null || $now['refunded'] = $back;
                 $wentBack && $now['unrecorded'] = now()->toIso8601String();
-                self::another($payment, $now);
+                self::another($payment, $now, $answer);
 
                 return false;
             }
@@ -571,10 +571,14 @@ final class Midtrans
      * own, for staff to give back. With the first one locked.
      *
      * @param  Gateway  $now
+     * @param  array<mixed>|null  $answer
      */
-    private static function another(Payment $first, array $now): void
+    private static function another(Payment $first, array $now, ?array $answer): void
     {
-        if (self::second($first, $now['transaction'] ?? '') !== null) {
+        $second = self::second($first, $now['transaction'] ?? '');
+        if ($second !== null) {
+            self::note($second->id, $answer, false); // Another message made it meanwhile. This one can say more.
+
             return;
         }
         unset($now['token'], $now['url'], $now['doubt']);

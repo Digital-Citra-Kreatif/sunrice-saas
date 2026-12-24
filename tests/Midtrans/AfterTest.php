@@ -250,6 +250,10 @@ it('lets staff end a doubt that Midtrans can\'t answer about, with a reason, and
         $test->midtrans->orders = [];
         ($test->follow)(61);
     }, fn () => null],
+    'with a key that Midtrans refuses' => [function ($test): void {
+        $test->midtrans->down = 401;
+        ($test->follow)(61);
+    }, fn () => test()->midtrans->down = null],
     'without a key' => [fn () => config(['sunrice-saas.midtrans.server_key' => '']), fn () => config(['sunrice-saas.midtrans.server_key' => FakeMidtrans::KEY])],
 ]);
 
@@ -279,8 +283,15 @@ it('makes one payment of the second money, also when two messages about it are r
     ($this->says)('settlement');
     ($this->saysOther)('settlement');
     // As the second reader has it, who looked before that one was there.
+    $sent = ($this->sent)();
     Midtrans::check($this->payment->refresh(), transaction: 'mt-other');
-    expect(Payment::query()->where('method', 'midtrans')->count())->toBe(2);
+    expect(Payment::query()->where('method', 'midtrans')->count())->toBe(2)->and(($this->sent)())->toBe($sent);
+
+    // And when it says more than the first one.
+    $this->midtrans->orders['other']['transaction_status'] = 'refund';
+    Midtrans::check($this->payment->refresh(), transaction: 'mt-other');
+    $second = Payment::query()->where('method', 'midtrans')->whereKeyNot($this->payment->id)->sole();
+    expect(Midtrans::wentBack($second))->toBeTrue()->and(Midtrans::wentBack($this->payment->refresh()))->toBeFalse()->and(($this->sent)())->toBe($sent + 1);
 });
 
 it('lets staff give back no more than what wasn\'t credited, unless Midtrans says that more went back', function () {
