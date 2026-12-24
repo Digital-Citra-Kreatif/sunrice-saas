@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`Saas::amount()`** declares so much of something a month, such as exports: `Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => …)`.
+  Your app or package says how much is used. Staff put it in plans, in Settings → Access or on the page of a customer, and customers see it in their plan and under Usage.
+  Nobody has any until staff say so, and nothing goes out of use when it is used up. See "In your own code" in the README.
+  Nothing changes for apps that don't use it, and there is nothing to migrate.
+
 ## 0.4.2 (2026-12-25)
 
 - **`Saas::only()`** holds a piece of code to one workspace, or to chosen things in it: `Saas::only($workspace, ['sites' => [12, 15]], fn () => …)`.
@@ -7,10 +14,6 @@
   Nothing changes for apps that don't use it, and there is nothing to migrate.
 - A picture with a side of more than 16,000 points is refused, as proof of payment and in packages that use `PrivateFiles`.
 - The last two lines of each mail, which come from Laravel, are Indonesian too for who reads Indonesian.
-- **`Saas::amount()`** declares so much of something a month, such as exports: `Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => …)`.
-  Your app or package says how much is used. Staff put it in plans, in Settings → Access or on the page of a customer, and customers see it in their plan and under Usage.
-  Nobody has any until staff say so, and nothing goes out of use when it is used up. See "In your own code" in the README.
-  Nothing changes for apps that don't use it, and there is nothing to migrate.
 
 ## 0.4.1 (2026-12-25)
 
