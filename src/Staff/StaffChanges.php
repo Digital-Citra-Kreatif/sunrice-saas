@@ -402,7 +402,9 @@ final class StaffChanges
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
             ]);
             if ($approve) {
-                SettlePayment::run($seen->id, $decide) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
+                // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
+                $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
+                SettlePayment::run($seen->id, $decide, $if) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
             } else {
                 Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
                 $payment = $decide(Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail());

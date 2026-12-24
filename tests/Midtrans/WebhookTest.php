@@ -159,6 +159,29 @@ it('gives no plan for money that Midtrans took away a moment before it was settl
     expect($isDone)->toBeTrue()->and(($this->is)())->toBe([$is, InvoiceStatus::Open, false])->and(Refund::left($this->payment))->toBe($left)->and($this->payment->check_at)->toBeNull()->and(Midtrans::came($this->payment))->toBe($left > 0);
 })->with(['cancelled' => ['cancel', PaymentStatus::Failed, 0], 'given back' => ['refund', PaymentStatus::Review, 100_000], 'charged back' => ['chargeback', PaymentStatus::Review, 100_000]]);
 
+it('lets staff decide nothing about money that Midtrans takes away at that moment', function (string $status, Closure $decide, PaymentStatus $is) {
+    ($this->says)('settlement', ['gross_amount' => '99000.00'])->assertOk();
+    $rina = staff('Rina', 'saas.payments.review', 'saas.payments.refund');
+    $seen = $this->payment->refresh();
+    $this->midtrans->is($this->reference, $status);
+    $isDone = false;
+    // Another request asked Midtrans, and writes that down right after they looked whether the money is there.
+    Payment::retrieved(function (Payment $read) use ($status, &$isDone): void {
+        if (! $isDone && isset($read->details)) {
+            $isDone = true;
+            (new ReflectionMethod(Midtrans::class, 'note'))->invoke(null, $this->payment->id, ['transaction_status' => $status], false);
+        }
+    });
+    expect(fn () => $decide($rina, $seen))->toThrow(ValidationException::class)->and($isDone)->toBeTrue();
+    // Here that was undone with the decision, so it is written down again.
+    Midtrans::check($this->payment);
+    expect(($this->is)())->toBe([$is, InvoiceStatus::Open, false])->and($this->payment->refunded_amount)->toBe(0);
+})->with([
+    'cancelled, and they approve' => ['cancel', fn ($rina, Payment $seen) => app(StaffChanges::class)->payment($rina, $seen, true, []), PaymentStatus::Failed],
+    'charged back, and they approve' => ['chargeback', fn ($rina, Payment $seen) => app(StaffChanges::class)->payment($rina, $seen, true, []), PaymentStatus::Review],
+    'cancelled, and they give it back' => ['cancel', fn ($rina, Payment $seen) => app(StaffChanges::class)->refund($rina, $seen, ['amount' => 99_000, 'refunded' => 0, 'reason' => 'Given back', 'confirmed' => []]), PaymentStatus::Failed],
+]);
+
 it('gives nothing for money that comes for an invoice that is over, and lets staff give it back', function (Closure $over, InvoiceStatus $status, bool $hasPlan) {
     $over($this);
     ($this->says)('settlement')->assertOk();
