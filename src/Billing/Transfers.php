@@ -48,6 +48,17 @@ final class Transfers
         return $payment;
     }
 
+    /** For an invoice from before this was on: its page has to say where to. */
+    public static function offer(Invoice $seen): void
+    {
+        if ($seen->status === InvoiceStatus::Open && self::isOn() && self::last($seen) === null) {
+            DB::transaction(function () use ($seen): void {
+                $invoice = Invoice::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+                $invoice->status === InvoiceStatus::Open && self::last($invoice) === null && self::begin($invoice);
+            }, 3);
+        }
+    }
+
     /** The last one of this invoice: where to transfer, and what came of it. */
     public static function last(Invoice $invoice): ?Payment
     {
@@ -57,7 +68,7 @@ final class Transfers
     /** Whether they can send a proof now. Not a question of the settings: they may have transferred already. */
     public static function takesProof(Invoice $invoice, ?Payment $last): bool
     {
-        return $invoice->status === InvoiceStatus::Open && ($last?->status === PaymentStatus::Pending || (in_array($last?->status, [PaymentStatus::Failed, PaymentStatus::Refunded], true) && self::left($invoice) > 0));
+        return $invoice->status === InvoiceStatus::Open && ! Payment::query()->where('invoice_id', $invoice->id)->waiting()->exists() && ($last?->status === PaymentStatus::Pending || (in_array($last?->status, [PaymentStatus::Failed, PaymentStatus::Refunded], true) && self::left($invoice) > 0));
     }
 
     /**
@@ -82,6 +93,7 @@ final class Transfers
                 if ($last === null || ! self::takesProof($invoice, $last)) {
                     $refuse(__('This is not possible now. Load the page again.'));
                 }
+                Midtrans::leave($invoice);
                 $payment = $last->status !== PaymentStatus::Pending ? Payment::for($invoice, self::METHOD, isset($last->details['account']) ? ['account' => $last->details['account']] : []) : $last;
                 $path ??= ProofFiles::put($invoice, $bytes, $kind);
                 $payment->forceFill(['status' => PaymentStatus::Review, 'proof_path' => $path])->save();

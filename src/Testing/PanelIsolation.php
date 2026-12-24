@@ -345,13 +345,16 @@ final class PanelIsolation
      */
     private function assertInvoices(string $who, ?Authenticatable $user, array $ours, array $theirs, Closure $assertUnseen): void
     {
-        foreach (['invoices.show' => 'GET', 'invoices.print' => 'GET', 'invoices.proof' => 'GET', 'invoices.send' => 'POST'] as $route => $method) {
+        foreach (['invoices.show' => 'GET', 'invoices.print' => 'GET', 'invoices.proof' => 'GET', 'invoices.send' => 'POST', 'invoices.pay' => 'POST', 'invoices.back' => 'GET'] as $route => $method) {
+            if (! Router::has(self::NAME.$route)) {
+                continue; // Without a key there is no Midtrans.
+            }
             $open = fn (int $id, Workspace ...$watched): array => $this->attempt($user, ['method' => $method, 'url' => fn (int|string $id): string => $this->url($route, ['invoice' => $id]), 'data' => fn (): array => []], $id, array_values($watched));
             $missing = $open(0);
             foreach ([$ours, $theirs] as $side) {
                 $answer = $open((int) $side['invoice'], $side['workspace']);
                 if ($user instanceof Model && $side['workspace']->owner_id === $user->getKey()) {
-                    $method === 'GET' && Assert::assertStringContainsString("billing-{$side['marker']}", $answer['text'], "\"{$route}\" of {$who} isn't shown to them.");
+                    $method === 'GET' && $route !== 'invoices.back' && Assert::assertStringContainsString("billing-{$side['marker']}", $answer['text'], "\"{$route}\" of {$who} isn't shown to them.");
 
                     continue;
                 }
@@ -551,7 +554,7 @@ final class PanelIsolation
             $this->url('plan.impact', ['what' => 'start']);
         }
         if ($this->hasInvoices()) {
-            array_map(fn (string $route): string => $this->url($route, ['invoice' => 0]), ['invoices.show', 'invoices.print', 'invoices.proof', 'invoices.send']); // assertInvoices()
+            array_map(fn (string $route): string => $this->url($route, ['invoice' => 0]), ['invoices.show', 'invoices.print', 'invoices.proof', 'invoices.send', ...array_filter(['invoices.pay', 'invoices.back'], fn (string $route): bool => Router::has(self::NAME.$route))]); // assertInvoices()
         }
         $asks = [
             $this->ask('workspaces.show', 'GET', 'workspaces', Ability::View),

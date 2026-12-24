@@ -161,7 +161,7 @@ final class OwnPlan
         $invoice = Invoices::issue($id, $product->id, $interval, $customer);
         // Staff can have changed it since we looked. Now it is locked, and nobody can.
         in_array(['buy', $interval], self::options($now, $product->refresh(), true), true) || self::refuse();
-        Transfers::begin($invoice);
+        Transfers::isOn() && Transfers::begin($invoice);
 
         return $invoice;
     }

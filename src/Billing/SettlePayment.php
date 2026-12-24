@@ -66,6 +66,9 @@ final class SettlePayment
             $person = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->findOrFail($user);
             app(ChangeLog::class)->record('changed the plan of', 'customer', $user, Words::person($person)['name'], "Invoice {$invoice->number} was paid.", ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)));
             $settled = true;
+            // Nothing else can pay it now. The page of Midtrans, if there is one, is closed with it.
+            Payment::query()->where('invoice_id', $invoice->id)->where('status', PaymentStatus::Pending)->orderBy('id')->lockForUpdate()->get()
+                ->each(fn (Payment $other) => $other->forceFill(['status' => PaymentStatus::Failed])->save());
 
             // Neither can undo what was paid.
             DB::afterCommit(function () use ($person, $invoice, $paid): void {

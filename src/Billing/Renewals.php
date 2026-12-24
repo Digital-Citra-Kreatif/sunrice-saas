@@ -103,7 +103,7 @@ final class Renewals
                 }
                 $last = Invoice::query()->where('user_id', $id)->latest('id')->lockForUpdate()->first()?->customer;
                 $invoice = Invoices::issue($id, $plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval, array_diff_key($last ?? [], ['email' => 1]), renews: $plan);
-                Transfers::begin($invoice);
+                Transfers::isOn() && Transfers::begin($invoice);
             } elseif (self::unreminded()->whereKey($plan->id)->lockForUpdate()->exists()) {
                 $invoice = Invoice::query()->where('user_id', $id)->where('status', InvoiceStatus::Open)->latest('id')->lockForUpdate()->firstOrFail();
                 $invoice->forceFill(['reminded' => self::stage($plan)])->save();

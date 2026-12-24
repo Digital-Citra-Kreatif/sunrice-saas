@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 use Sunrice\Saas\Plans\Utc;
@@ -17,6 +19,8 @@ use Sunrice\Saas\Plans\Utc;
  * One attempt to pay an invoice. Only SettlePayment makes it paid.
  *
  * @phpstan-type Account array{bank: string, number: string, holder: string, instructions: string}
+ * @phpstan-type Gateway array{sandbox: bool, until: string, token?: string, url?: string, status?: string, type?: string, transaction?: string, amount?: string, currency?: string, came?: bool}
+ * @phpstan-type Details array{account?: Account, message?: string, midtrans?: Gateway}
  *
  * @property int $id
  * @property int $invoice_id
@@ -27,10 +31,11 @@ use Sunrice\Saas\Plans\Utc;
  * @property string $currency
  * @property int $refunded_amount what went back of it, in all
  * @property string|null $proof_path
- * @property array{account?: Account, message?: string} $details the account they were shown, and what staff say to them
+ * @property Details $details the account they were shown, the page and the status at Midtrans, and what staff say to them
  * @property int|null $reviewed_by
  * @property CarbonImmutable|null $reviewed_at
  * @property CarbonImmutable|null $paid_at
+ * @property CarbonImmutable|null $check_at when to ask Midtrans again. Null when nothing can come of it any more, and for a transfer
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Invoice $invoice
@@ -45,13 +50,13 @@ final class Payment extends Model
 
     protected $casts = [
         'refunded_amount' => 'integer', 'invoice_id' => 'integer', 'status' => PaymentStatus::class, 'amount' => 'integer', 'details' => 'array', 'reviewed_by' => 'integer',
-        'reviewed_at' => Utc::class, 'paid_at' => Utc::class,
+        'reviewed_at' => Utc::class, 'paid_at' => Utc::class, 'check_at' => Utc::class,
     ];
 
     /**
      * All of an invoice, in this way. Not saved.
      *
-     * @param  array{account?: Account, message?: string}  $details
+     * @param  Details  $details
      */
     public static function for(Invoice $invoice, string $method, array $details): self
     {
@@ -110,6 +115,11 @@ final class Payment extends Model
             $payment->isDirty('status') && ($was === PaymentStatus::Refunded || ($was === PaymentStatus::Paid && $payment->status !== PaymentStatus::Refunded)) && throw new LogicException('A paid payment stays that, or goes back.');
             $was = $payment->getOriginal('refunded_amount');
             ($payment->refunded_amount < $was || $payment->refunded_amount > $payment->amount) && throw new LogicException('What went back is no more than what was paid, and never less than before.');
+            // Whoever ends an attempt ends its page at Midtrans too, once that is saved. Without `check_at` there is none.
+            if ($payment->method === Midtrans::METHOD && $payment->isDirty('status') && $payment->status === PaymentStatus::Failed && $payment->check_at !== null) {
+                $payment->check_at = now()->toImmutable();
+                DB::afterCommit(fn () => rescue(fn () => Bus::dispatch(new CloseMidtransPage($payment->id))));
+            }
         });
     }
 }

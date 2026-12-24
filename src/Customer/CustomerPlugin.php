@@ -15,6 +15,7 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\BelongsToWorkspace;
+use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\CustomerResource;
 use Sunrice\Saas\CustomerTool;
 use Sunrice\Saas\Entity;
@@ -89,6 +90,10 @@ final class CustomerPlugin extends BasePlugin
                     Route::get('{invoice}/print', 'print')->name('print');
                     Route::post('{invoice}/proof', 'send')->name('send');
                     Route::get('{invoice}/proof', 'proof')->name('proof');
+                    if (MidtransApi::hasKey()) {
+                        Route::post('{invoice}/midtrans', 'pay')->name('pay');
+                        Route::get('{invoice}/midtrans', 'back')->name('back');
+                    }
                 });
             });
         }

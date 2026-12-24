@@ -12,6 +12,7 @@ use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Renewals;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
@@ -75,7 +76,7 @@ final class InvoiceMail extends CustomerMail
                 ->line($say('Invoice :number of :amount is not paid yet. Pay it to keep what you have.')),
         };
 
-        return $mail->line(__('Did you pay already? Then send us the proof, on the page of the invoice.'))
+        return $mail->lineIf(Transfers::last($invoice) !== null, __('Did you transfer the money already? Then send us the proof, on the page of the invoice.'))
             ->action(__('Open the invoice'), $this->url('invoices.show', ['invoice' => $invoice->id]));
     }
 }

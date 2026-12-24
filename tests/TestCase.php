@@ -9,6 +9,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -106,6 +107,8 @@ abstract class TestCase extends Orchestra
         $app['config']->set('hashing.bcrypt.rounds', 4);
         // As in an app; Testbench's own SQLite connection doesn't.
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
+        // Whatever a test forgot to answer itself fails, so nothing ever leaves this machine.
+        $app->afterResolving(HttpFactory::class, fn (HttpFactory $http) => $http->preventStrayRequests());
         // No calls to Have I Been Pwned from the tests.
         $app['config']->set('sunrice-admin.auth.password_uncompromised', false);
 

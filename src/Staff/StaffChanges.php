@@ -25,6 +25,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceNumber;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
@@ -392,6 +393,11 @@ final class StaffChanges
             $refuse = fn () => throw ValidationException::withMessages(['note' => __('A colleague decided this meanwhile. Load the page again.')]);
             // Whoever changes one has the person locked first, so this is how it stays.
             Payment::query()->whereKey($seen->id)->value('status') === PaymentStatus::Review || $refuse();
+            if ($seen->method === Midtrans::METHOD) {
+                // Whether it is there, Midtrans says. Here is decided what it is for.
+                Midtrans::came($seen->refresh()) || throw ValidationException::withMessages(['note' => __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $approve || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
+            }
             $decide = fn (Payment $payment): Payment => $payment->forceFill([
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
             ]);
@@ -517,7 +523,7 @@ final class StaffChanges
             }
             $last = Invoice::query()->where('user_id', $id)->latest('id')->first()?->customer;
             $invoice = Invoices::issue($id, $product->id, $interval, array_diff_key($last ?? [], ['email' => 1]), $renews);
-            Transfers::begin($invoice);
+            Transfers::isOn() && Transfers::begin($invoice);
             $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
                 'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],
             ]);

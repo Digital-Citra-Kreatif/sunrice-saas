@@ -21,7 +21,7 @@ final class Refund
     {
         return match ($payment->status) {
             PaymentStatus::Paid => max(0, $payment->amount - $payment->refunded_amount - $payment->invoice->credited),
-            PaymentStatus::Review => $payment->amount, // It came, and nothing was given for it.
+            PaymentStatus::Review => $payment->method === Midtrans::METHOD && ! Midtrans::came($payment) ? 0 : $payment->amount, // It came, and nothing was given for it.
             default => 0,
         };
     }

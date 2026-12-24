@@ -33,6 +33,14 @@ final class Readiness
         return app(self::INVOICES) === true;
     }
 
+    /** The same for payments through Midtrans. */
+    public const MIDTRANS = 'sunrice-saas.has-midtrans';
+
+    public static function hasMidtrans(): bool
+    {
+        return app(self::MIDTRANS) === true;
+    }
+
     /** Not when saas:on was skipped: something is missing, or there are entities and not one workspace. */
     public static function isReady(): bool
     {
@@ -48,6 +56,7 @@ final class Readiness
         return [
             ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments'], fn (string $table): bool => ! Schema::hasTable($table))),
             ...(Schema::hasTable('saas_invoices') && ! Schema::hasColumn('saas_invoices', 'paused_at') ? ['saas_invoices.paused_at'] : []),
+            ...(Schema::hasTable('saas_payments') && ! Schema::hasColumn('saas_payments', 'check_at') ? ['saas_payments.check_at'] : []),
         ];
     }
 
