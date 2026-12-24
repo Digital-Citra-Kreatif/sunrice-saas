@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (2026-12-24)
+
+- `Isolation::panel()` works in an app without AI access. It stopped with "Route [sunrice.customer.ai.mcp] not defined",
+  also when the config turns AI access off.
+- It works for an entity with a ULID as its id. It took the id of a new record for a difference between two answers.
+- The README has whole files, with every `use` line, and says that a new customer makes a workspace first. Our own tests
+  run its code as it stands.
+
 ## 0.1.0 (2026-12-24)
 
 The first version. Sunrice SaaS adds customers to a Laravel app that has [Sunrice Admin](https://packagist.org/packages/sunrice/admin):

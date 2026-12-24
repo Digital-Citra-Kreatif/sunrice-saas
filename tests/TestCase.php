@@ -42,6 +42,12 @@ abstract class TestCase extends Orchestra
     /** @var class-string<\Sunrice\Saas\CustomerPanelProvider> */
     protected string $customerPanel = CustomerPanelProvider::class;
 
+    /** @var array{class-string<ServiceProvider>, class-string<ServiceProvider>} the staff panel, and what the app declares */
+    protected array $providers = [AdminPanelProvider::class, AppServiceProvider::class];
+
+    /** @var array<string, mixed> config the app starts with */
+    protected array $config = [];
+
     /** @var list<class-string<ServiceProvider>> of an app that boots before the packages */
     protected array $early = [];
 
@@ -63,10 +69,26 @@ abstract class TestCase extends Orchestra
         $this->refreshApplication();
     }
 
+    /**
+     * Another app than the workbench, in multi-tenant.
+     *
+     * @param  class-string<\Sunrice\Saas\CustomerPanelProvider>  $customerPanel
+     * @param  class-string<ServiceProvider>  $app  what declares its entities
+     * @param  array<string, mixed>  $config
+     * @param  class-string<ServiceProvider>  $adminPanel
+     */
+    public function deployAnother(string $customerPanel, string $app, array $config = [], string $adminPanel = AdminPanelProvider::class): void
+    {
+        $this->customerPanel = $customerPanel;
+        $this->providers = [$adminPanel, $app];
+        $this->config = $config;
+        $this->deploy(multiTenant: true);
+    }
+
     protected function getPackageProviders($app): array
     {
         return $this->installed
-            ? [...$this->early, AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, $this->customerPanel, AppServiceProvider::class]
+            ? [...$this->early, AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, $this->providers[0], $this->customerPanel, $this->providers[1]]
             : [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, PlainPanelProvider::class];
     }
 
@@ -83,6 +105,7 @@ abstract class TestCase extends Orchestra
         if ($this->installed) {
             $app['config']->set('sunrice-saas.multi_tenant', $this->multiTenant);
         }
+        $app['config']->set($this->config);
         if ($this->database !== null) {
             $app->extend('db', fn (): DatabaseManager => $this->database);
         }

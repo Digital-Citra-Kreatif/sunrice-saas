@@ -28,32 +28,105 @@ php artisan account:install
 The first install command asks to add `HasRoles` to your user model. With `--no-interaction` it stops instead: add the trait yourself (`use Spatie\Permission\Traits\HasRoles;`) and run it again. It writes the staff panel in `app/Providers/AdminPanelProvider.php`. Wrap that panel in `Saas::staff()`, and let Account list its users:
 
 ```php
-return Saas::staff($panel)
-    ->path('admin')
-    ->userResource(AccountUserResource::class)
-    ->plugin(AccountPlugin::make());
+<?php
+// app/Providers/AdminPanelProvider.php
+
+namespace App\Providers;
+
+use Sunrice\Account\AccountPlugin;
+use Sunrice\Account\Admin\AccountUserResource;
+use Sunrice\Admin\Panel;
+use Sunrice\Admin\PanelProvider;
+use Sunrice\Saas\Facades\Saas;
+
+final class AdminPanelProvider extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return Saas::staff($panel)
+            ->path('admin')
+            ->brand('Acme')
+            ->userResource(AccountUserResource::class)
+            ->plugin(AccountPlugin::make());
+    }
+}
 ```
+
+`Saas` is always the facade, `Sunrice\Saas\Facades\Saas`. `Sunrice\Saas\Saas` is the class behind it, and cannot be called like this.
 
 ### 2. What customers have
 
-An entity is what they keep in a workspace, such as a site. Its table has two columns more:
+An entity is what they keep in a workspace, such as a site. Its table needs `workspace_id` and `inactive_reason`, with an index on both. Make one with `php artisan make:model Site --migration`:
 
 ```php
-$table->foreignId('workspace_id')->nullable()->constrained('saas_workspaces')->restrictOnDelete();
-$table->string('inactive_reason', 20)->nullable();
-$table->index(['workspace_id', 'inactive_reason']);
+<?php
+// database/migrations/…_create_sites_table.php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('sites', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('workspace_id')->nullable()->constrained('saas_workspaces')->restrictOnDelete();
+            $table->string('inactive_reason', 20)->nullable();
+            $table->string('name');
+            $table->softDeletes();
+            $table->timestamps();
+            $table->index(['workspace_id', 'inactive_reason']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('sites');
+    }
+};
 ```
 
-Its model uses a trait, and a service provider declares it:
+Its model uses a trait. `SoftDeletes` gives it a trash, and may be left out:
 
 ```php
+<?php
+// app/Models/Site.php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Sunrice\Saas\BelongsToWorkspace;
+
 #[Fillable(['name', 'workspace_id'])]
 class Site extends Model
 {
     use BelongsToWorkspace, SoftDeletes;
 }
+```
 
-Saas::entity('sites', Site::class, 'Sites'); // In boot() of AppServiceProvider.
+A service provider declares it:
+
+```php
+<?php
+// app/Providers/AppServiceProvider.php
+
+namespace App\Providers;
+
+use App\Models\Site;
+use Illuminate\Support\ServiceProvider;
+use Sunrice\Saas\Facades\Saas;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        Saas::entity('sites', Site::class, 'Sites');
+    }
+}
 ```
 
 Run `php artisan migrate`.
@@ -63,6 +136,18 @@ Run `php artisan migrate`.
 A resource says which fields and columns its screens have:
 
 ```php
+<?php
+// app/Customer/SiteResource.php
+
+namespace App\Customer;
+
+use App\Models\Site;
+use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Resources\Forms\TextInput;
+use Sunrice\Admin\Resources\Tables\Column;
+use Sunrice\Admin\Resources\Tables\Table;
+use Sunrice\Saas\CustomerResource;
+
 final class SiteResource extends CustomerResource
 {
     protected static string $model = Site::class;
@@ -82,9 +167,17 @@ final class SiteResource extends CustomerResource
 }
 ```
 
-Extend the provider, and add it to `bootstrap/providers.php`:
+The panel has it. Its own provider extends the one of this package:
 
 ```php
+<?php
+// app/Providers/CustomerPanelProvider.php
+
+namespace App\Providers;
+
+use App\Customer\SiteResource;
+use Sunrice\Admin\Panel;
+
 final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
 {
     protected function configure(Panel $panel): void
@@ -92,6 +185,19 @@ final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
         $panel->path('app')->brand('Acme')->resources(SiteResource::class);
     }
 }
+```
+
+Add that provider to the list:
+
+```php
+<?php
+// bootstrap/providers.php
+
+return [
+    App\Providers\AdminPanelProvider::class,
+    App\Providers\AppServiceProvider::class,
+    App\Providers\CustomerPanelProvider::class,
+];
 ```
 
 ### 4. Turn it on
@@ -103,7 +209,9 @@ php artisan saas:on             # Prepares it.
 
 Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` and `php artisan saas:off`.
 
-Customers register at `/account/register` and have their panel at `/app`. Create the first staff member with `php artisan sunrice:make-admin`.
+Create the first staff member with `php artisan sunrice:make-admin`. Their panel is at `/admin`.
+
+Customers register at `/account/register`, verify their address, and have their panel at `/app`. A new customer makes a workspace there first. Until then "Sites" is not in their menu, and its address answers 403: what they make has to be in a workspace.
 
 ### 5. On the server
 
@@ -126,22 +234,36 @@ A `CustomerResource` narrows its query to what the person may see and checks the
 
 ### Tools for AI agents, and links
 
-Customers can connect an AI agent when the panel has tools: `$panel->aiAccess()->tools(RenameSite::class)`. Every tool extends `CustomerTool`, and names its resource and what it does with it. `find()` and `records()` give only what the person may do that with:
+Customers can connect an AI agent when the panel has tools. Every tool extends `CustomerTool`, and names its resource and what it does with it. `find()` and `records()` give only what the person may do that with:
 
 ```php
+<?php
+// app/Ai/RenameSite.php
+
+namespace App\Ai;
+
+use App\Customer\SiteResource;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Sunrice\Saas\CustomerTool;
+use Sunrice\Saas\Workspaces\EntityAbility;
 
 #[Description('Rename a site.')]
 final class RenameSite extends CustomerTool
 {
     protected string $name = 'rename_site';
 
-    public static function resource(): string { return SiteResource::class; }
+    public static function resource(): string
+    {
+        return SiteResource::class;
+    }
 
-    public static function ability(): EntityAbility { return EntityAbility::Update; }
+    public static function ability(): EntityAbility
+    {
+        return EntityAbility::Update;
+    }
 
     public function schema(JsonSchema $schema): array
     {
@@ -161,17 +283,45 @@ final class RenameSite extends CustomerTool
 Do as in the example, and nobody gets more than they may have:
 
 - Start from `find()` or `records()`, never from `Site::query()`. That goes for the `schema()` too: everyone who has the tool reads it.
-- A rule such as `unique` or `exists` looks at the whole table, so its message tells what other customers have. Keep it to the person's own, here and in forms: `Rule::unique('sites', 'name')->where('workspace_id', $site->workspace_id)->ignore($site)`.
+- A rule such as `unique` or `exists` looks at the whole table, so its message tells what other customers have. Keep it to the person's own, here and in forms, with `Illuminate\Validation\Rule`: `Rule::unique('sites', 'name')->where('workspace_id', $site->workspace_id)->ignore($site)`.
 - A tool runs in a transaction. What it wrote to the database is undone when it only reads (`#[IsReadOnly]`), throws `ActionFailed`, or answers with `Response::error()`. Jobs, mail, cache, files and other connections are not undone. Let those wait for `DB::afterCommit()`, and start none from a tool that only reads.
 
-A link to one record, such as a download, is for one person and a while. They sign in to use it:
+A link to one record, such as a download, is for one person and a while. They sign in to use it. The panel has the route for it, and the tools:
 
 ```php
-$panel->routes(fn () => CustomerLink::guard(
-    Route::get('sites/{record}/backup', DownloadBackup::class)->name('sites.backup'), SiteResource::class, EntityAbility::View,
-));
+<?php
+// app/Providers/CustomerPanelProvider.php
 
-CustomerLink::to('sites.backup', $site, $user, minutes: 30);
+namespace App\Providers;
+
+use App\Ai\RenameSite;
+use App\Customer\SiteResource;
+use App\Models\Site;
+use Illuminate\Support\Facades\Route;
+use Sunrice\Admin\Panel;
+use Sunrice\Saas\CustomerLink;
+use Sunrice\Saas\Workspaces\EntityAbility;
+
+final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
+{
+    protected function configure(Panel $panel): void
+    {
+        $panel->path('app')->brand('Acme')->resources(SiteResource::class)
+            ->aiAccess()->tools(RenameSite::class)
+            ->routes(function (): void {
+                $backup = Route::get('sites/{record}/backup', fn (Site $record) => response()->json($record->only('name')))->name('sites.backup');
+                CustomerLink::guard($backup, SiteResource::class, EntityAbility::View);
+            });
+    }
+}
+```
+
+This makes the address of one, for a `$site` and the `$user` who gets it:
+
+```php
+use Sunrice\Saas\CustomerLink;
+
+$address = CustomerLink::to('sites.backup', $site, $user, minutes: 30);
 ```
 
 ### The test
@@ -179,25 +329,44 @@ CustomerLink::to('sites.backup', $site, $user, minutes: 30);
 Add this test, with `<env name="SUNRICE_MULTI_TENANT" value="true"/>` in `phpunit.xml`. It asks every route, tool and link of the panel as everybody, and fails for one without a case:
 
 ```php
-use RefreshDatabase;
+<?php
+// tests/Feature/WorkspacesTest.php
 
-public function test_nobody_reaches_another_workspace(): void
+namespace Tests\Feature;
+
+use App\Models\Site;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Sunrice\Saas\Testing\Isolation;
+use Sunrice\Saas\Workspaces\Workspace;
+use Tests\TestCase;
+
+class WorkspacesTest extends TestCase
 {
-    Isolation::make()
-        ->entity('sites', fn (Workspace $workspace, string $name) => DB::transaction(
-            fn () => Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]),
-        ))
-        ->panel(input: ['sites' => fn () => ['name' => Str::random()]])
-        ->assertIsolated();
+    use RefreshDatabase;
+
+    public function test_nobody_reaches_another_workspace(): void
+    {
+        Isolation::make()
+            ->entity('sites', fn (Workspace $workspace, string $name) => DB::transaction(
+                fn () => Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]),
+            ))
+            ->panel(input: ['sites' => fn () => ['name' => Str::random()]])
+            ->assertIsolated();
+    }
 }
 ```
 
 `input` has valid values for a new one, and for the forms of your own actions. What the test cannot run makes it fail, with the name to put in `covered` once it has a test of its own.
 
-A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes anything else, give all of it, with the id you get for each record it names. The test also tries the id of another workspace there:
+A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes anything else, give all of it, with the id you get for each record it names. The test also tries the id of another workspace there. For a tool `copy_site` that also takes `from` and `title`:
 
 ```php
-'tools.copy_site' => fn (int|string $id) => ['id' => $id, 'from' => $id, 'title' => Str::random()],
+->panel(input: [
+    'sites' => fn () => ['name' => Str::random()],
+    'tools.copy_site' => fn (int|string $id) => ['id' => $id, 'from' => $id, 'title' => Str::random()],
+])
 ```
 
 `Isolation::panel()` says in its docblock what it cannot see.
@@ -206,7 +375,7 @@ A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes 
 
 - A page outside the panel starts from `Site::accessibleTo($user)`, never from the model alone.
 - Ask `$site->isActive()`, or `Site::active()` for a list, before you serve something. An entity over the limit stays, and is not in use.
-- Create, restore and move an entity in `DB::transaction(fn () => …, 3)`, made or loaded inside it. `LimitReached` says that there is no room.
+- Create, restore and move an entity in `DB::transaction(fn () => …, 3)`, made or loaded inside it. `Sunrice\Saas\Limits\LimitReached` says that there is no room.
 - Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
 - `Saas::for($owner)->allows('custom_domain')` answers for a feature you declared with `Saas::feature('custom_domain', 'Custom domain')`.
-- Listen to `ActivationChanged` to do something when a workspace or entity goes into use, or out of it.
+- Listen to `Sunrice\Saas\Limits\ActivationChanged` to do something when a workspace or entity goes into use, or out of it.
