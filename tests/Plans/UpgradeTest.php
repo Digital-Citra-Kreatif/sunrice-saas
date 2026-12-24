@@ -10,6 +10,7 @@ use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\ReconcileOwners;
+use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -131,7 +132,7 @@ it('answers as 0.2 did until it has migrated, and then too', function () {
         foreach (['', '/saas/customers', "/saas/customers/{$olga->id}", '/saas/workspaces', "/saas/workspaces/{$bakery->id}", '/saas/products', "/saas/products/{$studio->id}", '/settings/access', '/settings/plans'] as $page) {
             $this->get("/admin{$page}")->assertOk();
         }
-        $this->put('/admin/settings/plans', rulesForm(['graceDays' => random_int(8, 99)]))->assertSessionHasNoErrors();
+        $this->put('/admin/settings/plans', rulesForm(['graceDays' => (new PlanSettings)->graceDays + 1]))->assertSessionHasNoErrors();
         $this->post("/admin/saas/customers/{$olga->id}/plan/plan", ['version' => $version(), 'product' => $basic->id, 'interval' => 'month', 'forever' => false, 'confirmed' => [], 'reason' => 'A test'])->assertSessionHasNoErrors();
         $this->artisan('saas:tick')->assertSuccessful();
         expect(fn () => $olga->fresh()->delete())->toThrow(ValidationException::class);
