@@ -36,6 +36,8 @@ use Sunrice\Saas\Workspaces\Workspaces;
 use Workbench\App\Models\Site;
 use Workbench\App\Models\User;
 
+require_once __DIR__.'/WithoutImagick.php';
+
 pest()->extend(TestCase::class)->in('Feature');
 // Who may do what, whatever the limits: tests/Limits is about those.
 pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]))->in('Workspaces');

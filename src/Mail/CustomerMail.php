@@ -20,7 +20,12 @@ use Sunrice\Saas\Facades\Saas;
  * the app is still multi-tenant and it is still true by then. A queued one is
  * encrypted, since the table of the queue would show the link of an invitation.
  *
- * @internal
+ * Another package can extend it: answer in isTrue() whether they may still
+ * have it, and make the text in toMail() with message(), and with coded() for
+ * every name. It is in the language of who causes it, unless you give another
+ * with locale().
+ *
+ * @api
  */
 abstract class CustomerMail extends Notification implements ShouldBeEncrypted, ShouldQueue
 {

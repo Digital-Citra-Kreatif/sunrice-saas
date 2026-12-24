@@ -26,6 +26,9 @@
 - Payments say how they were paid. The address for "each new proof" on the Billing page now gets a mail for each payment that waits.
 - Run `php artisan migrate`: `saas_payments` has a new column `check_at`. Until then everything goes on as it was.
 - The customer sees only payments that came to something in the history of an invoice, not the ways to pay that they didn't take.
+- **For packages that build on this one**, four things are public now: `Saas::isCustomer($user)`, whether somebody may be a customer now;
+  `Saas::for($owner)->planName()`, the name of their plan; `Sunrice\Saas\Support\PrivateFiles`, to keep and send files of customers as proofs of payment are;
+  and `Sunrice\Saas\Mail\CustomerMail`, to extend for mails of your own. See "In your own code" in the README. Nothing changes for apps.
 
 ## 0.3.0 (2026-12-24)
 

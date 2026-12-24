@@ -15,7 +15,6 @@ use Sunrice\Saas\Http\Customer\EnsureVerified;
 use Sunrice\Saas\Http\Customer\HomeController;
 use Sunrice\Saas\Http\Customer\InCustomerPanel;
 use Sunrice\Saas\Http\EnsureReady;
-use Sunrice\Saas\Workspaces\Access;
 
 /**
  * The panel of an app's customers. The app extends it, says where it is and
@@ -56,7 +55,7 @@ abstract class CustomerPanelProvider extends PanelProvider
         if (Saas::multiTenant()) {
             parent::boot();
             // Where someone lands who just signs in. Not who the panel would send back.
-            Account::landingUsing(fn (Authenticatable $user): ?string => self::letsIn($user) ? route('sunrice.'.self::ID.'.dashboard') : null);
+            Account::landingUsing(fn (Authenticatable $user): ?string => Saas::isCustomer($user) ? route('sunrice.'.self::ID.'.dashboard') : null);
         }
     }
 
@@ -69,14 +68,9 @@ abstract class CustomerPanelProvider extends PanelProvider
 
         // After the app's own, so that nothing there changes who gets in.
         return $panel->guard(Account::guard())
-            ->access(self::letsIn(...))
+            ->access(fn (Authenticatable $user): bool => Saas::isCustomer($user))
             ->signIn(fn (string $returnTo) => Account::redirectToSignIn($returnTo))
             ->accountUrls(signOut: fn (): string => Account::url('sunrice.account.logout'), profile: fn (): string => Account::url('sunrice.account.profile'))
             ->plugin(CustomerPlugin::make()->planPage($this->planPage)->invoicesPage($this->invoicesPage));
-    }
-
-    private static function letsIn(Authenticatable $user): bool
-    {
-        return Access::person($user)?->exists() === true;
     }
 }
