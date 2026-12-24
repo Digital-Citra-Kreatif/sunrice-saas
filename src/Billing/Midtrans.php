@@ -488,7 +488,7 @@ final class Midtrans
         return self::locked($seen, function (Invoice $invoice) use ($seen): Payment {
             $refuse = fn (string $why) => throw ValidationException::withMessages(['midtrans' => $why]);
             $payments = Payment::query()->where('invoice_id', $invoice->id)->orderBy('id')->lockForUpdate()->get();
-            if ($invoice->status !== InvoiceStatus::Open || $invoice->currency !== self::CURRENCY || $payments->contains('status', PaymentStatus::Review)) {
+            if ($invoice->status !== InvoiceStatus::Open || $invoice->currency !== self::CURRENCY || $payments->contains(fn (Payment $payment): bool => $payment->waits())) {
                 $refuse(__('This is not possible now. Load the page again.'));
             }
             $last = $payments->where('method', self::METHOD)->where('status', PaymentStatus::Pending)->last();

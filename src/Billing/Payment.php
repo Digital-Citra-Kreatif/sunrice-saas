@@ -73,7 +73,8 @@ final class Payment extends Model
     }
 
     /**
-     * Those that a person has to look at.
+     * Those that a person has to look at, and money that came and isn't
+     * settled yet: nobody should pay a second time meanwhile.
      *
      * @param  Builder<self>  $query
      * @param  mixed  $user  only of this one, by their key
@@ -81,8 +82,14 @@ final class Payment extends Model
      */
     public function scopeWaiting(Builder $query, mixed $user = null): Builder
     {
-        return $query->where('status', PaymentStatus::Review)
+        return $query->where(fn (Builder $any) => $any->where('status', PaymentStatus::Review)->orWhere(fn (Builder $came) => $came->where('status', PaymentStatus::Pending)->where('details->midtrans->came', true)))
             ->when($user !== null, fn (Builder $theirs) => $theirs->of($user));
+    }
+
+    /** The same of one. */
+    public function waits(): bool
+    {
+        return $this->status === PaymentStatus::Review || ($this->status === PaymentStatus::Pending && Midtrans::came($this));
     }
 
     /**

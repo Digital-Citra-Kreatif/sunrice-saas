@@ -16,7 +16,6 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
-use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Staff\Customers;
@@ -76,7 +75,7 @@ final class InvoicesController
             'payments' => array_values($payments->map(Paper::payment(...))->all()),
             'may' => [
                 'customers' => StaffPermission::ViewCustomers->isFor($staff), 'payments' => StaffPermission::ViewPayments->isFor($staff),
-                'void' => StaffPermission::VoidInvoices->isFor($staff) && $invoice->status === InvoiceStatus::Open && $payments->doesntContain('status', PaymentStatus::Review) && Access::id($staff) !== $invoice->user_id,
+                'void' => StaffPermission::VoidInvoices->isFor($staff) && $invoice->status === InvoiceStatus::Open && $payments->doesntContain(fn (Payment $payment): bool => $payment->waits()) && Access::id($staff) !== $invoice->user_id,
             ],
         ]);
     }

@@ -1148,6 +1148,7 @@ Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual
 | Case | Rule |
 |---|---|
 | A proof is sent while a page is open | The page is closed at Midtrans. What was paid there until then counts, and then the proof is for staff |
+| Money came and isn't settled yet, or waits for staff | No page and no proof, and the invoice can't be replaced. The page of the invoice says that we look at the payment, and not that it is to be paid. After staff gave it back they can pay again |
 | A proof waits, or Midtrans has doubts about a card | No page, and no other proof |
 | The invoice is paid, replaced or made void, or the account anonymized | The page is closed at Midtrans, by a job after the commit. What was chosen on it is ended first, and then the page itself, since something else could be chosen there. If that fails it is tried again, less and less often, until the page is over |
 | Somebody pays there after all | It is recorded in `review`, as in section 6.4 |

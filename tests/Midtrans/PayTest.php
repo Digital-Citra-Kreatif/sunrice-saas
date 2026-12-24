@@ -20,6 +20,7 @@ use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\Refund;
 use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Billing\Transfers;
+use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
@@ -337,4 +338,37 @@ it('follows Midtrans to no other address, so the key stays with it', function ()
     $this->post("{$this->url}/midtrans")->assertSessionHasErrors('midtrans');
     Http::assertSentCount(1);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'example.com'));
+});
+
+it('asks nobody to pay again while money that came waits', function (Closure $comes, string $status) {
+    ($this->pay)();
+    $payment = ($this->last)();
+    $comes($this, $payment);
+    expect($payment->refresh()->status->value)->toBe($status)->and(Midtrans::came($payment))->toBeTrue();
+    $props = ($this->props)();
+    expect($props['midtrans'])->toBe(['offered' => false, 'state' => 'review'])->and($props['takesProof'])->toBeFalse()->and($props['history'][0]['status'])->toBe('review')
+        ->and(OwnInvoices::due($this->olga)['waits'])->toBeTrue();
+    $asked = count($this->midtrans->asked);
+    $this->post("{$this->url}/midtrans")->assertSessionHasErrors('midtrans');
+    $this->post("{$this->url}/proof", ['proof' => picture()])->assertSessionHasErrors('proof');
+    expect($this->midtrans->asked)->toHaveCount($asked)->and(($this->rows)())->toHaveCount(1)
+        ->and(fn () => Invoices::issue($this->olga->id, $this->invoice->product_id, Interval::Month))->toThrow(ValidationException::class)->and($this->invoice->refresh()->status)->toBe(InvoiceStatus::Open);
+})->with([
+    'and could not be settled yet' => [function ($test, Payment $payment): void {
+        Invoice::updating(fn () => throw new RuntimeException('Something in the app is broken.'));
+        $test->midtrans->is($payment->reference, 'settlement');
+        $test->postJson('/saas/midtrans', $test->midtrans->message($payment->reference))->assertStatus(500);
+    }, 'pending'],
+    'for staff' => [function ($test, Payment $payment): void {
+        $test->midtrans->is($payment->reference, 'settlement', ['gross_amount' => '99000.00']);
+        Midtrans::check($payment);
+    }, 'review'],
+]);
+
+it('takes a payment again once staff gave that money back', function () {
+    ($this->pay)();
+    $this->midtrans->is(($this->last)()->reference, 'settlement', ['gross_amount' => '99000.00']);
+    Midtrans::check(($this->last)());
+    Refund::record(($this->last)(), 99_000);
+    expect(($this->props)())->takesProof->toBeTrue()->midtrans->toBe(['offered' => true, 'state' => null]);
 });

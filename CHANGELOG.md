@@ -10,6 +10,7 @@
   amount, before you turn it on for customers. The README has a short list of what to look at.
 - When money goes back at Midtrans after a payment was settled, staff get a mail and see it on the dashboard until they record it. Until then the
   customer gets no credit for it, and the plan stays until staff decide. What they bought with it as credit is worth so much less once staff record it.
+  While money that came waits, the page of the invoice says that you look at it, and offers no way to pay.
   When an invoice was paid twice and the first payment went back, staff can approve the second in its place.
 - **No paid plan ends because nobody can pay.** That was so while billing was off. Now it is also so while billing is on without a way to pay that works, such as
   with bank transfer turned off, or a wrong key. The dashboard says so, and the days of grace begin when they can pay again.

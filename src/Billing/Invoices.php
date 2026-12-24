@@ -111,7 +111,7 @@ final class Invoices
     public static function void(Invoice $open): bool
     {
         $payments = Payment::query()->where('invoice_id', $open->id)->lockForUpdate()->get();
-        if ($payments->contains('status', PaymentStatus::Review)) {
+        if ($payments->contains(fn (Payment $payment): bool => $payment->waits())) {
             return false;
         }
         $payments->where('status', PaymentStatus::Pending)->each(fn (Payment $payment) => $payment->forceFill(['status' => PaymentStatus::Failed])->save());
