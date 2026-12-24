@@ -401,6 +401,7 @@ final class Subscriptions
                 $plan->resume(); // Whoever changes it needn't wait for saas:on.
                 if ($change($plan) !== false) {
                     $plan->save();
+                    $was->paused_at === null || Invoices::resume($id);
                     $changed === null || $changed($was, $plan);
                     Reconcile::owner($id);
                 }

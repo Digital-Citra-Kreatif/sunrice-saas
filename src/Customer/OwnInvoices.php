@@ -48,7 +48,7 @@ final class OwnInvoices
         $invoice = Readiness::hasInvoices() && Route::has($route) ? self::of($user)->where('status', InvoiceStatus::Open)->latest('id')->first() : null;
 
         return $invoice === null ? null : [
-            'number' => $invoice->number, 'total' => $invoice->total, 'currency' => $invoice->currency, 'due' => Calendar::day($invoice->due_at),
+            'number' => $invoice->number, 'total' => $invoice->total, 'currency' => $invoice->currency, 'due' => Calendar::day($invoice->due()),
             'waits' => Payment::query()->where('invoice_id', $invoice->id)->waiting()->exists(), 'url' => route($route, ['invoice' => $invoice->id], absolute: false),
         ];
     }

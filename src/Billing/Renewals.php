@@ -117,14 +117,14 @@ final class Renewals
     }
 
     /**
-     * Those that are too old to pay. Not while a person looks at a payment.
+     * Those that are too old to pay. Not while a person looks at a payment, or before saas:on has moved the day.
      *
      * @param  Builder<Invoice>  $invoices
      * @return Builder<Invoice>
      */
     private static function expired(Builder $invoices): Builder
     {
-        return $invoices->where('status', InvoiceStatus::Open)->where('due_at', '<', now()->subDays(self::KEPT)->utc())->whereNotIn('id', Payment::query()->waiting()->select('invoice_id'));
+        return $invoices->where('status', InvoiceStatus::Open)->where('due_at', '<', now()->subDays(self::KEPT)->utc())->whereNull('paused_at')->whereNotIn('id', Payment::query()->waiting()->select('invoice_id'));
     }
 
     /**

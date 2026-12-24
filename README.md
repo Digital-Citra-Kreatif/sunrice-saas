@@ -2,7 +2,7 @@
 
 Workspaces for SaaS products built on Sunrice: customers with their own panel, the people they invite, limits on what they may have, and the staff screens to look after it.
 
-**Status: 0.2 has workspaces, limits and plans.** Staff give paid plans by hand. Invoices and paying by bank transfer are on the way: see the changelog.
+**Status: 0.2 has workspaces, limits and plans.** Staff give paid plans by hand. Invoices and paying by bank transfer are ready for the next version: see the changelog.
 
 - [SPEC.md](SPEC.md): what it does and why. Page one is a plain summary; the last section lists the decisions.
 - [PLAN.md](PLAN.md): the build order, one PR per item.
@@ -207,7 +207,9 @@ php artisan saas:on --dry-run   # What would happen. An app with data has to say
 php artisan saas:on             # Prepares it.
 ```
 
-Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` in the same way, and then `php artisan saas:off` on the same day. That pauses every plan and limit with an end date. `saas:on` moves the dates later: who had thirty days left has thirty days left again.
+Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` in the same way, and then `php artisan saas:off` on the same day. That pauses every plan and limit with an end date, and every open invoice. `saas:on` moves the dates later: who had thirty days left has thirty days left again.
+
+With customers who pay, run `php artisan saas:off` **before** the switch too. It lists them, and goes on only when you say how many they are: `php artisan saas:off --paying=3`. While a proof of payment waits for an answer it refuses: approve or reject it first.
 
 If you ran `saas:off` days after the switch, it prints which day it counts from. Say so when that is wrong: `php artisan saas:off --since=2027-01-31`. Both commands have `--dry-run` and can be run again.
 

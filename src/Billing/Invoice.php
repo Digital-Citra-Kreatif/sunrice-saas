@@ -7,6 +7,7 @@ namespace Sunrice\Saas\Billing;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Utc;
 
@@ -44,6 +45,7 @@ use Sunrice\Saas\Plans\Utc;
  * @property int $total
  * @property CarbonImmutable $issued_at
  * @property CarbonImmutable $due_at
+ * @property CarbonImmutable|null $paused_at
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $voided_at
  *
@@ -52,7 +54,7 @@ use Sunrice\Saas\Plans\Utc;
 final class Invoice extends Model
 {
     /** What moves on. All the rest is as it was issued. */
-    private const MOVES = ['status', 'period_start', 'period_end', 'paid_at', 'voided_at', 'worth', 'reminded', 'updated_at'];
+    private const MOVES = ['status', 'period_start', 'period_end', 'paid_at', 'voided_at', 'worth', 'reminded', 'paused_at', 'updated_at'];
 
     /** And of one that is paid: its period can start later, and what is left of that can be credited. */
     private const MOVES_PAID = ['period_start', 'period_end', 'worth', 'credited', 'updated_at'];
@@ -66,15 +68,21 @@ final class Invoice extends Model
         'product' => 'array', 'customer' => 'array', 'seller' => 'array', 'lines' => 'array',
         'subtotal' => 'integer', 'tax_rate' => 'integer', 'tax_included' => 'boolean', 'tax' => 'integer', 'total' => 'integer',
         'renews' => 'boolean', 'credit' => 'integer', 'worth' => 'integer', 'credited' => 'integer', 'reminded' => 'integer',
-        'period_start' => Utc::class, 'period_end' => Utc::class, 'issued_at' => Utc::class, 'due_at' => Utc::class, 'paid_at' => Utc::class, 'voided_at' => Utc::class,
+        'period_start' => Utc::class, 'period_end' => Utc::class, 'issued_at' => Utc::class, 'due_at' => Utc::class, 'paused_at' => Utc::class, 'paid_at' => Utc::class, 'voided_at' => Utc::class,
     ];
+
+    /** The last day to pay it: with the days added that it was paused until now, while it can still be paid. */
+    public function due(): CarbonImmutable
+    {
+        return $this->paused_at === null || $this->status !== InvoiceStatus::Open ? $this->due_at : Calendar::later($this->due_at, Calendar::daysSince($this->paused_at));
+    }
 
     protected static function booted(): void
     {
         self::updating(function (self $invoice): void {
             $status = $invoice->getOriginal('status');
             $invoice->isDirty('status') && $status !== InvoiceStatus::Open && throw new LogicException('A paid or void invoice stays that.');
-            $edited = array_diff(array_keys($invoice->getDirty()), $status === InvoiceStatus::Paid ? self::MOVES_PAID : self::MOVES);
+            $edited = array_diff(array_keys($invoice->getDirty()), $status === InvoiceStatus::Paid ? self::MOVES_PAID : [...self::MOVES, ...($invoice->getOriginal('paused_at') === null ? [] : ['due_at'])]);
             $edited === [] || throw new LogicException('An issued invoice is never edited: '.implode(', ', $edited).'.');
         });
         self::deleting(fn () => throw new LogicException('An issued invoice is never deleted. Void it.'));

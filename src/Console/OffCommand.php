@@ -6,12 +6,20 @@ namespace Sunrice\Saas\Console;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Plans\Pause;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
+use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -19,12 +27,18 @@ use Sunrice\Saas\Workspaces\Workspace;
  * Run before multi-tenant is turned off, to see what that means, and after,
  * to pause what has an end date and tell the app what is in use again (SPEC
  * 2.3). It deletes nothing: everything is there when it is turned on again.
+ * With customers who pay it asks how many that are, so that whoever turns it
+ * off has seen them.
  *
  * @internal
  */
 final class OffCommand extends Command
 {
+    /** People listed by name; the rest is a number, unless with -v. */
+    private const LISTED = 20;
+
     protected $signature = 'saas:off
+        {--paying= : How many paying customers there are, to show that you have seen them}
         {--since= : The day it was turned off, such as 2027-01-31, when that was earlier than this says}
         {--dry-run : Only show what would happen}';
 
@@ -39,6 +53,7 @@ final class OffCommand extends Command
         }
 
         $on = Saas::multiTenant();
+        $counted = is_string($this->option('paying')) ? $this->option('paying') : null;
         $said = $this->option('since');
         $since = is_string($said) ? self::day($said) : Pause::guess();
         if ($since === null || $since->isFuture()) {
@@ -55,10 +70,11 @@ final class OffCommand extends Command
             $this->components->twoColumnDetail("{$entity->label} ".($on ? 'that limits switched off, in use again' : 'in use again'), (string) $inactive(InactiveReason::automatic()));
             $this->components->twoColumnDetail("{$entity->label} switched off by hand, stay off", (string) $inactive([InactiveReason::Choice->value, InactiveReason::Staff->value]));
         }
+        [$paying, $proofs] = $this->money($on);
         $running = Pause::begin($since, earlier: is_string($said), dry: true);
-        $this->components->twoColumnDetail('Plans and limits with an end date, '.($on ? 'that wait until it is on again' : 'to pause now'), "Plans: {$running['plans']}, limits: {$running['limits']}");
+        $this->components->twoColumnDetail('Plans and limits with an end date, and invoices to pay, '.($on ? 'that wait until it is on again' : 'to pause now'), "Plans: {$running['plans']}, limits: {$running['limits']}, invoices: {$running['invoices']}");
         foreach (Pause::waiting() as $day => $count) {
-            $this->components->twoColumnDetail("Paused already, since {$day}", "Plans: {$count['plans']}, limits: {$count['limits']}");
+            $this->components->twoColumnDetail("Paused already, since {$day}", "Plans: {$count['plans']}, limits: {$count['limits']}, invoices: {$count['invoices']}");
         }
         if (! $on && array_sum($running) > 0) {
             $this->components->twoColumnDetail('The day it was turned off, as far as is known', Calendar::day($since));
@@ -66,6 +82,17 @@ final class OffCommand extends Command
         }
 
         if ($on) {
+            $why = match (true) {
+                $proofs > 0 => "Customers wait for an answer to a proof of payment: {$proofs}. When it is off nobody can give one, so approve or reject them first, under Payments.",
+                $counted !== null && $counted !== (string) $paying => "There are {$paying} paying customers, and not {$counted}. Look at the list.",
+                $paying > 0 && $counted === null => "Paying customers lose their access: {$paying}. If that is what you want, say so with --paying={$paying}.",
+                default => null,
+            };
+            if ($why !== null) {
+                $this->option('dry-run') ? $this->components->warn($why) : $this->components->error($why.' Don\'t turn it off yet. Nothing was changed.');
+
+                return $this->option('dry-run') ? self::SUCCESS : self::FAILURE;
+            }
             $this->components->info('Nothing was changed. This app is still multi-tenant.');
             $this->components->bulletList([
                 'On every server: set SUNRICE_MULTI_TENANT=false, run "php artisan config:cache", restart the queue workers.',
@@ -80,6 +107,40 @@ final class OffCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Who paid for what they have, and what is still under way.
+     *
+     * @return array{int, int} how many people that are, and how many proofs wait for an answer
+     */
+    private function money(bool $on): array
+    {
+        if (! Readiness::hasInvoices()) {
+            return [0, 0];
+        }
+        $paying = Subscription::query()->running()->where(fn (Builder $any) => $any->whereNotNull('invoice_id')->orWhereNotNull('next_invoice_id'));
+        $count = $paying->count();
+        $this->components->twoColumnDetail('Paying customers', (string) $count);
+        $plans = $paying->orderBy('user_id')->when(! $this->output->isVerbose(), fn (Builder $query) => $query->limit(self::LISTED))->get();
+        $people = app(Panel::class)->getUserModel()::query()->whereKey($plans->pluck('user_id')->all())->get();
+        $products = Product::query()->get();
+        foreach ($plans as $plan) {
+            $person = $people->find($plan->user_id);
+            $name = $person === null ? '?' : implode(' ', [Words::person($person)['name'], '<'.Words::person($person)['email'].'>']);
+            $what = $products->find($plan->product_id)->name ?? '?';
+            $until = $plan->resume()->nextEnd() ?? $plan->end();
+            $this->components->twoColumnDetail("  {$name}", $what.($until === null ? ', without an end' : ', until '.Calendar::day($until)));
+        }
+        $count > count($plans) && $this->components->twoColumnDetail('  And more, shown with -v', (string) ($count - count($plans)));
+
+        $open = Invoice::query()->where('status', InvoiceStatus::Open);
+        $proofs = Payment::query()->waiting()->count();
+        $this->components->twoColumnDetail('Invoices still to be paid, '.($on ? 'which nobody can until it is on again' : 'which nobody can now'), (string) $open->count());
+        $this->components->twoColumnDetail('Proofs of payment that wait for an answer', (string) $proofs);
+        $on || $proofs === 0 || $this->components->warn('They paid, and staff can\'t answer them while it is off. Find them by hand, or turn it on again for that.');
+
+        return [$count, $proofs];
     }
 
     private static function day(string $said): ?CarbonImmutable

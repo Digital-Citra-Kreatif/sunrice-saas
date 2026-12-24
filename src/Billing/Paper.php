@@ -31,7 +31,7 @@ final class Paper
     {
         return [
             'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status->value, 'plan' => $invoice->product['name'], 'interval' => $invoice->interval->value,
-            'total' => $invoice->total, 'currency' => $invoice->currency, 'issued' => Calendar::day($invoice->issued_at), 'due' => Calendar::day($invoice->due_at),
+            'total' => $invoice->total, 'currency' => $invoice->currency, 'issued' => Calendar::day($invoice->issued_at), 'due' => Calendar::day($invoice->due()),
         ];
     }
 

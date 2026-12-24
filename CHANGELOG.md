@@ -45,6 +45,9 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
   and customers see what came of each payment.
 - **Billing off again:** a plan that was paid doesn't end while nobody can pay for the next period. The dashboard shows these, and when
   billing is on again they get days of grace and an invoice.
+- **`saas:off` with customers who pay** lists them and refuses, unless you say how many they are with `--paying=3`, and while a proof
+  waits for an answer. A script that runs it before the switch needs that number. An open invoice gets back the days it had left
+  when multi-tenant is on again, and a period that was paid early keeps all of its days.
 - Proofs are on the disk `local`: `proofs` in `config/sunrice-saas.php` names another one, and the largest size (5 MB). A
   public disk is refused. **Look whether PHP takes files of that size** (`upload_max_filesize`, `post_max_size`).
 - Your app can listen for `Sunrice\Saas\Billing\InvoicePaid`: once for each invoice, after everything is saved.

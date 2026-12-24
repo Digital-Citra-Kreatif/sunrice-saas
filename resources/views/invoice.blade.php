@@ -79,7 +79,7 @@
                 @if ($invoice->paid_at)
                     <div><dt>{{ __('Paid on') }}</dt><dd>{{ $day($invoice->paid_at) }}</dd></div>
                 @elseif (! $invoice->voided_at)
-                    <div><dt>{{ __('To be paid by') }}</dt><dd>{{ $day($invoice->due_at) }}</dd></div>
+                    <div><dt>{{ __('To be paid by') }}</dt><dd>{{ $day($invoice->due()) }}</dd></div>
                 @endif
                 @if ($invoice->period_start && $invoice->period_end)
                     <div><dt>{{ __('Period') }}</dt><dd>{{ $day($invoice->period_start) }} – {{ $day($invoice->period_end) }}</dd></div>

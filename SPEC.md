@@ -138,7 +138,9 @@ The override comes before the entities move, and each thousand of them is one tr
 | 3 | Operator, every server | Set the value to false, `config:cache`, restart workers |
 | 4 | `saas:off` again | Pauses the plans and limits that have an end date, and tells the app about entities that are in use again |
 
-`--paying`, invoices and payments come with phase 3 (PLAN 3.5). While the mode is on, `saas:off` changes no row at all.
+*A paying customer* has a plan that an invoice paid for: the period that runs, or the next one. Who has a plan that staff gave, or one that is free, isn't counted. The first twenty are listed with what they have and until when, and all of them with `-v`.
+
+While the mode is on, `saas:off` changes no row at all, and the dry run says the same words without refusing. After the switch it never refuses: the customers are locked out by then, and their days have to be paused. It says how many proofs still wait.
 
 **Paid days pause.** Thirty days left before are thirty days left after, whatever the time between:
 
@@ -150,6 +152,8 @@ The override comes before the entities move, and each thousand of them is one tr
 | Has a date | Moves |
 |---|---|
 | Period, trial, a cancelled plan that runs until its end | Yes |
+| A next period that was paid early | It begins at the moved end, with all its days |
+| The last day of an open invoice | Yes, also of who has no plan yet. Until then nothing makes the invoice void. Its number, date and amounts stay as they were |
 | Grace that is running | Yes, with the end of the period before it |
 | Limits, features and days of grace that staff gave until a day | Yes. Staff who meant a day on the calendar set it again |
 | What they chose for the next period | It stays chosen, and begins at the moved end |
@@ -166,7 +170,7 @@ The override comes before the entities move, and each thousand of them is one tr
 | Entities | All managed by staff as in any single-tenant app. New ones get no workspace | `saas:on` asks where orphans go. The others are still in their workspace |
 | Inactive entities | `limit` and `workspace` no longer count, so they are in use. `choice` and `staff` stay off: someone decided that | Limits apply again |
 | Subscriptions, limits until a day | Paused. No expiry, no reminders | Their dates move forward by the days spent off. Nobody pays for days they could not use |
-| Open invoices | Kept, cannot be paid by customers | Get a new due date |
+| Open invoices | Kept, cannot be paid by customers | As many days to pay as they had left |
 | Pending gateway payments, late webhooks | **Recorded.** The payment goes to `review`, the seller's address gets an email, and `saas:off` lists it | Staff apply or refund it |
 
 If someone changes the value without the commands, nothing is lost and nobody is ended that day. Dates are then not moved, and what ended meanwhile gets days of grace from the moment the scheduler notices (section 6.4). `saas:off --since=` before turning it on again still gives the days back. Do that for a second time in single tenant: who already got days because of the first, and no new period since, can end on the day the app is multi-tenant again.
@@ -433,13 +437,14 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 | `product`, `customer`, `seller`, `lines` | JSON **snapshots**: name and what it includes; billing name, address and tax number; the same for the seller; and each line |
 | `currency`, `subtotal`, `tax_rate`, `tax_included`, `tax`, `total` | **snapshot**. The rate is in hundredths of a percent: 1100 is 11% |
 | `issued_at`, `due_at`, `paid_at`, `voided_at` | |
+| `paused_at` | set by `saas:off` while it is open. Tells `saas:on` how far to move `due_at` |
 | `renews` | it is for the period after the one that runs. Any other starts when it is paid |
 | `credit` | what came off the price for days that were paid and not used (section 6.4). It is one of the lines too |
 | `worth` | what the period has cost, credit included, once it is paid. Whoever leaves early gets a part of this |
 | `credited` | how much of it was given back as credit on later invoices |
 | `reminded` | the last mail that was sent about it: 1 issued, 2 ends soon, 3 grace, 4 last day of grace |
 
-An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. Of a paid one only its period, its `worth` and what was `credited` can still change. It refuses to be deleted.
+An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. `due_at` can change only when it was paused (section 2.3). Of a paid one only its period, its `worth` and what was `credited` can still change. It refuses to be deleted.
 
 **`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that, or becomes refunded. The model refuses anything else.
 

@@ -47,7 +47,7 @@ final class Readiness
     {
         return [
             ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments'], fn (string $table): bool => ! Schema::hasTable($table))),
-            ...(Schema::hasTable('saas_payments') && ! Schema::hasColumn('saas_payments', 'refunded_amount') ? ['saas_payments.refunded_amount'] : []),
+            ...(Schema::hasTable('saas_invoices') && ! Schema::hasColumn('saas_invoices', 'paused_at') ? ['saas_invoices.paused_at'] : []),
         ];
     }
 
