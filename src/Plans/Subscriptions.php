@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Plans;
 
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Sunrice\Admin\Panel;
@@ -35,7 +37,7 @@ final class Subscriptions
             self::period($plan, $product->id, $interval);
             $plan->starts_at = $now;
             $plan->ends_at = $forever ? null : Calendar::endOfPeriod($now, $interval, $now);
-        });
+        }, first: true);
     }
 
     /**
@@ -71,9 +73,11 @@ final class Subscriptions
     /** At once, for somebody who has one. What they have in use and may not have any more becomes inactive. */
     public static function end(mixed $user): void
     {
-        if (Subscription::query()->running()->where('user_id', $user)->exists()) {
-            self::change($user, fn (Subscription $plan) => $plan->status = SubscriptionStatus::Ended);
-        }
+        self::change($user, function (Subscription $plan): bool {
+            $plan->status = SubscriptionStatus::Ended;
+
+            return $plan->exists;
+        });
     }
 
     /** What begins with a period: what they have is fixed until the next. */
@@ -90,21 +94,35 @@ final class Subscriptions
     /**
      * In the order of SPEC 5.3: the person, their workspaces, the subscription. A product comes last.
      *
-     * @param  Closure(Subscription): mixed  $change
+     * @param  Closure(Subscription): mixed  $change  false changes nothing
+     * @param  bool  $first  whether this can be the first they have
      */
-    private static function change(mixed $user, Closure $change): Subscription
+    private static function change(mixed $user, Closure $change, bool $first = false): Subscription
     {
-        return DB::transaction(function () use ($user, $change): Subscription {
+        return DB::transaction(function () use ($user, $change, $first): Subscription {
             $id = app(Panel::class)->getUserModel()::query()->whereKey($user)->lockForUpdate()->firstOrFail()->getKey();
             (new Allowance($id, locked: true))->workspaces();
-            // Locking what isn't there would lock the place where the next person's first one goes, and two of them would wait for each other.
-            $theirs = Subscription::query()->where('user_id', $id);
-            $plan = $theirs->exists() ? $theirs->lockForUpdate()->firstOrFail() : (new Subscription)->forceFill(['user_id' => $id]);
-            $change($plan);
-            $plan->save();
-            Reconcile::owner($id);
+            $write = function (Subscription $plan) use ($id, $change): Subscription {
+                if ($change($plan) !== false) {
+                    $plan->save();
+                    Reconcile::owner($id);
+                }
 
-            return $plan;
+                return $plan;
+            };
+
+            $theirs = fn (): Builder => Subscription::query()->where('user_id', $id);
+            $new = (new Subscription)->forceFill(['user_id' => $id]);
+            if (! $first || $theirs()->exists()) {
+                return $write($theirs()->lockForUpdate()->first() ?? $new);
+            }
+            // Locking what isn't there would lock the place where the next person's first one goes, and two of them would wait for each other.
+            try {
+                return $write($new);
+            } catch (UniqueConstraintViolationException) {
+                // It is there: made since the transaction around this one began to read, and not shown to it.
+                return $write($theirs()->lockForUpdate()->firstOrFail());
+            }
         }, 3);
     }
 }

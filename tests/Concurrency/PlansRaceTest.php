@@ -64,3 +64,23 @@ it('goes by the plan as it is now, inside a transaction that read before', funct
         expect(fn () => site('New', $this->bakery))->toThrow(LimitReached::class);
     });
 });
+
+it('sees a first plan that was made since the transaction around it began', function (Closure $change, string $status) {
+    $plan = Subscriptions::start($this->olga->id, product(['sites' => 2]), Interval::Month);
+    $row = [...$plan->getAttributes(), 'ends_at' => '2026-01-01 00:00:00'];
+    DB::table('saas_subscriptions')->delete();
+
+    DB::transaction(function () use ($change, $row): void {
+        expect(Subscription::query()->count())->toBe(0);
+        config(['database.connections.second' => config('database.connections.'.config('database.default'))]);
+        DB::connection('second')->table('saas_subscriptions')->insert($row);
+        expect(Subscription::query()->count())->toBe(0); // still the old moment
+        $change->call($this);
+    });
+
+    expect(Subscription::query()->where('user_id', $this->olga->id)->sole())->id->toBe($plan->id)->status->value->toBe($status);
+})->with([
+    'start' => [fn () => Subscriptions::start($this->olga->id, product(['sites' => 9]), Interval::Year), 'active'],
+    'renew' => [fn () => Subscriptions::renew($this->olga->id), 'active'],
+    'end' => [fn () => Subscriptions::end($this->olga->id), 'ended'],
+]);
