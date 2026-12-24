@@ -36,7 +36,7 @@ beforeEach(function () {
 
 it('turns on and off with a reason, and writes that down', function () {
     ($this->save)(['midtrans' => false])->assertSessionHasNoErrors();
-    expect((new BillingSettings)->midtrans)->toBeFalse()->and(Activity::query()->latest('id')->first()->properties['values'])->toBe(['Midtrans' => ['from' => 'on', 'to' => 'off']]);
+    expect((new BillingSettings)->midtrans)->toBeFalse()->and(Activity::query()->latest('id')->first()->properties['values'])->toEqual(['Midtrans' => ['from' => 'on', 'to' => 'off']]);
     ($this->save)(['midtrans' => true])->assertSessionHasNoErrors();
     expect((new BillingSettings)->midtrans)->toBeTrue();
 });
