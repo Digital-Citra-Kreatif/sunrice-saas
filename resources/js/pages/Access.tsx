@@ -1,11 +1,11 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-    SettingsLayout, Switch, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry,
+    SettingsLayout, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry,
 } from '@imajiner/admin-sdk/ui';
 import { Head, useForm } from '@inertiajs/react';
 import type { ChangeEvent } from 'react';
-import { Problem, Reason, useImpact, Warning, whole } from '../form';
+import { Choice, Problem, Reason, useImpact, Warning, whole } from '../form';
 
 interface Props {
     /** What the settings were when this page was loaded: nobody saves over a change they haven't seen. */
@@ -157,17 +157,5 @@ function AccessForm(props: Props) {
                 </Card>
             </form>
         </SettingsLayout>
-    );
-}
-
-function Choice({ id, label, help, checked, onChange }: { id: string; label: string; help: string; checked: boolean; onChange: (checked: boolean) => void }) {
-    return (
-        <div className="saas:flex saas:items-start saas:gap-3">
-            <Switch id={id} checked={checked} onCheckedChange={onChange} />
-            <div className="saas:grid saas:gap-0.5">
-                <Label htmlFor={id} className="saas:font-normal">{label}</Label>
-                <p className="saas:text-[13px] saas:text-muted-foreground">{help}</p>
-            </div>
-        </div>
     );
 }

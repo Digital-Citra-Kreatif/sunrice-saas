@@ -13,6 +13,7 @@ export function included(includes: Included[]): string {
     return includes.length === 0 ? t('The same as everyone') : includes.map(({ label, feature, value }) => `${label}: ${feature ? onOff(value === 1) : amount(value)}`).join(', ');
 }
 
+export const money = (price: number, currency: string) => new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(price);
 export const amount = (limit: number | null) => (limit === null ? t('Unlimited') : String(limit));
 export const onOff = (on: boolean) => (on ? t('On') : t('Off'));
 

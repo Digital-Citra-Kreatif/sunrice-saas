@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
@@ -28,6 +29,7 @@ use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Limits\ReconcileOwners;
 use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
@@ -80,7 +82,7 @@ final class StaffChanges
             $after?->save();
 
             $isLimit = self::isLimit($key);
-            $isLimit && $this->confirm(Excess::of($id), $input);
+            $isLimit && Excess::confirm(Excess::of($id), $input);
             $this->log->record('changed the limits of', 'customer', $id, Words::person($customer)['name'], $reason, [$key => [$from, $to]]);
             $isLimit && Reconcile::owner($id);
         }, 3);
@@ -120,13 +122,14 @@ final class StaffChanges
             if (($input['version'] ?? null) !== Subscription::version($now)) {
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
             }
+            app(PlanSettings::class)->plans || throw ValidationException::withMessages(['to' => __('Plans are off, so nobody gets or changes one. Turn them on under Settings → Plan rules.')]);
             [, $change] = $this->wantedPlan($id, $what, $now, $input);
             $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason): void {
                 $changes = ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan));
                 if ($changes === []) {
                     throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
                 }
-                $this->confirm(Excess::of($id), $input);
+                Excess::confirm(Excess::of($id), $input);
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($customer)['name'], $reason, $changes);
             });
         }, 3);
@@ -281,7 +284,7 @@ final class StaffChanges
 
             $before = Words::person($locked->owner)['name'];
             $locked->handOver($to->getKey());
-            $this->confirm(Excess::of($to->getKey()), $input);
+            Excess::confirm(Excess::of($to->getKey()), $input);
             $this->log->record('transferred', 'workspace', $locked->id, $locked->name, $reason, ['owner' => [$before, Words::person($to)['name']]]);
             Reconcile::owners([$from, $to->getKey()]);
         }, 3);
@@ -307,47 +310,72 @@ final class StaffChanges
     public function access(?Authenticatable $staff, array $input): void
     {
         StaffPermission::Access->require($staff);
-        $reason = $this->reason($input);
+        $limits = $this->saveSettings(AccessSettings::class, 'access', 'Access settings', $input, function (AccessSettings $now) use ($input): array {
+            $new = AccessForm::fill($input);
+            Excess::confirm(AccessImpact::of($now, $new), $input);
 
-        // One at a time, and nobody waits: whoever comes second has not seen what the first one saves.
-        $saving = Cache::lock('saas.access', 60);
-        $saving->get() || throw self::unseen();
-        try {
-            $limits = $this->saveAccess($input, $reason);
-        } finally {
-            $saving->release();
-        }
+            return [$new, AccessForm::changes($now, $new), AccessImpact::changesLimits($now, $new)];
+        });
         if ($limits) {
             ReconcileOwners::dispatch();
         }
     }
 
     /**
-     * @param  array<mixed>  $input
-     * @return bool whether limits changed
+     * The rules about plans for everyone. Nobody loses something by them, so there is nothing to confirm.
+     *
+     * @param  array<mixed>  $input  plans, trials, graceDays, version, reason
      */
-    private function saveAccess(array $input, string $reason): bool
+    public function planRules(?Authenticatable $staff, array $input): void
     {
-        $now = new AccessSettings;
-        $version = AccessForm::version($now);
-        // Admin reads the settings once for a request: one that began before the last save still has the old ones.
-        if (($input['version'] ?? null) !== $version || Cache::get('saas.access.saved', $version) !== $version) {
-            throw self::unseen();
-        }
-        $new = AccessForm::fill($input);
-        $changes = AccessForm::changes($now, $new);
-        if ($changes === []) {
-            throw ValidationException::withMessages(['reason' => __('Nothing was changed.')]);
-        }
-        $this->confirm(AccessImpact::of($now, $new), $input);
+        StaffPermission::PlanRules->require($staff);
+        $this->saveSettings(PlanSettings::class, 'plans', 'Plan rules', $input, function (PlanSettings $now) use ($input): array {
+            $new = PlanRules::fill($input);
 
-        // Not in a transaction: Admin clears its cache of settings when they are saved, and another
-        // request would fill it again with the old ones before the commit.
-        $this->log->record('updated', 'settings', 'access', 'Access settings', $reason, $changes);
-        $new->save();
-        Cache::put('saas.access.saved', AccessForm::version($new), 60); // Longer than a request takes.
+            return [$new, PlanRules::changes($now, $new), null];
+        });
+    }
 
-        return AccessImpact::changesLimits($now, $new);
+    /**
+     * Saves settings that are for everyone, with a reason, if they are still what this person saw.
+     *
+     * @template TSettings of Settings
+     * @template T
+     *
+     * @param  class-string<TSettings>  $class
+     * @param  array<mixed>  $input  version, reason
+     * @param  Closure(TSettings): array{TSettings, array<string, array{string, string}>, T}  $change  from what they are now: the new ones, what is different, and what to give back
+     * @return T
+     */
+    private function saveSettings(string $class, string $page, string $title, array $input, Closure $change): mixed
+    {
+        $reason = $this->reason($input);
+
+        // One at a time, and nobody waits: whoever comes second has not seen what the first one saves.
+        $saving = Cache::lock("saas.{$page}", 60);
+        $saving->get() || throw self::unseen();
+        try {
+            $now = new $class;
+            $version = AccessForm::version($now);
+            // Admin reads the settings once for a request: one that began before the last save still has the old ones.
+            if (($input['version'] ?? null) !== $version || Cache::get("saas.{$page}.saved", $version) !== $version) {
+                throw self::unseen();
+            }
+            [$new, $changes, $answer] = $change($now);
+            if ($changes === []) {
+                throw ValidationException::withMessages(['reason' => __('Nothing was changed.')]);
+            }
+
+            // Not in a transaction: Admin clears its cache of settings when they are saved, and another
+            // request would fill it again with the old ones before the commit.
+            $this->log->record('updated', 'settings', $page, $title, $reason, $changes);
+            $new->save();
+            Cache::put("saas.{$page}.saved", AccessForm::version($new), 60); // Longer than a request takes.
+
+            return $answer;
+        } finally {
+            $saving->release();
+        }
     }
 
     private static function unseen(): ValidationException
@@ -441,23 +469,6 @@ final class StaffChanges
         $me = Access::id($staff);
         if ((is_scalar($me) && (string) $me === $key) || ($this->impersonation->impersonator()['id'] ?? null) === $key) {
             throw ValidationException::withMessages(['reason' => $why]);
-        }
-    }
-
-    /**
-     * Refuses to take more out of use than the person saw.
-     *
-     * @param  array<string, int>  $impact
-     * @param  array<mixed>  $input
-     */
-    private function confirm(array $impact, array $input): void
-    {
-        $confirmed = is_array($input['confirmed'] ?? null) ? $input['confirmed'] : [];
-        foreach ($impact as $key => $count) {
-            $seen = filter_var($confirmed[$key] ?? 0, FILTER_VALIDATE_INT);
-            if ($count > (int) $seen) {
-                throw ValidationException::withMessages(['confirmed' => __('This takes away more than was shown: it has changed meanwhile. Look at it again, then save.')]);
-            }
         }
     }
 

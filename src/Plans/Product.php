@@ -35,10 +35,16 @@ final class Product extends Model
         'sort' => 'integer', 'monthly_price' => 'integer', 'yearly_price' => 'integer', 'trial_days' => 'integer', 'includes' => 'array', 'active' => 'boolean', 'used_at' => 'datetime',
     ];
 
+    /** What a period of it costs. 0 is free, null is not offered. */
+    public function price(Interval $interval): ?int
+    {
+        return $interval === Interval::Year ? $this->yearly_price : $this->monthly_price;
+    }
+
     /** @return list<Interval> what it can be had for: by its prices, or anything when it has none and is only given */
     public function intervals(): array
     {
-        $sold = array_values(array_filter(Interval::cases(), fn (Interval $interval): bool => ($interval === Interval::Year ? $this->yearly_price : $this->monthly_price) !== null));
+        $sold = array_values(array_filter(Interval::cases(), fn (Interval $interval): bool => $this->price($interval) !== null));
 
         return $sold === [] ? Interval::cases() : $sold;
     }

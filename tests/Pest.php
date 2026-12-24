@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
@@ -29,10 +30,10 @@ pest()->extend(TestCase::class)->in('Feature');
 // Who may do what, whatever the limits: tests/Limits is about those.
 pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]))->in('Workspaces');
 pest()->extend(MultiTenantTestCase::class)->in('Limits');
-pest()->extend(MultiTenantTestCase::class)->in('Plans');
-pest()->extend(MultiTenantTestCase::class)->in('Staff');
+// They are off until staff turn them on.
+pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => rules(['plans' => true]))->in('Plans', 'Staff');
 pest()->extend(MultiTenantTestCase::class)->in('Customer');
-pest()->extend(ConcurrencyTestCase::class)->in('Concurrency');
+pest()->extend(ConcurrencyTestCase::class)->beforeEach(fn () => app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true])))->in('Concurrency'); // Not saved: that would stay.
 
 /** Someone with a verified address, and "secret-pass": ana@example.com for "Ana". */
 function user(string $name, array $attributes = []): User
@@ -75,6 +76,12 @@ function site(string $name, Workspace $workspace): Site
 function settings(array $values): void
 {
     app(AccessSettings::class)->fill($values)->save();
+}
+
+/** What staff decide about plans for everyone. */
+function rules(array $values): void
+{
+    (new PlanSettings)->fill($values)->save();
 }
 
 /** What staff decide for one person. */
@@ -121,11 +128,19 @@ function accessForm(array $instead = []): array
     ], $instead);
 }
 
+/** Settings → Plan rules as the page would send it, with these answers instead. */
+function rulesForm(array $instead = []): array
+{
+    $now = new PlanSettings;
+
+    return ['version' => AccessForm::version($now), 'plans' => $now->plans, 'trials' => $now->trials, 'graceDays' => $now->graceDays, 'reason' => 'As agreed', ...$instead];
+}
+
 /** A plan as its page would send it, with these answers instead. */
 function productForm(array $instead = []): array
 {
     return array_replace_recursive([
-        'version' => '', 'name' => 'Studio', 'description' => 'For a team', 'monthly' => 100_000, 'yearly' => null, 'active' => true,
+        'version' => '', 'name' => 'Studio', 'description' => 'For a team', 'monthly' => 100_000, 'yearly' => null, 'trial' => 0, 'active' => true,
         'includes' => ['workspaces' => ['to' => 'default'], 'sites' => ['to' => 'number', 'value' => 9], 'custom_domain' => ['to' => 'on']],
     ], $instead);
 }

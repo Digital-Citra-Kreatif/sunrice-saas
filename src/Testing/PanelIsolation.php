@@ -29,12 +29,16 @@ use Sunrice\Admin\Resources\Forms\RelationSelect;
 use Sunrice\Admin\Resources\Resource;
 use Sunrice\Admin\Resources\Tables\Action;
 use Sunrice\Admin\Resources\Tables\Table;
+use Sunrice\Saas\Customer\OwnPlan;
 use Sunrice\Saas\CustomerLink;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\CustomerResource;
 use Sunrice\Saas\CustomerTool;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
@@ -100,7 +104,7 @@ final class PanelIsolation
         if ($only !== null) {
             [$parts, $who] = $only;
             $isAsked = fn (string $name): bool => Str::is($parts, $name);
-            $names = [...array_keys($reads), ...array_column($asks, 'name'), ...array_map(fn (array $resource): string => $this->formOf($resource[1]), $resources), 'tools', 'invitations'];
+            $names = [...array_keys($reads), ...array_column($asks, 'name'), ...array_map(fn (array $resource): string => $this->formOf($resource[1]), $resources), 'tools', 'invitations', 'plans'];
             Assert::assertSame([], array_values(array_filter($parts, fn (string $part): bool => ! array_any($names, fn (string $name): bool => Str::is($part, $name)))), 'The panel has no such parts.');
             Assert::assertSame([], array_values(array_diff($who, array_keys($actors))), 'There are no such people.');
             $actors = array_intersect_key($actors, array_flip($who));
@@ -188,6 +192,9 @@ final class PanelIsolation
                 }
             }
 
+            if ($this->hasPlans() && ($only === null || Str::is($only[0], 'plans'))) {
+                $this->assertPlans($who, $user, $ours, $theirs, $assertUnseen);
+            }
             if ($only === null || Str::is($only[0], 'invitations')) {
                 $this->assertInvitations($who, $user, $ours, $theirs);
             }
@@ -284,6 +291,50 @@ final class PanelIsolation
             Assert::assertNotSame('ok', $answer['outcome'], "An invitation for someone else isn't refused to {$who}.");
             $this->assertSameAnswer($revoked, $answer, "Accepting an invitation for someone else is answered differently to {$who} than a revoked one.");
         }
+    }
+
+    /**
+     * A plan is of the person who is signed in, whatever is sent with it: all
+     * that is done with one, with the ids of the owners of both workspaces,
+     * and the version of their plan, as a form about them would have it.
+     *
+     * @param  Side  $ours
+     * @param  Side  $theirs
+     * @param  Closure(string, string): void  $assertUnseen
+     */
+    private function assertPlans(string $who, ?Authenticatable $user, array $ours, array $theirs, Closure $assertUnseen): void
+    {
+        DB::beginTransaction();
+        try {
+            [$free, $paid] = array_map(fn (int $price): Product => Product::query()->forceCreate(['name' => 'Isolation', 'monthly_price' => $price, 'trial_days' => $price, 'includes' => []]), [0, 1]);
+            foreach (OwnPlan::ACTIONS as $what) {
+                $form = ['product' => ($what === 'trial' ? $paid : $free)->id, 'interval' => Interval::Month->value];
+                $impact = fn (array $more): array => $this->post($user, 'POST', $this->url('plan.impact', ['what' => $what]), [...$form, ...$more], $ours['workspace']);
+                $own = $impact([]);
+                foreach ([$ours['workspace'], $theirs['workspace']] as $workspace) {
+                    $of = $workspace->owner_id;
+                    if ($user instanceof Model && $of === $user->getKey()) {
+                        continue;
+                    }
+                    $ids = ['user' => $of, 'user_id' => $of, 'customer' => $of, 'owner_id' => $of, 'workspace' => $workspace->id, 'workspace_id' => $workspace->id];
+                    $is = "\"{$what}\" of a plan with the ids of someone else, sent by {$who},";
+                    Assert::assertSame($own, $impact($ids), "{$is} says something about the other.");
+
+                    $version = Subscription::version(Subscription::query()->where('user_id', $of)->first());
+                    $answer = $this->post($user, 'POST', $this->url('plan.change', ['what' => $what]), [...$form, ...$ids, 'version' => $version], $workspace);
+                    Assert::assertFalse($answer['changed'], "{$is} changes the plan of the other.");
+                    $assertUnseen($is, $answer['text']);
+                }
+            }
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /** Not every app has a page for it. */
+    private function hasPlans(): bool
+    {
+        return Router::has(self::NAME.'plan.show');
     }
 
     /**
@@ -456,7 +507,11 @@ final class PanelIsolation
      */
     private function questions(array $ours, array $theirs): array
     {
-        $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage']);
+        $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage', ...($this->hasPlans() ? ['the plan' => 'plan.show'] : [])]);
+        if ($this->hasPlans()) {
+            $this->url('plan.change', ['what' => 'start']); // assertPlans()
+            $this->url('plan.impact', ['what' => 'start']);
+        }
         $asks = [
             $this->ask('workspaces.show', 'GET', 'workspaces', Ability::View),
             $this->ask('workspaces.update', 'PUT', 'workspaces', Ability::Rename, ['name' => 'Another name']),

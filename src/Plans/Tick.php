@@ -62,14 +62,13 @@ final class Tick
         return self::due(now()->subHour())->exists();
     }
 
-    /** The people for whom something was over at that moment. */
+    /** The people for whom something was over at that moment. No plan is while plans are off. */
     private static function due(CarbonInterface $at, mixed $after = 0): Query
     {
-        return DB::query()->fromSub(
-            Subscription::query()->over($at)->where('user_id', '>', $after)->select('user_id')->toBase()
-                ->union(Override::query()->over($at)->where('user_id', '>', $after)->select('user_id')->toBase()),
-            'due',
-        );
+        $limits = Override::query()->over($at)->where('user_id', '>', $after)->select('user_id')->toBase();
+        $plans = Subscription::query()->over($at)->where('user_id', '>', $after)->select('user_id')->toBase();
+
+        return DB::query()->fromSub(app(PlanSettings::class)->plans ? $plans->union($limits) : $limits, 'due');
     }
 
     /** Looks again at what is over, now that nobody else can change it. */
@@ -91,9 +90,9 @@ final class Tick
             }
 
             // Both at once: what goes out of use depends on all of it together.
-            Subscriptions::expire($id, fn (Subscription $was, Subscription $plan) => $this->log->record(
+            (app(PlanSettings::class)->plans && Subscriptions::expire($id, fn (Subscription $was, Subscription $plan) => $this->log->record(
                 'changed the plan of', 'customer', $id, $name, 'The end date has passed.', ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)),
-            )) || ($over->contains(fn (Override $own): bool => $own->isLimit()) && Reconcile::owner($id));
+            ))) || ($over->contains(fn (Override $own): bool => $own->isLimit()) && Reconcile::owner($id));
         }, 3);
     }
 }

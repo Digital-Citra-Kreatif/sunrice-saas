@@ -28,6 +28,7 @@ use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Workspaces\Ability;
@@ -192,7 +193,7 @@ final class Isolation
      *   with its tools and links
      * - a route of the app that isn't in the panel, such as a download
      * - a change in another table of the app: it watches the workspaces, their
-     *   people and the entities
+     *   people, the plans of their owners and the entities
      * - an action that forgot its ability: that is Sunrice Admin's "update",
      *   and it is tested as if that was meant. So is a tool or link with the
      *   wrong one
@@ -240,6 +241,8 @@ final class Isolation
 
         $clock = Date::getTestNow();
         Date::setTestNow($clock ?? Date::now()); // An answer with the time in it is the same when it is asked again.
+        // An app with plans off has routes for them that answer nobody. With them on they have to be right too.
+        app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true, 'trials' => true]));
         DB::beginTransaction();
         try {
             $ours = $this->quietly(fn (): array => $this->workspace('ours'));
@@ -259,6 +262,7 @@ final class Isolation
             DB::rollBack();
             $this->stored = [];
             Date::setTestNow($clock);
+            app()->forgetInstance(PlanSettings::class);
         }
     }
 
@@ -547,7 +551,8 @@ final class Isolation
     private function rows(array $workspaces): array
     {
         $ids = array_map(fn (Workspace $workspace): int => $workspace->id, $workspaces);
-        $queries = [DB::table('saas_workspaces')->whereIn('id', $ids)->orderBy('id'), DB::table('saas_members')->whereIn('workspace_id', $ids)->orderBy('id')];
+        $queries = [DB::table('saas_workspaces')->whereIn('id', $ids)->orderBy('id'), DB::table('saas_members')->whereIn('workspace_id', $ids)->orderBy('id'),
+            DB::table('saas_subscriptions')->whereIn('user_id', DB::table('saas_workspaces')->whereIn('id', $ids)->select('owner_id'))->orderBy('id')];
         foreach (Saas::entities() as $entity) {
             $model = new $entity->model;
             $queries[] = DB::table($model->getTable())->whereIn('workspace_id', $ids)->orderBy($model->getKeyName());

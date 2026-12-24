@@ -42,6 +42,9 @@ abstract class CustomerPanelProvider extends PanelProvider
 
     final protected string $id = self::ID;
 
+    /** Where in the panel somebody sees and changes their own plan, while plans are on. Null leaves the page out. */
+    protected ?string $planPage = 'plan';
+
     /** Its path, brand, logo, theme, resources, and pages of the app's own. */
     abstract protected function configure(Panel $panel): void;
 
@@ -66,7 +69,7 @@ abstract class CustomerPanelProvider extends PanelProvider
             ->access(self::letsIn(...))
             ->signIn(fn (string $returnTo) => Account::redirectToSignIn($returnTo))
             ->accountUrls(signOut: fn (): string => Account::url('sunrice.account.logout'), profile: fn (): string => Account::url('sunrice.account.profile'))
-            ->plugin(CustomerPlugin::make());
+            ->plugin(CustomerPlugin::make()->planPage($this->planPage));
     }
 
     private static function letsIn(Authenticatable $user): bool

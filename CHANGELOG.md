@@ -2,9 +2,19 @@
 
 ## Unreleased
 
+- Customers have a page **Plan** in their panel: what they have, until when, what happens then, and what would go out of
+  use. They can start a trial (once ever), take a plan that costs nothing, choose something smaller for the next period,
+  and cancel, and undo that until the end. It is about the person themselves: members and admins of a workspace see
+  nothing of its owner's plan. `protected ?string $planPage` in your panel provider moves it, and null leaves it out.
+- What has to be paid has no button yet. The page says whom to ask: set `contact` in `config/sunrice-saas.php`.
+- **Plans are off until staff turn them on** in Settings → **Plan rules** (`saas.settings.plans`), with trials and the days
+  of grace. While they are off nothing ends or renews, and nobody gets or changes a plan. Who had an end in between gets
+  days of grace from the day they are turned on.
+- A plan has days of trial. One with a price of 0 is for everybody who wants it, and renews by itself. One without a price
+  is given by staff only, and customers don't see it.
 - The base for plans: products, and one subscription for each person who owns workspaces. What a plan includes is copied
   when a period starts, so editing a product changes nobody's limits until their next period. `Saas::for($owner)` goes by
-  what staff gave that person, then the plan, then what everyone has. Customers can't buy one yet: staff give it.
+  what staff gave that person, then the plan, then what everyone has. Customers can't pay for one yet: staff give it.
 - Run `php artisan migrate`: it makes two empty tables, `saas_products` and `saas_subscriptions`. Everybody keeps exactly
   what they have. Until it has run, the customer panel says that it is being set up.
 - Staff have a page **Plans**: make, edit, order and retire what you sell, with prices, limits and features. A plan that

@@ -76,12 +76,44 @@ final class Subscription extends Model
     /** The same of this one, now. */
     public function isOver(): bool
     {
-        $end = match ($this->status) {
+        return $this->paused_at === null && $this->end()?->isPast() === true;
+    }
+
+    /** When what they have now ends: the grace that is running, else the period or trial. Null is never. */
+    public function end(): ?CarbonImmutable
+    {
+        return match ($this->status) {
             SubscriptionStatus::Trialing, SubscriptionStatus::Active => $this->ends_at,
             SubscriptionStatus::Grace => $this->grace_ends_at,
             SubscriptionStatus::Ended => null,
         };
+    }
 
-        return $this->paused_at === null && $end?->isPast() === true;
+    /**
+     * Whether the next period starts by itself: they want one, and it costs nothing.
+     *
+     * @param  bool  $locked  its price as it is now, and stays until the transaction is over
+     */
+    public function goesOnForFree(bool $locked = false): bool
+    {
+        return $this->cancelled_at === null
+            && Product::query()->when($locked, fn (Builder $query) => $query->lockForUpdate())->find($this->next_product_id ?? $this->product_id)?->price($this->next_interval ?? $this->interval) === 0;
+    }
+
+    /**
+     * What comes at that end, for the pages.
+     *
+     * @return 'never'|'same'|'next'|'grace'|'end' the same again, what they chose, days of grace, or what everyone has
+     */
+    public function then(int $graceDays): string
+    {
+        return match (true) {
+            $this->end() === null => 'never',
+            $this->cancelled_at !== null => 'end',
+            $this->next_product_id !== null && ($this->status === SubscriptionStatus::Active || $this->goesOnForFree()) => 'next',
+            $this->goesOnForFree() => 'same',
+            $this->status === SubscriptionStatus::Active && $graceDays > 0 => 'grace',
+            default => 'end',
+        };
     }
 }

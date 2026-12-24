@@ -14,7 +14,7 @@ interface Props {
     product: {
         /** What it was when this page was loaded: nobody saves over a change they haven't seen. */
         version: string;
-        name: string; description: string; monthly: number | null; yearly: number | null; currency: string; active: boolean;
+        name: string; description: string; monthly: number | null; yearly: number | null; trial: number; currency: string; active: boolean;
         includes: { key: string; label: string; feature: boolean; to: string; value: number | null; everyone: number | null }[];
     };
     /** How many have it now. */
@@ -36,14 +36,14 @@ function ProductForm({ id, product, customers, list }: Props) {
     useBreadcrumbs([list ? { label: t('Plans'), href: adminUrl('saas/products') } : { label: t('Plans') }, { label: title }]);
     const form = useForm({
         name: product.name, description: product.description, active: product.active,
-        monthly: product.monthly === null ? '' : String(product.monthly), yearly: product.yearly === null ? '' : String(product.yearly),
+        monthly: product.monthly === null ? '' : String(product.monthly), yearly: product.yearly === null ? '' : String(product.yearly), trial: String(product.trial),
         includes: Object.fromEntries(product.includes.map(({ key, to, value }) => [key, { to, value: value === null ? '' : String(value) }])) as Record<string, { to: string; value: string }>,
     });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const save = () => {
         form.transform((now) => ({
-            ...now, version: product.version, monthly: price(now.monthly), yearly: price(now.yearly),
+            ...now, version: product.version, monthly: price(now.monthly), yearly: price(now.yearly), trial: whole(now.trial),
             includes: Object.fromEntries(Object.entries(now.includes).map(([key, { to, value }]) => [key, { to, value: whole(value) }])),
         }) as unknown as typeof data);
         if (id === null) form.post(adminUrl('saas/products'));
@@ -75,11 +75,14 @@ function ProductForm({ id, product, customers, list }: Props) {
                     <div className="saas:grid saas:gap-5 saas:sm:grid-cols-2">
                         {(['monthly', 'yearly'] as const).map((field) => (
                             <Field key={field} id={field} label={field === 'monthly' ? t('Price a month (:currency)', { currency: product.currency }) : t('Price a year (:currency)', { currency: product.currency })}
-                                error={errors[field]} help={t('Empty: not offered. 0: free.')}>
+                                error={errors[field]} help={t('Empty: not offered. 0: free, and customers can take it themselves.')}>
                                 <Input id={field} type="number" min={0} step={1} inputMode="numeric" value={data[field]} aria-invalid={errors[field] !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData(field, e.target.value)} />
                             </Field>
                         ))}
                     </div>
+                    <Field id="trial" label={t('Days of trial')} error={errors.trial} help={t('0: no trial. A customer can try one plan, once ever, and starts it themselves. Then they pay, or have what everyone has.')}>
+                        <Input id="trial" type="number" min={0} max={365} step={1} inputMode="numeric" required className="saas:w-28" value={data.trial} aria-invalid={errors.trial !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('trial', e.target.value)} />
+                    </Field>
                     <div className="saas:flex saas:items-start saas:gap-3">
                         <Switch id="active" checked={data.active} onCheckedChange={(active: boolean) => form.setData('active', active)} />
                         <div className="saas:grid saas:gap-0.5">

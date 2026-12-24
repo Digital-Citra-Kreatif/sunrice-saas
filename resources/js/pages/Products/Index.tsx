@@ -5,10 +5,10 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Confirm } from '../../confirm';
 import { List } from '../../list';
-import { included, type Included } from '../../state';
+import { included, money, type Included } from '../../state';
 
 interface Product {
-    id: number; name: string; description: string | null; currency: string; monthly: number | null; yearly: number | null;
+    id: number; name: string; description: string | null; currency: string; monthly: number | null; yearly: number | null; trial: number;
     active: boolean; used: boolean; customers: number; includes: Included[];
 }
 
@@ -17,14 +17,13 @@ interface Props {
     may: { create: boolean; update: boolean; delete: boolean };
 }
 
-const money = (price: number, currency: string) => new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(price);
-
-function Prices({ monthly, yearly, currency }: Product) {
+function Prices({ monthly, yearly, currency, trial }: Product) {
     return (
         <>
             {monthly !== null && <div>{t(':price a month', { price: money(monthly, currency) })}</div>}
             {yearly !== null && <div>{t(':price a year', { price: money(yearly, currency) })}</div>}
             {monthly === null && yearly === null && t('No price')}
+            {trial > 0 && <div className="saas:text-xs saas:text-muted-foreground">{t(':count days of trial', { count: trial })}</div>}
         </>
     );
 }

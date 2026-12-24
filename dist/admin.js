@@ -1,46 +1,46 @@
-function ae() {
-  const n = globalThis.Sunrice;
-  if (!n)
+function ie() {
+  const s = globalThis.Sunrice;
+  if (!s)
     throw new Error("[sunrice] This script runs outside the Sunrice admin panel (window.Sunrice is missing).");
-  return n;
+  return s;
 }
-function Le(n) {
-  const t = ae();
+function Ue(s) {
+  const t = ie();
   if (t.version !== 3)
     throw new Error(`[sunrice] This plugin was built for admin runtime 3, but the panel runs ${t.version}. Rebuild it with a matching @imajiner/admin-sdk.`);
-  for (const [i, l] of Object.entries(n.pages ?? {}))
+  for (const [i, l] of Object.entries(s.pages ?? {}))
     t.registerPage(i, l);
-  for (const [i, l] of Object.entries(n.lazyPages ?? {}))
+  for (const [i, l] of Object.entries(s.lazyPages ?? {}))
     t.registerPageLoader(i, l);
 }
-function s(n, t = {}) {
-  return ae().t(n, t);
+function a(s, t = {}) {
+  return ie().t(s, t);
 }
-function y(n = "") {
-  return ae().adminUrl(n);
+function C(s = "") {
+  return ie().adminUrl(s);
 }
-const he = globalThis.Sunrice;
-if (!he) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
-const e = he.modules["react/jsx-runtime"], ue = globalThis.Sunrice;
-if (!ue) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
-const a = ue.modules["@imajiner/admin-sdk/ui"], me = globalThis.Sunrice;
-if (!me) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
-const f = me.modules["@inertiajs/react"], xe = globalThis.Sunrice;
+const xe = globalThis.Sunrice;
 if (!xe) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
-const N = xe.modules.react, ze = (n) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n) ? n : (n.match(/\d+[xX]\d+|[A-Z]?[a-z]+|[A-Z]|\d+/g) ?? []).join("-").toLowerCase();
-function Ae(n, t, i = []) {
+const e = xe.modules["react/jsx-runtime"], pe = globalThis.Sunrice;
+if (!pe) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
+const n = pe.modules["@imajiner/admin-sdk/ui"], ge = globalThis.Sunrice;
+if (!ge) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
+const f = ge.modules["@inertiajs/react"], fe = globalThis.Sunrice;
+if (!fe) throw new Error("[sunrice] This bundle needs the Sunrice admin panel (window.Sunrice is missing).");
+const N = fe.modules.react, Ye = (s) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) ? s : (s.match(/\d+[xX]\d+|[A-Z]?[a-z]+|[A-Z]|\d+/g) ?? []).join("-").toLowerCase();
+function Ve(s, t, i = []) {
   if (t == null)
     throw new Error("[lucide]: iconNode is required when icon name is used");
   return {
-    name: ze(n),
+    name: Ye(s),
     size: 24,
     node: t,
     ...i.length > 0 ? { aliases: i } : {}
   };
 }
-const Me = (n) => {
+const qe = (s) => {
   let t = "", i = !1;
-  for (const l of n) {
+  for (const l of s) {
     if (l === "-" || l === "_" || l <= " ") {
       i = t.length > 0;
       continue;
@@ -48,17 +48,17 @@ const Me = (n) => {
     t.length === 0 ? t += l.toLowerCase() : t += i ? l.toUpperCase() : l, i = !1;
   }
   return t;
-}, Ee = (n) => {
-  const t = Me(n);
+}, Ke = (s) => {
+  const t = qe(s);
   return t.charAt(0).toUpperCase() + t.slice(1);
-}, J = (...n) => {
+}, ae = (...s) => {
   const t = /* @__PURE__ */ new Set();
-  for (const i of n)
+  for (const i of s)
     if (typeof i == "string")
       for (const l of i.split(/\s+/))
         l && t.add(l);
   return [...t].join(" ");
-}, F = {
+}, E = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
   height: 24,
@@ -69,36 +69,36 @@ const Me = (n) => {
   "stroke-linecap": "round",
   "stroke-linejoin": "round"
 };
-function Z(n) {
-  return n != null;
+function Q(s) {
+  return s != null;
 }
-function _e(n, t = {}) {
-  const i = t.attributeNames ?? {}, l = (c) => i[c] ?? c, r = n.size ?? n.width ?? F.width, o = n.size ?? n.height ?? F.height, d = n.aliases?.filter((c) => typeof c == "string" && c.trim() !== "").map((c) => `lucide-${c}`) ?? [], x = [...n.name ? [`lucide-${n.name}`] : [], ...d], p = t.className?.split(" ").filter(Boolean) ?? [], j = t.includeDefaultClasses === !1 ? J(...p) : J("lucide", ...x, ...p);
-  let m = t.strokeWidth ?? F["stroke-width"];
+function Xe(s, t = {}) {
+  const i = t.attributeNames ?? {}, l = (c) => i[c] ?? c, r = s.size ?? s.width ?? E.width, o = s.size ?? s.height ?? E.height, d = s.aliases?.filter((c) => typeof c == "string" && c.trim() !== "").map((c) => `lucide-${c}`) ?? [], h = [...s.name ? [`lucide-${s.name}`] : [], ...d], x = t.className?.split(" ").filter(Boolean) ?? [], g = t.includeDefaultClasses === !1 ? ae(...x) : ae("lucide", ...h, ...x);
+  let u = t.strokeWidth ?? E["stroke-width"];
   if (t.absoluteStrokeWidth) {
-    const c = Number(m) * Number(n.size ?? n.width ?? F.width) / Number(t.size ?? t.width ?? F.width);
-    Number.isFinite(c) && (m = c);
+    const c = Number(u) * Number(s.size ?? s.width ?? E.width) / Number(t.size ?? t.width ?? E.width);
+    Number.isFinite(c) && (u = c);
   }
   return [
     "svg",
     {
-      ...Object.entries(F).reduce((c, [h, w]) => (c[l(h)] = w, c), {}),
+      ...Object.entries(E).reduce((c, [m, v]) => (c[l(m)] = v, c), {}),
       ..."color" in t && t.color && {
         [l("stroke")]: t.color
       },
-      ..."size" in t && Z(t.size) && {
+      ..."size" in t && Q(t.size) && {
         [l("width")]: t.size,
         [l("height")]: t.size
       },
-      ..."width" in t && Z(t.width) && {
+      ..."width" in t && Q(t.width) && {
         [l("width")]: t.width
       },
-      ..."height" in t && Z(t.height) && {
+      ..."height" in t && Q(t.height) && {
         [l("height")]: t.height
       },
-      [l("stroke-width")]: m,
-      ...j && {
-        [l("class")]: j
+      [l("stroke-width")]: u,
+      ...g && {
+        [l("class")]: g
       },
       [l("viewBox")]: `0 0 ${r} ${o}`,
       ...t.hasA11yProp === !1 ? {
@@ -106,14 +106,14 @@ function _e(n, t = {}) {
       } : {},
       ..."attributes" in t && t.attributes
     },
-    n.node.map((c) => {
-      const [h, w, C] = c, g = t.nonScalingStroke ? { [l("vector-effect")]: "non-scaling-stroke", ...w } : w;
-      return C ? [h, g, C] : [h, g];
+    s.node.map((c) => {
+      const [m, v, y] = c, j = t.nonScalingStroke ? { [l("vector-effect")]: "non-scaling-stroke", ...v } : v;
+      return y ? [m, j, y] : [m, j];
     })
   ];
 }
-function Re(n, t = {}) {
-  return _e(n, {
+function Ge(s, t = {}) {
+  return Xe(s, {
     ...t,
     attributeNames: {
       ...t.attributeNames,
@@ -125,75 +125,75 @@ function Re(n, t = {}) {
     }
   });
 }
-const Ve = (n) => {
-  if (n == null || typeof n != "object")
+const Ze = (s) => {
+  if (s == null || typeof s != "object")
     return !1;
-  for (const t in n)
-    if (Object.prototype.hasOwnProperty.call(n, t) && (t.startsWith("aria-") || t === "role" || t === "title") && n[t] != null)
+  for (const t in s)
+    if (Object.prototype.hasOwnProperty.call(s, t) && (t.startsWith("aria-") || t === "role" || t === "title") && s[t] != null)
       return !0;
   return !1;
-}, Ue = N.createContext({}), Ye = () => N.useContext(Ue), qe = N.forwardRef(
+}, Je = N.createContext({}), Qe = () => N.useContext(Je), ea = N.forwardRef(
   ({
-    color: n,
+    color: s,
     size: t,
     width: i,
     height: l,
     strokeWidth: r,
     absoluteStrokeWidth: o,
     nonScalingStroke: d,
-    className: x = "",
-    children: p,
-    iconNode: j = [],
-    icon: m = {
-      node: j,
+    className: h = "",
+    children: x,
+    iconNode: g = [],
+    icon: u = {
+      node: g,
       aliases: [],
       size: 24
     },
-    ...u
+    ...p
   }, c) => {
     const {
-      size: h = 24,
-      strokeWidth: w = 2,
-      absoluteStrokeWidth: C = !1,
-      nonScalingStroke: g = !1,
-      color: I = "currentColor",
-      className: v = ""
-    } = Ye() ?? {}, K = Ve(u), [X, b, P = []] = Re(m, {
-      color: n ?? I,
-      width: i ?? t ?? h,
-      height: l ?? t ?? h,
-      strokeWidth: r ?? w,
-      absoluteStrokeWidth: o ?? C,
-      nonScalingStroke: d ?? g,
-      className: J(v, x),
-      hasA11yProp: K,
-      attributes: u
+      size: m = 24,
+      strokeWidth: v = 2,
+      absoluteStrokeWidth: y = !1,
+      nonScalingStroke: j = !1,
+      color: S = "currentColor",
+      className: O = ""
+    } = Qe() ?? {}, b = Ze(p), [J, w, M = []] = Ge(u, {
+      color: s ?? S,
+      width: i ?? t ?? m,
+      height: l ?? t ?? m,
+      strokeWidth: r ?? v,
+      absoluteStrokeWidth: o ?? y,
+      nonScalingStroke: d ?? j,
+      className: ae(O, h),
+      hasA11yProp: b,
+      attributes: p
     });
     return N.createElement(
-      X,
+      J,
       {
         ref: c,
-        ...b
+        ...w
       },
       [
-        ...P.map(([O, Fe]) => N.createElement(O, Fe)),
-        ...Array.isArray(p) ? p : [p]
+        ...M.map(([W, _e]) => N.createElement(W, _e)),
+        ...Array.isArray(x) ? x : [x]
       ]
     );
   }
 );
-function k(n, t = [], i = []) {
-  const l = typeof n == "string" ? Ae(n, t, i) : n, r = N.forwardRef(
-    ({ className: o, ...d }, x) => N.createElement(qe, {
-      ref: x,
+function $(s, t = [], i = []) {
+  const l = typeof s == "string" ? Ve(s, t, i) : s, r = N.forwardRef(
+    ({ className: o, ...d }, h) => N.createElement(ea, {
+      ref: h,
       icon: l,
       className: o,
       ...d
     })
   );
-  return l.name && (r.displayName = Ee(l.name)), r;
+  return l.name && (r.displayName = Ke(l.name)), r;
 }
-const pe = {
+const je = {
   name: "arrow-down",
   size: 24,
   node: [
@@ -201,8 +201,8 @@ const pe = {
     ["path", { d: "m19 12-7 7-7-7", key: "1idqje" }]
   ]
 };
-pe.node;
-const Ke = k(pe), je = {
+je.node;
+const aa = $(je), ve = {
   name: "arrow-right-left",
   size: 24,
   node: [
@@ -212,8 +212,8 @@ const Ke = k(pe), je = {
     ["path", { d: "M4 17h16", key: "g4d7ey" }]
   ]
 };
-je.node;
-const Xe = k(je), fe = {
+ve.node;
+const sa = $(ve), be = {
   name: "arrow-up",
   size: 24,
   node: [
@@ -221,20 +221,20 @@ const Xe = k(je), fe = {
     ["path", { d: "M12 19V5", key: "x0mq9r" }]
   ]
 };
-fe.node;
-const Ze = k(fe), ge = {
+be.node;
+const na = $(be), we = {
   name: "chevron-left",
   size: 24,
   node: [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]]
 };
-ge.node;
-const Ge = k(ge), ve = {
+we.node;
+const ta = $(we), ye = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-ve.node;
-const be = k(ve), we = {
+ye.node;
+const Ce = $(ye), Ne = {
   name: "ellipsis",
   size: 24,
   node: [
@@ -244,8 +244,8 @@ const be = k(ve), we = {
   ],
   aliases: ["more-horizontal"]
 };
-we.node;
-const Je = k(we), ye = {
+Ne.node;
+const ra = $(Ne), ke = {
   name: "log-out",
   size: 24,
   node: [
@@ -254,8 +254,8 @@ const Je = k(we), ye = {
     ["path", { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", key: "1uf3rs" }]
   ]
 };
-ye.node;
-const Qe = k(ye), Ce = {
+ke.node;
+const ia = $(ke), Se = {
   name: "pencil",
   size: 24,
   node: [
@@ -269,8 +269,8 @@ const Qe = k(ye), Ce = {
     ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
   ]
 };
-Ce.node;
-const es = k(Ce), Ne = {
+Se.node;
+const la = $(Se), De = {
   name: "plus",
   size: 24,
   node: [
@@ -278,8 +278,8 @@ const es = k(Ce), Ne = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-Ne.node;
-const U = k(Ne), Se = {
+De.node;
+const Z = $(De), Te = {
   name: "power",
   size: 24,
   node: [
@@ -287,8 +287,8 @@ const U = k(Ne), Se = {
     ["path", { d: "M18.4 6.6a9 9 0 1 1-12.77.04", key: "obofu9" }]
   ]
 };
-Se.node;
-const ke = k(Se), De = {
+Te.node;
+const $e = $(Te), Ie = {
   name: "rotate-ccw-clock",
   size: 24,
   node: [
@@ -298,8 +298,8 @@ const ke = k(Se), De = {
   ],
   aliases: ["history"]
 };
-De.node;
-const Te = k(De), $e = {
+Ie.node;
+const Pe = $(Ie), He = {
   name: "trash",
   size: 24,
   node: [
@@ -311,8 +311,8 @@ const Te = k(De), $e = {
   ],
   aliases: ["trash-2"]
 };
-$e.node;
-const He = k($e), Ie = {
+He.node;
+const Be = $(He), Oe = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -328,8 +328,8 @@ const He = k($e), Ie = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-Ie.node;
-const ss = k(Ie), We = {
+Oe.node;
+const oa = $(Oe), We = {
   name: "user-plus",
   size: 24,
   node: [
@@ -340,111 +340,120 @@ const ss = k(Ie), We = {
   ]
 };
 We.node;
-const as = k(We);
-function S({ id: n, label: t, help: i, error: l, children: r }) {
+const ca = $(We);
+function k({ id: s, label: t, help: i, error: l, children: r }) {
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-2", children: [
-    /* @__PURE__ */ e.jsx(a.Label, { htmlFor: n, children: t }),
+    /* @__PURE__ */ e.jsx(n.Label, { htmlFor: s, children: t }),
     r,
     i && /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: i }),
-    /* @__PURE__ */ e.jsx(D, { message: l })
+    /* @__PURE__ */ e.jsx(T, { message: l })
   ] });
 }
-function D({ message: n }) {
-  return n ? /* @__PURE__ */ e.jsx("p", { role: "alert", className: "saas:text-sm saas:text-destructive", children: n }) : null;
+function T({ message: s }) {
+  return s ? /* @__PURE__ */ e.jsx("p", { role: "alert", className: "saas:text-sm saas:text-destructive", children: s }) : null;
 }
-function R({ value: n, onChange: t, error: i }) {
-  return /* @__PURE__ */ e.jsx(S, { id: "reason", label: s("Reason"), error: i, help: s("Kept in the activity log with your name. The customer does not see it."), children: /* @__PURE__ */ e.jsx(a.Textarea, { id: "reason", rows: 2, maxLength: 250, value: n, "aria-invalid": i !== void 0, onChange: (l) => t(l.target.value) }) });
+function X({ id: s, label: t, help: i, checked: l, onChange: r }) {
+  return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-start saas:gap-3", children: [
+    /* @__PURE__ */ e.jsx(n.Switch, { id: s, checked: l, onCheckedChange: r }),
+    /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-0.5", children: [
+      /* @__PURE__ */ e.jsx(n.Label, { htmlFor: s, className: "saas:font-normal", children: t }),
+      /* @__PURE__ */ e.jsx("p", { className: "saas:text-[13px] saas:text-muted-foreground", children: i })
+    ] })
+  ] });
 }
-function W({ children: n }) {
+function _({ value: s, onChange: t, error: i }) {
+  return /* @__PURE__ */ e.jsx(k, { id: "reason", label: a("Reason"), error: i, help: a("Kept in the activity log with your name. The customer does not see it."), children: /* @__PURE__ */ e.jsx(n.Textarea, { id: "reason", rows: 2, maxLength: 250, value: s, "aria-invalid": i !== void 0, onChange: (l) => t(l.target.value) }) });
+}
+function D({ children: s }) {
   return /* @__PURE__ */ e.jsxs("div", { role: "status", className: "saas:flex saas:items-start saas:gap-2 saas:rounded-md saas:bg-amber-500/10 saas:p-3 saas:text-sm saas:text-amber-800 saas:dark:text-amber-300", children: [
-    /* @__PURE__ */ e.jsx(ss, { "aria-hidden": "true", className: "saas:mt-0.5 saas:size-4 saas:shrink-0" }),
-    /* @__PURE__ */ e.jsx("div", { children: n })
+    /* @__PURE__ */ e.jsx(oa, { "aria-hidden": "true", className: "saas:mt-0.5 saas:size-4 saas:shrink-0" }),
+    /* @__PURE__ */ e.jsx("div", { children: s })
   ] });
 }
-function Y(n, t, i) {
+function q(s, t, i) {
   const l = JSON.stringify(t), [r, o] = N.useState(null);
   return N.useEffect(() => {
-    const d = new AbortController(), x = window.setTimeout(async () => {
+    const d = new AbortController(), h = window.setTimeout(async () => {
       try {
-        const p = document.cookie.split("; ").find((m) => m.startsWith("XSRF-TOKEN="))?.slice(11) ?? "", j = await fetch(n, {
+        const x = document.cookie.split("; ").find((u) => u.startsWith("XSRF-TOKEN="))?.slice(11) ?? "", g = await fetch(s, {
           method: "POST",
           body: l,
           signal: d.signal,
-          headers: { Accept: "application/json", "Content-Type": "application/json", "X-XSRF-TOKEN": decodeURIComponent(p) }
+          headers: { Accept: "application/json", "Content-Type": "application/json", "X-XSRF-TOKEN": decodeURIComponent(x) }
         });
-        o({ body: l, errors: i, impact: j.ok ? { ...await j.json() } : {} });
+        o({ body: l, errors: i, impact: g.ok ? { ...await g.json() } : {} });
       } catch {
         d.signal.aborted || o({ body: l, errors: i, impact: {} });
       }
     }, 250);
     return () => {
-      window.clearTimeout(x), d.abort();
+      window.clearTimeout(h), d.abort();
     };
-  }, [n, l, i]), r?.body === l && r.errors === i ? r.impact : null;
+  }, [s, l, i]), r?.body === l && r.errors === i ? r.impact : null;
 }
-function Oe({ impact: n, labels: t }) {
-  const i = Object.entries(n ?? {});
-  return i.length > 0 ? /* @__PURE__ */ e.jsx(W, { children: s("This goes out of use: :things. Nothing is deleted, and it comes back when there is room.", { things: i.map(([l, r]) => `${t[l] ?? l}: ${r}`).join(", ") }) }) : n === null ? null : /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: s("Nothing goes out of use.") });
+function Fe({ impact: s, labels: t }) {
+  const i = Object.entries(s ?? {});
+  return i.length > 0 ? /* @__PURE__ */ e.jsx(D, { children: a("This goes out of use: :things. Nothing is deleted, and it comes back when there is room.", { things: i.map(([l, r]) => `${t[l] ?? l}: ${r}`).join(", ") }) }) : s === null ? null : /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: a("Nothing goes out of use.") });
 }
-function q(n) {
-  return /^\d+$/.test(n.trim()) ? Number(n) : null;
+function F(s) {
+  return /^\d+$/.test(s.trim()) ? Number(s) : null;
 }
-function z(n) {
-  const [t = 0, i = 1, l = 1] = n.split("-").map(Number);
+function B(s) {
+  const [t = 0, i = 1, l = 1] = s.split("-").map(Number);
   return new Date(t, i - 1, l).toLocaleDateString(document.documentElement.lang || void 0, { day: "numeric", month: "long", year: "numeric" });
 }
-const ns = ({ limits: n, features: t, customers: i }) => ({
-  limits: Object.fromEntries(n.map(({ key: l, value: r }) => [l, { to: r === null ? "unlimited" : "number", value: r === null ? "" : String(r) }])),
-  open: Object.fromEntries(n.filter(({ open: l }) => l !== null).map(({ key: l, open: r }) => [l, r === !0])),
+const da = ({ limits: s, features: t, customers: i }) => ({
+  limits: Object.fromEntries(s.map(({ key: l, value: r }) => [l, { to: r === null ? "unlimited" : "number", value: r === null ? "" : String(r) }])),
+  open: Object.fromEntries(s.filter(({ open: l }) => l !== null).map(({ key: l, open: r }) => [l, r === !0])),
   features: Object.fromEntries(t.map(({ key: l, state: r }) => [l, r])),
   customers: i,
   reason: ""
-}), ts = () => [
-  { key: "create", label: s("Make workspaces"), help: s("Off: customers work in the workspaces they have now.") },
-  { key: "invite", label: s("Invite people"), help: s("Off: open invitations stop working. Who is in a workspace stays in it.") },
-  { key: "transfer", label: s("Transfer a workspace"), help: s("Off: owners cannot offer a workspace to a member, and open offers stop working.") }
+}), ha = () => [
+  { key: "create", label: a("Make workspaces"), help: a("Off: customers work in the workspaces they have now.") },
+  { key: "invite", label: a("Invite people"), help: a("Off: open invitations stop working. Who is in a workspace stays in it.") },
+  { key: "transfer", label: a("Transfer a workspace"), help: a("Off: owners cannot offer a workspace to a member, and open offers stop working.") }
 ];
-function rs(n) {
-  return /* @__PURE__ */ e.jsx(is, { ...n }, n.version);
+function ua(s) {
+  return /* @__PURE__ */ e.jsx(ma, { ...s }, s.version);
 }
-function is(n) {
-  const { version: t, limits: i, features: l, settingsNav: r } = n;
-  a.useBreadcrumbs([{ label: s("Settings"), href: y("settings") }, { label: s("Access") }]);
-  const o = f.useForm(ns(n)), d = o.errors, x = {
+function ma(s) {
+  const { version: t, limits: i, features: l, settingsNav: r } = s;
+  n.useBreadcrumbs([{ label: a("Settings"), href: C("settings") }, { label: a("Access") }]);
+  const o = f.useForm(da(s)), d = o.errors, h = {
     version: t,
-    limits: Object.fromEntries(Object.entries(o.data.limits).map(([c, { to: h, value: w }]) => [c, { to: h, value: q(w) }])),
+    limits: Object.fromEntries(Object.entries(o.data.limits).map(([c, { to: m, value: v }]) => [c, { to: m, value: F(v) }])),
     open: o.data.open,
     features: o.data.features,
     customers: o.data.customers
-  }, p = Y(y("saas/access/impact"), x, o.errors), j = () => {
-    o.transform((c) => ({ ...x, reason: c.reason, confirmed: p })), o.put(y("settings/access"), { preserveScroll: !0 });
+  }, x = q(C("saas/access/impact"), h, o.errors), g = () => {
+    o.transform((c) => ({ ...h, reason: c.reason, confirmed: x })), o.put(C("settings/access"), { preserveScroll: !0 });
   };
-  a.useUnsavedChanges(o.isDirty, j);
-  const m = (c, h) => o.setData("limits", { ...o.data.limits, [c]: { to: "number", value: "", ...o.data.limits[c], ...h } }), u = (c) => p?.[c] ?? 0;
-  return /* @__PURE__ */ e.jsxs(a.SettingsLayout, { items: r, current: "access", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Access") }),
+  n.useUnsavedChanges(o.isDirty, g);
+  const u = (c, m) => o.setData("limits", { ...o.data.limits, [c]: { to: "number", value: "", ...o.data.limits[c], ...m } }), p = (c) => x?.[c] ?? 0;
+  return /* @__PURE__ */ e.jsxs(n.SettingsLayout, { items: r, current: "access", children: [
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Access") }),
     /* @__PURE__ */ e.jsxs("form", { className: "saas:flex saas:flex-col saas:gap-6", onSubmit: (c) => {
-      c.preventDefault(), j();
+      c.preventDefault(), g();
     }, children: [
-      /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Access"), description: s("What every customer may have. A limit set on a customer's own page comes before the one here.") }),
-      /* @__PURE__ */ e.jsxs(a.Card, { children: [
-        /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-          /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Limits for everyone") }),
-          /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("How much one person may have in all the workspaces they own.") })
+      /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Access"), description: a("What every customer may have. A limit set on a customer's own page comes before the one here.") }),
+      /* @__PURE__ */ e.jsxs(n.Card, { children: [
+        /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+          /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Limits for everyone") }),
+          /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("How much one person may have in all the workspaces they own.") })
         ] }),
-        /* @__PURE__ */ e.jsx(a.CardContent, { className: "saas:divide-y saas:divide-border/60", children: i.map(({ key: c, label: h, open: w }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-3 saas:py-5 saas:first:pt-0 saas:last:pb-0", children: [
+        /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:divide-y saas:divide-border/60", children: i.map(({ key: c, label: m, open: v }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-3 saas:py-5 saas:first:pt-0 saas:last:pb-0", children: [
           /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-2", children: [
-            /* @__PURE__ */ e.jsx(a.Label, { htmlFor: `limit-${c}`, children: h }),
+            /* @__PURE__ */ e.jsx(n.Label, { htmlFor: `limit-${c}`, children: m }),
             /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-wrap saas:gap-2", children: [
-              /* @__PURE__ */ e.jsxs(a.Select, { value: o.data.limits[c]?.to, onValueChange: (C) => m(c, { to: C }), children: [
-                /* @__PURE__ */ e.jsx(a.SelectTrigger, { id: `limit-${c}`, className: "saas:w-40", children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-                /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-                  /* @__PURE__ */ e.jsx(a.SelectItem, { value: "number", children: s("A number") }),
-                  /* @__PURE__ */ e.jsx(a.SelectItem, { value: "unlimited", children: s("Unlimited") })
+              /* @__PURE__ */ e.jsxs(n.Select, { value: o.data.limits[c]?.to, onValueChange: (y) => u(c, { to: y }), children: [
+                /* @__PURE__ */ e.jsx(n.SelectTrigger, { id: `limit-${c}`, className: "saas:w-40", children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+                /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+                  /* @__PURE__ */ e.jsx(n.SelectItem, { value: "number", children: a("A number") }),
+                  /* @__PURE__ */ e.jsx(n.SelectItem, { value: "unlimited", children: a("Unlimited") })
                 ] })
               ] }),
               o.data.limits[c]?.to === "number" && /* @__PURE__ */ e.jsx(
-                a.Input,
+                n.Input,
                 {
                   type: "number",
                   min: 0,
@@ -452,394 +461,405 @@ function is(n) {
                   inputMode: "numeric",
                   required: !0,
                   className: "saas:w-28",
-                  "aria-label": s("How many :things", { things: h }),
+                  "aria-label": a("How many :things", { things: m }),
                   value: o.data.limits[c]?.value ?? "",
                   "aria-invalid": d[`limits.${c}.value`] !== void 0,
-                  onChange: (C) => m(c, { value: C.target.value })
+                  onChange: (y) => u(c, { value: y.target.value })
                 }
               )
             ] }),
-            /* @__PURE__ */ e.jsx(D, { message: d[`limits.${c}.to`] ?? d[`limits.${c}.value`] })
+            /* @__PURE__ */ e.jsx(T, { message: d[`limits.${c}.to`] ?? d[`limits.${c}.value`] })
           ] }),
-          u(c) > 0 && /* @__PURE__ */ e.jsx(W, { children: u(c) === 1 ? s("1 person has more in use. The newest go out of use for them, and nothing is deleted.") : s(":count people have more in use. The newest go out of use for them, and nothing is deleted.", { count: u(c) }) }),
-          w !== null && /* @__PURE__ */ e.jsx(
-            ne,
+          p(c) > 0 && /* @__PURE__ */ e.jsx(D, { children: p(c) === 1 ? a("1 person has more in use. The newest go out of use for them, and nothing is deleted.") : a(":count people have more in use. The newest go out of use for them, and nothing is deleted.", { count: p(c) }) }),
+          v !== null && /* @__PURE__ */ e.jsx(
+            X,
             {
               id: `open-${c}`,
-              label: s("New ones can be added"),
-              help: s("Off closes this for everyone. What is there already stays in use."),
+              label: a("New ones can be added"),
+              help: a("Off closes this for everyone. What is there already stays in use."),
               checked: o.data.open[c] === !0,
-              onChange: (C) => o.setData("open", { ...o.data.open, [c]: C })
+              onChange: (y) => o.setData("open", { ...o.data.open, [c]: y })
             }
           )
         ] }, c)) })
       ] }),
-      /* @__PURE__ */ e.jsxs(a.Card, { children: [
-        /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-          /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("What customers can do themselves") }),
-          /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("What is there stays, and staff can still make changes.") })
+      /* @__PURE__ */ e.jsxs(n.Card, { children: [
+        /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+          /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("What customers can do themselves") }),
+          /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("What is there stays, and staff can still make changes.") })
         ] }),
-        /* @__PURE__ */ e.jsx(a.CardContent, { className: "saas:grid saas:gap-5", children: ts().map(({ key: c, label: h, help: w }) => /* @__PURE__ */ e.jsx(
-          ne,
+        /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:grid saas:gap-5", children: ha().map(({ key: c, label: m, help: v }) => /* @__PURE__ */ e.jsx(
+          X,
           {
             id: `customers-${c}`,
-            label: h,
-            help: w,
+            label: m,
+            help: v,
             checked: o.data.customers[c] === !0,
-            onChange: (C) => o.setData("customers", { ...o.data.customers, [c]: C })
+            onChange: (y) => o.setData("customers", { ...o.data.customers, [c]: y })
           },
           c
         )) })
       ] }),
-      l.length > 0 && /* @__PURE__ */ e.jsxs(a.Card, { children: [
-        /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-          /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Features") }),
-          /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("A feature that is off for everyone is also off for customers who were given it.") })
+      l.length > 0 && /* @__PURE__ */ e.jsxs(n.Card, { children: [
+        /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+          /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Features") }),
+          /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("A feature that is off for everyone is also off for customers who were given it.") })
         ] }),
-        /* @__PURE__ */ e.jsx(a.CardContent, { className: "saas:divide-y saas:divide-border/60", children: l.map(({ key: c, label: h }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-3 saas:py-5 saas:first:pt-0 saas:last:pb-0", children: [
+        /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:divide-y saas:divide-border/60", children: l.map(({ key: c, label: m }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-3 saas:py-5 saas:first:pt-0 saas:last:pb-0", children: [
           /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-2", children: [
-            /* @__PURE__ */ e.jsx(a.Label, { htmlFor: `feature-${c}`, children: h }),
-            /* @__PURE__ */ e.jsxs(a.Select, { value: o.data.features[c], onValueChange: (w) => o.setData("features", { ...o.data.features, [c]: w }), children: [
-              /* @__PURE__ */ e.jsx(a.SelectTrigger, { id: `feature-${c}`, className: "saas:w-full saas:sm:w-72", children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-              /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "everyone", children: s("Everyone has it") }),
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "own", children: s("Only customers who were given it") }),
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "off", children: s("Off for everyone") })
+            /* @__PURE__ */ e.jsx(n.Label, { htmlFor: `feature-${c}`, children: m }),
+            /* @__PURE__ */ e.jsxs(n.Select, { value: o.data.features[c], onValueChange: (v) => o.setData("features", { ...o.data.features, [c]: v }), children: [
+              /* @__PURE__ */ e.jsx(n.SelectTrigger, { id: `feature-${c}`, className: "saas:w-full saas:sm:w-72", children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+              /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "everyone", children: a("Everyone has it") }),
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "own", children: a("Only customers who were given it") }),
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "off", children: a("Off for everyone") })
               ] })
             ] }),
-            /* @__PURE__ */ e.jsx(D, { message: d[`features.${c}`] })
+            /* @__PURE__ */ e.jsx(T, { message: d[`features.${c}`] })
           ] }),
-          u(c) > 0 && /* @__PURE__ */ e.jsx(W, { children: u(c) === 1 ? s("1 person loses it.") : s(":count people lose it.", { count: u(c) }) })
+          p(c) > 0 && /* @__PURE__ */ e.jsx(D, { children: p(c) === 1 ? a("1 person loses it.") : a(":count people lose it.", { count: p(c) }) })
         ] }, c)) })
       ] }),
-      /* @__PURE__ */ e.jsx(a.Card, { children: /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:grid saas:gap-4", children: [
-        /* @__PURE__ */ e.jsx(R, { value: o.data.reason, onChange: (c) => o.setData("reason", c), error: d.reason }),
-        /* @__PURE__ */ e.jsx(D, { message: d.confirmed ?? d.version }),
-        /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: o.processing || p === null, children: s("Save") }) })
+      /* @__PURE__ */ e.jsx(n.Card, { children: /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-4", children: [
+        /* @__PURE__ */ e.jsx(_, { value: o.data.reason, onChange: (c) => o.setData("reason", c), error: d.reason }),
+        /* @__PURE__ */ e.jsx(T, { message: d.confirmed ?? d.version }),
+        /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: o.processing || x === null, children: a("Save") }) })
       ] }) })
     ] })
   ] });
 }
-function ne({ id: n, label: t, help: i, checked: l, onChange: r }) {
-  return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-start saas:gap-3", children: [
-    /* @__PURE__ */ e.jsx(a.Switch, { id: n, checked: l, onCheckedChange: r }),
-    /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-0.5", children: [
-      /* @__PURE__ */ e.jsx(a.Label, { htmlFor: n, className: "saas:font-normal", children: t }),
-      /* @__PURE__ */ e.jsx("p", { className: "saas:text-[13px] saas:text-muted-foreground", children: i })
-    ] })
-  ] });
-}
-function $({ list: n, columns: t, empty: i }) {
+function P({ list: s, columns: t, empty: i }) {
   return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-    /* @__PURE__ */ e.jsxs(a.Table, { children: [
-      /* @__PURE__ */ e.jsx(a.TableHeader, { className: "saas:bg-muted/60 saas:max-lg:hidden", children: /* @__PURE__ */ e.jsx(a.TableRow, { children: t.map((l) => /* @__PURE__ */ e.jsx(a.TableHead, { className: "saas:first:pl-6 saas:last:pr-6", children: l.action ? /* @__PURE__ */ e.jsx("span", { className: "saas:sr-only", children: l.label }) : l.label }, l.label)) }) }),
-      /* @__PURE__ */ e.jsxs(a.TableBody, { className: "saas:max-lg:block", children: [
-        n.rows.map((l) => /* @__PURE__ */ e.jsx(a.TableRow, { className: "saas:max-lg:grid saas:max-lg:grid-cols-[minmax(0,1fr)_auto] saas:max-lg:gap-1.5 saas:max-lg:px-6 saas:max-lg:py-3", children: t.map((r, o) => {
+    /* @__PURE__ */ e.jsxs(n.Table, { children: [
+      /* @__PURE__ */ e.jsx(n.TableHeader, { className: "saas:bg-muted/60 saas:max-lg:hidden", children: /* @__PURE__ */ e.jsx(n.TableRow, { children: t.map((l) => /* @__PURE__ */ e.jsx(n.TableHead, { className: "saas:first:pl-6 saas:last:pr-6", children: l.action ? /* @__PURE__ */ e.jsx("span", { className: "saas:sr-only", children: l.label }) : l.label }, l.label)) }) }),
+      /* @__PURE__ */ e.jsxs(n.TableBody, { className: "saas:max-lg:block", children: [
+        s.rows.map((l) => /* @__PURE__ */ e.jsx(n.TableRow, { className: "saas:max-lg:grid saas:max-lg:grid-cols-[minmax(0,1fr)_auto] saas:max-lg:gap-1.5 saas:max-lg:px-6 saas:max-lg:py-3", children: t.map((r, o) => {
           const d = o > 0 && !r.action;
-          return /* @__PURE__ */ e.jsxs(a.TableCell, { className: d ? "saas:lg:last:pr-6 saas:max-lg:col-span-2 saas:max-lg:row-auto saas:max-lg:flex saas:max-lg:items-baseline saas:max-lg:justify-between saas:max-lg:gap-3 saas:max-lg:p-0! saas:max-lg:text-right saas:max-lg:text-[0.8125rem] saas:max-lg:whitespace-normal" : `saas:max-lg:row-start-1 saas:max-lg:block saas:max-lg:p-0! saas:lg:first:pl-6 saas:lg:last:pr-6 saas:max-lg:whitespace-normal ${r.action ? "saas:text-right" : "saas:max-lg:col-start-1"}`, children: [
+          return /* @__PURE__ */ e.jsxs(n.TableCell, { className: d ? "saas:lg:last:pr-6 saas:max-lg:col-span-2 saas:max-lg:row-auto saas:max-lg:flex saas:max-lg:items-baseline saas:max-lg:justify-between saas:max-lg:gap-3 saas:max-lg:p-0! saas:max-lg:text-right saas:max-lg:text-[0.8125rem] saas:max-lg:whitespace-normal" : `saas:max-lg:row-start-1 saas:max-lg:block saas:max-lg:p-0! saas:lg:first:pl-6 saas:lg:last:pr-6 saas:max-lg:whitespace-normal ${r.action ? "saas:text-right" : "saas:max-lg:col-start-1"}`, children: [
             d && /* @__PURE__ */ e.jsx("span", { className: "saas:shrink-0 saas:text-muted-foreground saas:lg:hidden", children: r.label }),
             /* @__PURE__ */ e.jsx("div", { className: "saas:min-w-0 saas:[overflow-wrap:anywhere]", children: r.cell(l) })
           ] }, r.label);
         }) }, l.id)),
-        n.rows.length === 0 && /* @__PURE__ */ e.jsx(a.TableRow, { className: "saas:max-lg:block", children: /* @__PURE__ */ e.jsx(a.TableCell, { colSpan: t.length, className: "saas:h-24 saas:text-center saas:whitespace-normal saas:text-muted-foreground saas:max-lg:block saas:max-lg:h-auto saas:max-lg:py-8", children: i }) })
+        s.rows.length === 0 && /* @__PURE__ */ e.jsx(n.TableRow, { className: "saas:max-lg:block", children: /* @__PURE__ */ e.jsx(n.TableCell, { colSpan: t.length, className: "saas:h-24 saas:text-center saas:whitespace-normal saas:text-muted-foreground saas:max-lg:block saas:max-lg:h-auto saas:max-lg:py-8", children: i }) })
       ] })
     ] }),
-    n.pages > 1 && /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-center saas:justify-between saas:gap-4 saas:border-t saas:border-border saas:px-6 saas:py-3 saas:text-sm saas:text-muted-foreground", children: [
-      /* @__PURE__ */ e.jsx("span", { children: s(":count in total", { count: n.total }) }),
+    s.pages > 1 && /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-center saas:justify-between saas:gap-4 saas:border-t saas:border-border saas:px-6 saas:py-3 saas:text-sm saas:text-muted-foreground", children: [
+      /* @__PURE__ */ e.jsx("span", { children: a(":count in total", { count: s.total }) }),
       /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-center saas:gap-2", children: [
-        /* @__PURE__ */ e.jsx("span", { children: s("Page :page of :pages", { page: n.page, pages: n.pages }) }),
-        /* @__PURE__ */ e.jsx(te, { href: n.previous, label: s("Previous page"), children: /* @__PURE__ */ e.jsx(Ge, {}) }),
-        /* @__PURE__ */ e.jsx(te, { href: n.next, label: s("Next page"), children: /* @__PURE__ */ e.jsx(be, {}) })
+        /* @__PURE__ */ e.jsx("span", { children: a("Page :page of :pages", { page: s.page, pages: s.pages }) }),
+        /* @__PURE__ */ e.jsx(oe, { href: s.previous, label: a("Previous page"), children: /* @__PURE__ */ e.jsx(ta, {}) }),
+        /* @__PURE__ */ e.jsx(oe, { href: s.next, label: a("Next page"), children: /* @__PURE__ */ e.jsx(Ce, {}) })
       ] })
     ] })
   ] });
 }
-function te({ href: n, label: t, children: i }) {
-  return n === null ? /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", size: "icon", className: "saas:size-8", disabled: !0, "aria-label": t, children: i }) : /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", size: "icon", className: "saas:size-8", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: n, preserveScroll: !0, "aria-label": t, children: i }) });
+function oe({ href: s, label: t, children: i }) {
+  return s === null ? /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", size: "icon", className: "saas:size-8", disabled: !0, "aria-label": t, children: i }) : /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", size: "icon", className: "saas:size-8", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: s, preserveScroll: !0, "aria-label": t, children: i }) });
 }
-function B({ active: n, state: t }) {
-  return /* @__PURE__ */ e.jsx(a.Badge, { variant: n ? "success" : "warning", className: "saas:max-w-full saas:whitespace-normal", children: t });
+function A({ active: s, state: t }) {
+  return /* @__PURE__ */ e.jsx(n.Badge, { variant: s ? "success" : "warning", className: "saas:max-w-full saas:whitespace-normal", children: t });
 }
-function Q(n) {
-  return n.length === 0 ? s("The same as everyone") : n.map(({ label: t, feature: i, value: l }) => `${t}: ${i ? M(l === 1) : A(l)}`).join(", ");
+function se(s) {
+  return s.length === 0 ? a("The same as everyone") : s.map(({ label: t, feature: i, value: l }) => `${t}: ${i ? z(l === 1) : L(l)}`).join(", ");
 }
-const A = (n) => n === null ? s("Unlimited") : String(n), M = (n) => s(n ? "On" : "Off");
-function E({ total: n, inUse: t }) {
-  return n === t ? String(n) : s(":used of :total in use", { used: t, total: n });
+const G = (s, t) => new Intl.NumberFormat(document.documentElement.lang || void 0, { style: "currency", currency: t, maximumFractionDigits: 0 }).format(s), L = (s) => s === null ? a("Unlimited") : String(s), z = (s) => a(s ? "On" : "Off");
+function U({ total: s, inUse: t }) {
+  return s === t ? String(s) : a(":used of :total in use", { used: t, total: s });
 }
-function H(n) {
-  switch (n) {
+function H(s) {
+  switch (s) {
     case "owner":
-      return s("Owner");
+      return a("Owner");
     case "admin":
-      return s("Workspace admin");
+      return a("Workspace admin");
     default:
-      return s("Member");
+      return a("Member");
   }
 }
-function ls({ query: n, entities: t, customers: i }) {
-  a.useBreadcrumbs([{ label: s("Customers") }]);
+function xa({ query: s, entities: t, customers: i }) {
+  n.useBreadcrumbs([{ label: a("Customers") }]);
   const l = (r) => {
-    const o = { ...n, ...r };
-    f.router.get(y("saas/customers"), { ...o.search && { search: o.search }, ...o.own && { own: 1 } }, { preserveState: !0, replace: !0 });
+    const o = { ...s, ...r };
+    f.router.get(C("saas/customers"), { ...o.search && { search: o.search }, ...o.own && { own: 1 } }, { preserveState: !0, replace: !0 });
   };
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Customers") }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Customers"), description: s("Everyone with an account who is not staff, what they have, and what they may have.") }),
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Customers") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Customers"), description: a("Everyone with an account who is not staff, what they have, and what they may have.") }),
     /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-wrap saas:items-center saas:gap-2", children: [
-      /* @__PURE__ */ e.jsx(a.SearchInput, { value: n.search, onSearch: (r) => l({ search: r }), placeholder: s("Search by name or email…") }),
-      /* @__PURE__ */ e.jsxs(a.Select, { value: n.own ? "own" : "all", onValueChange: (r) => l({ own: r === "own" }), children: [
-        /* @__PURE__ */ e.jsx(a.SelectTrigger, { className: "saas:w-56", "aria-label": s("Limits"), children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-        /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "all", children: s("All customers") }),
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "own", children: s("With limits set by staff") })
+      /* @__PURE__ */ e.jsx(n.SearchInput, { value: s.search, onSearch: (r) => l({ search: r }), placeholder: a("Search by name or email…") }),
+      /* @__PURE__ */ e.jsxs(n.Select, { value: s.own ? "own" : "all", onValueChange: (r) => l({ own: r === "own" }), children: [
+        /* @__PURE__ */ e.jsx(n.SelectTrigger, { className: "saas:w-56", "aria-label": a("Limits"), children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+        /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "all", children: a("All customers") }),
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "own", children: a("With limits set by staff") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ e.jsx(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx($, { list: i, empty: n.search || n.own ? s("No customer matches this.") : s("No customers yet. They appear here once they have an account."), columns: [
+    /* @__PURE__ */ e.jsx(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx(P, { list: i, empty: s.search || s.own ? a("No customer matches this.") : a("No customers yet. They appear here once they have an account."), columns: [
       {
-        label: s("Customer"),
+        label: a("Customer"),
         cell: (r) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-          /* @__PURE__ */ e.jsx(f.Link, { href: y(`saas/customers/${r.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: r.name }),
+          /* @__PURE__ */ e.jsx(f.Link, { href: C(`saas/customers/${r.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: r.name }),
           r.email !== r.name && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: r.email })
         ] })
       },
-      { label: s("Plan"), cell: (r) => r.plan ?? /* @__PURE__ */ e.jsx("span", { className: "saas:text-muted-foreground", children: s("None") }) },
-      { label: s("Workspaces they own"), cell: (r) => r.workspaces },
-      ...t.map((r) => ({ label: r.label, cell: (o) => E(o.usage[r.key] ?? { total: 0, inUse: 0 }) })),
-      { label: s("Limits"), cell: (r) => r.own ? /* @__PURE__ */ e.jsx(a.Badge, { variant: "outline", children: s("Set by staff") }) : /* @__PURE__ */ e.jsx("span", { className: "saas:text-muted-foreground", children: r.plan ? s("By their plan") : s("Same as everyone") }) }
+      { label: a("Plan"), cell: (r) => r.plan ?? /* @__PURE__ */ e.jsx("span", { className: "saas:text-muted-foreground", children: a("None") }) },
+      { label: a("Workspaces they own"), cell: (r) => r.workspaces },
+      ...t.map((r) => ({ label: r.label, cell: (o) => U(o.usage[r.key] ?? { total: 0, inUse: 0 }) })),
+      { label: a("Limits"), cell: (r) => r.own ? /* @__PURE__ */ e.jsx(n.Badge, { variant: "outline", children: a("Set by staff") }) : /* @__PURE__ */ e.jsx("span", { className: "saas:text-muted-foreground", children: r.plan ? a("By their plan") : a("Same as everyone") }) }
     ] }) })
   ] });
 }
-const Be = (n) => s(n === "year" ? "By the year" : "By the month");
-function V(n) {
-  switch (n) {
+const Ae = (s) => a(s === "year" ? "By the year" : "By the month");
+function K(s) {
+  switch (s) {
     case "active":
-      return { label: s("Running"), variant: "success" };
+      return { label: a("Running"), variant: "success" };
     case "trialing":
-      return { label: s("On trial"), variant: "success" };
+      return { label: a("On trial"), variant: "success" };
     case "grace":
-      return { label: s("In grace"), variant: "warning" };
+      return { label: a("In grace"), variant: "warning" };
     default:
-      return { label: s("Ended"), variant: "secondary" };
+      return { label: a("Ended"), variant: "secondary" };
   }
 }
-function L({ label: n, value: t, action: i, children: l }) {
+function R({ label: s, value: t, action: i, children: l }) {
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-start saas:justify-between saas:gap-4 saas:py-4 saas:first:pt-0 saas:last:pb-0", children: [
     /* @__PURE__ */ e.jsxs("div", { className: "saas:min-w-0 saas:space-y-1 saas:text-sm", children: [
-      /* @__PURE__ */ e.jsx("h3", { className: "saas:font-medium", children: n }),
+      /* @__PURE__ */ e.jsx("h3", { className: "saas:font-medium", children: s }),
       /* @__PURE__ */ e.jsx("div", { className: "saas:[overflow-wrap:anywhere]", children: t }),
       l && /* @__PURE__ */ e.jsx("div", { className: "saas:text-[13px] saas:text-muted-foreground saas:[overflow-wrap:anywhere]", children: l })
     ] }),
     i
   ] });
 }
-function _({ shown: n, name: t, onClick: i }) {
-  return n ? /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", size: "sm", "aria-label": s("Change :name", { name: t }), onClick: i, children: s("Change") }) : null;
+function Y({ shown: s, name: t, label: i = a("Change"), onClick: l }) {
+  return s ? /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", size: "sm", "aria-label": t, onClick: l, children: i }) : null;
 }
-function ee({ own: n, said: t }) {
-  const i = { said: t, until: n.until ? z(n.until) : "", by: n.by ?? s("the system"), on: n.on ? z(n.on) : "" };
+function ne({ own: s, said: t }) {
+  const i = { said: t, until: s.until ? B(s.until) : "", by: s.by ?? a("the system"), on: s.on ? B(s.on) : "" };
   return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-    /* @__PURE__ */ e.jsx("p", { children: n.until ? s("Set to :said until :until, by :by on :on.", i) : s("Set to :said with no end date, by :by on :on.", i) }),
-    /* @__PURE__ */ e.jsx("p", { children: s("Reason: :reason", { reason: n.reason }) })
+    /* @__PURE__ */ e.jsx("p", { children: s.until ? a("Set to :said until :until, by :by on :on.", i) : a("Set to :said with no end date, by :by on :on.", i) }),
+    /* @__PURE__ */ e.jsx("p", { children: a("Reason: :reason", { reason: s.reason }) })
   ] });
 }
-function os({ plan: n, products: t, grace: i, may: l, self: r, onChange: o, onGrace: d }) {
-  const x = n !== null && n.status !== "ended", p = l.plan && !t.some((m) => m.active), j = V(n?.status ?? "");
-  return /* @__PURE__ */ e.jsxs(a.Card, { children: [
-    /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Plan") }),
-      /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("What they have for all the workspaces they own.") })
+function pa({ plan: s, off: t, products: i, grace: l, may: r, self: o, onChange: d, onGrace: h }) {
+  const x = (c) => r[c] && !o && !t, g = te(s), u = r.plan && !i.some((c) => c.active), p = K(s?.status ?? "");
+  return /* @__PURE__ */ e.jsxs(n.Card, { children: [
+    /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Plan") }),
+      /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("What they have for all the workspaces they own.") })
     ] }),
-    /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:divide-y saas:divide-border/60", children: [
+    /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:divide-y saas:divide-border/60", children: [
+      t && /* @__PURE__ */ e.jsx("p", { className: "saas:pb-4 saas:text-sm saas:text-muted-foreground", children: a("Plans are off. What somebody has stays as it is, and nothing about it can be changed. Turn them on under Settings → Plan rules.") }),
       /* @__PURE__ */ e.jsx(
-        L,
+        R,
         {
-          label: s("Plan"),
-          value: n ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-            n.name,
+          label: a("Plan"),
+          value: s ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+            s.name,
             /* @__PURE__ */ e.jsxs("span", { className: "saas:text-muted-foreground", children: [
               " · ",
-              Be(n.interval)
+              Ae(s.interval)
             ] })
-          ] }) : s("None"),
-          action: /* @__PURE__ */ e.jsx(_, { shown: l.plan && !r && !p, name: s("Plan"), onClick: () => o("plan") }),
-          children: p ? s("There is no plan to give yet. Make one on the Plans page.") : !x && s("They have what everyone has.")
+          ] }) : a("None"),
+          action: /* @__PURE__ */ e.jsx(Y, { shown: x("plan") && !u, name: Le(s), label: te(s) ? void 0 : a("Give a plan"), onClick: () => d("plan") }),
+          children: u ? a("There is no plan to give yet. Make one on the Plans page.") : !g && a("They have what everyone has.")
         }
       ),
-      n && /* @__PURE__ */ e.jsx(L, { label: s("Status"), value: /* @__PURE__ */ e.jsx(a.Badge, { variant: j.variant, children: j.label }), action: /* @__PURE__ */ e.jsx(_, { shown: l.status && !r, name: s("Status"), onClick: () => o("status") }), children: n.status === "grace" && s("The period is over. They keep what they have until the grace ends.") }),
-      n && x && /* @__PURE__ */ e.jsx(
-        L,
+      s && /* @__PURE__ */ e.jsx(R, { label: a("Status"), value: /* @__PURE__ */ e.jsx(n.Badge, { variant: p.variant, children: p.label }), action: /* @__PURE__ */ e.jsx(Y, { shown: x("status"), name: V(a("Status")), onClick: () => d("status") }), children: s.status === "grace" && a("The period is over. They keep what they have until the grace ends.") }),
+      s && g && /* @__PURE__ */ e.jsxs(
+        R,
         {
-          label: n.status === "grace" ? s("End of grace") : s("End date"),
-          value: se(n) === null ? s("No end date") : z(se(n) ?? ""),
-          action: /* @__PURE__ */ e.jsx(_, { shown: l.dates && !r, name: s("End date"), onClick: () => o("dates") }),
-          children: n.status === "grace" ? n.end && s("The period ended on :day.", { day: z(n.end) }) : n.status === "active" && n.end && (i.days > 0 ? s("Then the days of grace begin.") : s("Then the plan ends."))
+          label: s.status === "grace" ? a("End of grace") : a("End date"),
+          value: re(s) === null ? a("No end date") : B(re(s) ?? ""),
+          action: /* @__PURE__ */ e.jsx(Y, { shown: x("dates"), name: V(a("End date")), onClick: () => d("dates") }),
+          children: [
+            s.status === "grace" && s.end && `${a("The period ended on :day.", { day: B(s.end) })} `,
+            s.cancelled && `${a("Cancelled by the customer.")} `,
+            ga(s)
+          ]
         }
       ),
-      /* @__PURE__ */ e.jsx(L, { label: s("Days of grace"), value: String(i.days), action: /* @__PURE__ */ e.jsx(_, { shown: l.grace && !r, name: s("Days of grace"), onClick: d }), children: i.own ? /* @__PURE__ */ e.jsx(ee, { own: i.own, said: String(i.own.value) }) : s("Same as everyone") })
+      /* @__PURE__ */ e.jsx(R, { label: a("Days of grace"), value: String(l.days), action: /* @__PURE__ */ e.jsx(Y, { shown: r.grace && !o, name: V(a("Days of grace")), onClick: h }), children: l.own ? /* @__PURE__ */ e.jsx(ne, { own: l.own, said: String(l.own.value) }) : a("Same as everyone") })
     ] })
   ] });
 }
-const se = (n) => n?.status === "grace" ? n.graceEnd : n?.end ?? null;
-function cs({ what: n, customer: t, plan: i, version: l, products: r, suggested: o, labels: d, onClose: x }) {
-  const p = r.filter((b) => b.active), j = p.find((b) => b.id === i?.next) ?? p[0], m = y(`saas/customers/${t.id}/plan/${n}`), u = f.useForm({
-    product: j?.id ?? 0,
-    interval: j?.intervals.find((b) => b === i?.interval) ?? j?.intervals[0] ?? "",
+const V = (s) => a("Change :name", { name: s }), te = (s) => s !== null && s.status !== "ended", Le = (s) => te(s) ? V(a("Plan")) : a("Give a plan");
+function ga({ then: s, chosen: t }) {
+  switch (s) {
+    case "same":
+      return a("Then the next period begins by itself, since it costs nothing.");
+    case "next":
+      return a("Then they get what they chose: :plan.", { plan: t ?? "" });
+    case "grace":
+      return a("Then the days of grace begin.");
+    case "end":
+      return a("Then the plan ends.");
+    default:
+      return null;
+  }
+}
+const re = (s) => s?.status === "grace" ? s.graceEnd : s?.end ?? null;
+function fa({ what: s, customer: t, plan: i, version: l, products: r, suggested: o, labels: d, onClose: h }) {
+  const x = r.filter((w) => w.active), g = x.find((w) => w.id === i?.next) ?? x[0], u = C(`saas/customers/${t.id}/plan/${s}`), p = f.useForm({
+    product: g?.id ?? 0,
+    interval: g?.intervals.find((w) => w === i?.interval) ?? g?.intervals[0] ?? "",
     forever: !1,
     to: i?.status === "active" ? "ended" : "active",
-    until: n === "dates" && se(i) || o,
+    until: s === "dates" && re(i) || o,
     reason: ""
-  }), { data: c } = u, h = u.errors, w = n === "plan" ? { product: c.product, interval: c.interval, forever: c.forever } : n === "status" ? { to: c.to } : { until: c.until }, C = Y(`${m}/impact`, w, u.errors), g = p.find((b) => b.id === c.product), I = r.find((b) => b.id === i?.next), v = n === "plan" ? s("Plan") : n === "status" ? s("Status") : i?.status === "grace" ? s("End of grace") : s("End date"), K = (b) => {
-    const P = p.find((O) => O.id === b)?.intervals ?? [];
-    u.setData((O) => ({ ...O, product: b, interval: P.includes(O.interval) ? O.interval : P[0] ?? "" }));
-  }, X = (b) => {
-    b.preventDefault(), u.transform(({ reason: P }) => ({ ...w, version: l, reason: P, confirmed: C })), u.post(m, { preserveScroll: !0, onSuccess: x });
+  }), { data: c } = p, m = p.errors, v = s === "plan" ? { product: c.product, interval: c.interval, forever: c.forever } : s === "status" ? { to: c.to } : { until: c.until }, y = q(`${u}/impact`, v, p.errors), j = x.find((w) => w.id === c.product), S = r.find((w) => w.id === i?.next), O = s === "plan" ? a("Plan") : s === "status" ? a("Status") : i?.status === "grace" ? a("End of grace") : a("End date"), b = (w) => {
+    const M = x.find((W) => W.id === w)?.intervals ?? [];
+    p.setData((W) => ({ ...W, product: w, interval: M.includes(W.interval) ? W.interval : M[0] ?? "" }));
+  }, J = (w) => {
+    w.preventDefault(), p.transform(({ reason: M }) => ({ ...v, version: l, reason: M, confirmed: y })), p.post(u, { preserveScroll: !0, onSuccess: h });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (b) => b || x(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { className: "saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto", children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Change :name", { name: v }) }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: i ? s("For :customer. Now: :state.", { customer: t.name, state: `${i.name} (${V(i.status).label})` }) : s("For :customer, who has no plan now.", { customer: t.name }) })
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (w) => w || h(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { className: "saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto", children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: s === "plan" ? Le(i) : V(O) }),
+      /* @__PURE__ */ e.jsx(n.DialogDescription, { children: i ? a("For :customer. Now: :state.", { customer: t.name, state: `${i.name} (${K(i.status).label})` }) : a("For :customer, who has no plan now.", { customer: t.name }) })
     ] }),
-    /* @__PURE__ */ e.jsxs("form", { onSubmit: X, className: "saas:grid saas:gap-4", children: [
-      n === "plan" && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx(S, { id: "product", label: s("Plan"), error: h.product, help: g && s("Includes: :things. The rest is the same as for everyone.", { things: Q(g.includes) }), children: /* @__PURE__ */ e.jsx(G, { id: "product", value: String(c.product), onChange: (b) => K(Number(b)), options: p.map((b) => [String(b.id), b.name]) }) }),
-        /* @__PURE__ */ e.jsxs(S, { id: "interval", label: s("Period"), error: h.interval, help: c.forever ? s("It stays until staff change it.") : s("It starts now, in place of what they have."), children: [
-          !c.forever && /* @__PURE__ */ e.jsx(G, { id: "interval", value: c.interval, onChange: (b) => u.setData("interval", b), options: (g?.intervals ?? []).map((b) => [b, Be(b)]) }),
-          /* @__PURE__ */ e.jsx(re, { checked: c.forever, onChange: (b) => u.setData("forever", b) })
+    /* @__PURE__ */ e.jsxs("form", { onSubmit: J, className: "saas:grid saas:gap-4", children: [
+      s === "plan" && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+        /* @__PURE__ */ e.jsx(k, { id: "product", label: a("Plan"), error: m.product, help: j && a("Includes: :things. The rest is the same as for everyone.", { things: se(j.includes) }), children: /* @__PURE__ */ e.jsx(ee, { id: "product", value: String(c.product), onChange: (w) => b(Number(w)), options: x.map((w) => [String(w.id), w.name]) }) }),
+        /* @__PURE__ */ e.jsxs(k, { id: "interval", label: a("Period"), error: m.interval, help: c.forever ? a("It stays until staff change it.") : a("It starts now, in place of what they have."), children: [
+          !c.forever && /* @__PURE__ */ e.jsx(ee, { id: "interval", value: c.interval, onChange: (w) => p.setData("interval", w), options: (j?.intervals ?? []).map((w) => [w, Ae(w)]) }),
+          /* @__PURE__ */ e.jsx(ce, { checked: c.forever, onChange: (w) => p.setData("forever", w) })
         ] })
       ] }),
-      n === "status" && /* @__PURE__ */ e.jsx(
-        S,
+      s === "status" && /* @__PURE__ */ e.jsx(
+        k,
         {
           id: "to",
-          label: s("Set to"),
-          error: h.to,
-          help: c.to === "ended" ? s("They have what everyone has from now on.") : I && s("A new period begins, with what :plan includes now: :things.", { plan: I.name, things: Q(I.includes) }),
-          children: /* @__PURE__ */ e.jsx(G, { id: "to", value: c.to, onChange: (b) => u.setData("to", b), options: [
-            ...i?.status === "active" ? [] : [["active", V("active").label]],
-            ...i?.status === "ended" ? [] : [["ended", V("ended").label]]
+          label: a("Set to"),
+          error: m.to,
+          help: c.to === "ended" ? a("They have what everyone has from now on.") : S && a("A new period begins, with what :plan includes now: :things.", { plan: S.name, things: se(S.includes) }),
+          children: /* @__PURE__ */ e.jsx(ee, { id: "to", value: c.to, onChange: (w) => p.setData("to", w), options: [
+            ...i?.status === "active" ? [] : [["active", K("active").label]],
+            ...i?.status === "ended" ? [] : [["ended", K("ended").label]]
           ] })
         }
       ),
-      n === "dates" && /* @__PURE__ */ e.jsxs(S, { id: "until", label: s("Last day"), error: h.until, children: [
-        c.until !== null && /* @__PURE__ */ e.jsx(a.DatePicker, { id: "until", value: c.until, invalid: h.until !== void 0, onChange: (b) => u.setData("until", b ?? o) }),
-        i?.status === "active" && /* @__PURE__ */ e.jsx(re, { checked: c.until === null, onChange: (b) => u.setData("until", b ? null : i.end ?? o) })
+      s === "dates" && /* @__PURE__ */ e.jsxs(k, { id: "until", label: a("Last day"), error: m.until, children: [
+        c.until !== null && /* @__PURE__ */ e.jsx(n.DatePicker, { id: "until", value: c.until, invalid: m.until !== void 0, onChange: (w) => p.setData("until", w ?? o) }),
+        i?.status === "active" && /* @__PURE__ */ e.jsx(ce, { checked: c.until === null, onChange: (w) => p.setData("until", w ? null : i.end ?? o) })
       ] }),
-      /* @__PURE__ */ e.jsx(Oe, { impact: C, labels: d }),
-      /* @__PURE__ */ e.jsx(R, { value: c.reason, onChange: (b) => u.setData("reason", b), error: h.reason }),
-      /* @__PURE__ */ e.jsx(D, { message: h.confirmed ?? (n === "status" ? void 0 : h.to) }),
-      /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-        /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: x, children: s("Cancel") }),
-        /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: u.processing || C === null, children: s("Save") })
+      /* @__PURE__ */ e.jsx(Fe, { impact: y, labels: d }),
+      /* @__PURE__ */ e.jsx(_, { value: c.reason, onChange: (w) => p.setData("reason", w), error: m.reason }),
+      /* @__PURE__ */ e.jsx(T, { message: m.confirmed ?? (s === "status" ? void 0 : m.to) }),
+      /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+        /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: h, children: a("Cancel") }),
+        /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: p.processing || y === null, children: a("Save") })
       ] })
     ] })
   ] }) });
 }
-function G({ id: n, value: t, options: i, onChange: l }) {
-  return /* @__PURE__ */ e.jsxs(a.Select, { value: t, onValueChange: l, children: [
-    /* @__PURE__ */ e.jsx(a.SelectTrigger, { id: n, className: "saas:w-full", children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-    /* @__PURE__ */ e.jsx(a.SelectContent, { children: i.map(([r, o]) => /* @__PURE__ */ e.jsx(a.SelectItem, { value: r, children: o }, r)) })
+function ee({ id: s, value: t, options: i, onChange: l }) {
+  return /* @__PURE__ */ e.jsxs(n.Select, { value: t, onValueChange: l, children: [
+    /* @__PURE__ */ e.jsx(n.SelectTrigger, { id: s, className: "saas:w-full", children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+    /* @__PURE__ */ e.jsx(n.SelectContent, { children: i.map(([r, o]) => /* @__PURE__ */ e.jsx(n.SelectItem, { value: r, children: o }, r)) })
   ] });
 }
-function re({ checked: n, onChange: t }) {
+function ce({ checked: s, onChange: t }) {
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-center saas:gap-2", children: [
-    /* @__PURE__ */ e.jsx(a.Checkbox, { id: "no-end", checked: n, onCheckedChange: t }),
-    /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "no-end", className: "saas:font-normal", children: s("No end date") })
+    /* @__PURE__ */ e.jsx(n.Checkbox, { id: "no-end", checked: s, onCheckedChange: t }),
+    /* @__PURE__ */ e.jsx(n.Label, { htmlFor: "no-end", className: "saas:font-normal", children: a("No end date") })
   ] });
 }
-function ds({ customer: n, plan: t, version: i, products: l, grace: r, limits: o, features: d, suggested: x, workspaces: p, may: j, self: m }) {
-  a.useBreadcrumbs([{ label: s("Customers"), href: y("saas/customers") }, { label: n.name }]);
-  const [u, c] = N.useState(null), [h, w] = N.useState(null), C = Object.fromEntries(o.map((v) => [v.key, v.label])), g = (v) => /* @__PURE__ */ e.jsx(_, { shown: j.override && !m, name: v.label, onClick: () => c(v) }), I = { key: "grace_days", label: s("Days of grace"), ...r };
+function ja({ customer: s, plan: t, version: i, products: l, grace: r, limits: o, features: d, suggested: h, workspaces: x, may: g, self: u, plansOff: p }) {
+  n.useBreadcrumbs([{ label: a("Customers"), href: C("saas/customers") }, { label: s.name }]);
+  const [c, m] = N.useState(null), [v, y] = N.useState(null), j = Object.fromEntries(o.map((b) => [b.key, b.label])), S = (b) => /* @__PURE__ */ e.jsx(Y, { shown: g.override && !u, name: a("Change :name", { name: b.label }), onClick: () => m(b) }), O = { key: "grace_days", label: a("Days of grace"), ...r };
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: n.name }),
+    /* @__PURE__ */ e.jsx(f.Head, { title: s.name }),
     /* @__PURE__ */ e.jsx(
-      a.PageHeader,
+      n.PageHeader,
       {
-        title: n.name,
-        description: n.email === n.name ? void 0 : n.email,
-        back: { href: y("saas/customers"), label: s("Back to customers") },
-        menu: j.log ? [{ label: s("What staff changed"), href: y(`activity?type=customer&subject=${n.id}`), icon: /* @__PURE__ */ e.jsx(Te, {}) }] : void 0
+        title: s.name,
+        description: s.email === s.name ? void 0 : s.email,
+        back: { href: C("saas/customers"), label: a("Back to customers") },
+        menu: g.log ? [{ label: a("What staff changed"), href: C(`activity?type=customer&subject=${s.id}`), icon: /* @__PURE__ */ e.jsx(Pe, {}) }] : void 0
       }
     ),
-    m && (j.override || j.plan || j.dates || j.status || j.grace) && /* @__PURE__ */ e.jsx(W, { children: s("This is your own account. A colleague has to change its plan, limits and features.") }),
-    /* @__PURE__ */ e.jsx(os, { plan: t, products: l, grace: r, may: j, self: m, onChange: w, onGrace: () => c(I) }),
-    /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Limits") }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("How much they may have in all the workspaces they own. What is over it is not in use, and comes back when there is room.") })
+    u && (g.override || g.plan || g.dates || g.status || g.grace) && /* @__PURE__ */ e.jsx(D, { children: a("This is your own account. A colleague has to change its plan, limits and features.") }),
+    /* @__PURE__ */ e.jsx(pa, { plan: t, off: p, products: l, grace: r, may: g, self: u, onChange: y, onGrace: () => m(O) }),
+    /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Limits") }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("How much they may have in all the workspaces they own. What is over it is not in use, and comes back when there is room.") })
       ] }),
-      /* @__PURE__ */ e.jsx(a.CardContent, { className: "saas:divide-y saas:divide-border/60", children: o.map((v) => /* @__PURE__ */ e.jsx(
-        L,
+      /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:divide-y saas:divide-border/60", children: o.map((b) => /* @__PURE__ */ e.jsx(
+        R,
         {
-          label: v.label,
-          action: g(v),
+          label: b.label,
+          action: S(b),
           value: /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-            s("May have: :limit", { limit: A(v.limit) }),
+            a("May have: :limit", { limit: L(b.limit) }),
             /* @__PURE__ */ e.jsxs("span", { className: "saas:text-muted-foreground", children: [
               " · ",
-              s("Has: :count", { count: E(v) })
+              a("Has: :count", { count: U(b) })
             ] })
           ] }),
-          children: v.own ? /* @__PURE__ */ e.jsx(ee, { own: v.own, said: A(v.own.value) }) : ie(v.plan)
+          children: b.own ? /* @__PURE__ */ e.jsx(ne, { own: b.own, said: L(b.own.value) }) : de(b.plan)
         },
-        v.key
+        b.key
       )) })
     ] }),
-    d.length > 0 && /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Features") }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("What works in the workspaces they own.") })
+    d.length > 0 && /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Features") }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("What works in the workspaces they own.") })
       ] }),
-      /* @__PURE__ */ e.jsx(a.CardContent, { className: "saas:divide-y saas:divide-border/60", children: d.map((v) => /* @__PURE__ */ e.jsxs(L, { label: v.label, action: g(v), value: /* @__PURE__ */ e.jsx(a.Badge, { variant: v.on ? "success" : "secondary", children: M(v.on) }), children: [
-        v.off && /* @__PURE__ */ e.jsx("p", { children: s("Off for everyone, in Settings → Access. That comes before what is set here.") }),
-        v.own ? /* @__PURE__ */ e.jsx(ee, { own: v.own, said: M(v.own.value === 1) }) : !v.off && ie(v.plan)
-      ] }, v.key)) })
+      /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:divide-y saas:divide-border/60", children: d.map((b) => /* @__PURE__ */ e.jsxs(R, { label: b.label, action: S(b), value: /* @__PURE__ */ e.jsx(n.Badge, { variant: b.on ? "success" : "secondary", children: z(b.on) }), children: [
+        b.off && /* @__PURE__ */ e.jsx("p", { children: a("Off for everyone, in Settings → Access. That comes before what is set here.") }),
+        b.own ? /* @__PURE__ */ e.jsx(ne, { own: b.own, said: z(b.own.value === 1) }) : !b.off && de(b.plan)
+      ] }, b.key)) })
     ] }),
-    p && /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Workspaces") }) }),
-      /* @__PURE__ */ e.jsx($, { list: p, empty: s("They are in no workspace yet."), columns: [
-        { label: s("Workspace"), cell: (v) => /* @__PURE__ */ e.jsx(f.Link, { href: y(`saas/workspaces/${v.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: v.name }) },
-        { label: s("Their role"), cell: (v) => H(v.role) },
-        { label: s("State"), cell: (v) => /* @__PURE__ */ e.jsx(B, { ...v }) }
+    x && /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Workspaces") }) }),
+      /* @__PURE__ */ e.jsx(P, { list: x, empty: a("They are in no workspace yet."), columns: [
+        { label: a("Workspace"), cell: (b) => /* @__PURE__ */ e.jsx(f.Link, { href: C(`saas/workspaces/${b.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: b.name }) },
+        { label: a("Their role"), cell: (b) => H(b.role) },
+        { label: a("State"), cell: (b) => /* @__PURE__ */ e.jsx(A, { ...b }) }
       ] })
     ] }),
-    u && /* @__PURE__ */ e.jsx(hs, { customer: n, item: u, suggested: x, labels: C, onClose: () => c(null) }, u.key),
-    h && /* @__PURE__ */ e.jsx(cs, { what: h, customer: n, plan: t, version: i, products: l, suggested: x, labels: C, onClose: () => w(null) })
+    c && /* @__PURE__ */ e.jsx(va, { customer: s, item: c, suggested: h, labels: j, onClose: () => m(null) }, c.key),
+    v && /* @__PURE__ */ e.jsx(fa, { what: v, customer: s, plan: t, version: i, products: l, suggested: h, labels: j, onClose: () => y(null) })
   ] });
 }
-const ie = (n) => n === null ? s("Same as everyone") : s("By their plan, :plan", { plan: n });
-function hs({ customer: n, item: t, suggested: i, labels: l, onClose: r }) {
-  const o = "limit" in t ? t : null, d = "days" in t ? t : null, x = "on" in t ? t : null, p = o ? A(o.free) : d ? String(d.everyone) : M(x?.free === !0), j = "plan" in t ? t.plan : null, m = y(`saas/customers/${n.id}/limits`), u = f.useForm({
+const de = (s) => s === null ? a("Same as everyone") : a("By their plan, :plan", { plan: s });
+function va({ customer: s, item: t, suggested: i, labels: l, onClose: r }) {
+  const o = "limit" in t ? t : null, d = "days" in t ? t : null, h = "on" in t ? t : null, x = o ? L(o.free) : d ? String(d.everyone) : z(h?.free === !0), g = "plan" in t ? t.plan : null, u = C(`saas/customers/${s.id}/limits`), p = f.useForm({
     key: t.key,
-    to: x ? x.on ? "off" : "on" : "number",
+    to: h ? h.on ? "off" : "on" : "number",
     value: String(o?.limit ?? d?.days ?? ""),
     until: d ? null : i,
     reason: ""
-  }), c = u.errors, h = { key: u.data.key, to: u.data.to, value: q(u.data.value), until: u.data.until }, w = Y(`${m}/impact`, h, u.errors), C = (g) => {
-    g.preventDefault(), u.transform((I) => ({ ...I, ...h, confirmed: w })), u.post(m, { preserveScroll: !0, onSuccess: r });
+  }), c = p.errors, m = { key: p.data.key, to: p.data.to, value: F(p.data.value), until: p.data.until }, v = q(`${u}/impact`, m, p.errors), y = (j) => {
+    j.preventDefault(), p.transform((S) => ({ ...S, ...m, confirmed: v })), p.post(u, { preserveScroll: !0, onSuccess: r });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (g) => g || r(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { className: "saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto", children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Change :name", { name: t.label }) }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: o ? s("For :customer. May have now: :limit. Has: :count.", { customer: n.name, limit: A(o.limit), count: E(o) }) : s("For :customer. Now: :state.", { customer: n.name, state: d ? d.days : M(x?.on === !0) }) })
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (j) => j || r(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { className: "saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto", children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: a("Change :name", { name: t.label }) }),
+      /* @__PURE__ */ e.jsx(n.DialogDescription, { children: o ? a("For :customer. May have now: :limit. Has: :count.", { customer: s.name, limit: L(o.limit), count: U(o) }) : a("For :customer. Now: :state.", { customer: s.name, state: d ? d.days : z(h?.on === !0) }) })
     ] }),
-    /* @__PURE__ */ e.jsxs("form", { onSubmit: C, className: "saas:grid saas:gap-4", children: [
-      /* @__PURE__ */ e.jsx(S, { id: "to", label: s(o ? "May have" : "Set to"), help: d && s("It counts for grace that begins later. For grace that is running, change its end date."), error: c.to, children: /* @__PURE__ */ e.jsxs(a.Select, { value: u.data.to, onValueChange: (g) => u.setData("to", g), children: [
-        /* @__PURE__ */ e.jsx(a.SelectTrigger, { id: "to", className: "saas:w-full", children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-        /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-          x ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-            /* @__PURE__ */ e.jsx(a.SelectItem, { value: "on", children: s("On") }),
-            /* @__PURE__ */ e.jsx(a.SelectItem, { value: "off", children: s("Off") })
+    /* @__PURE__ */ e.jsxs("form", { onSubmit: y, className: "saas:grid saas:gap-4", children: [
+      /* @__PURE__ */ e.jsx(k, { id: "to", label: a(o ? "May have" : "Set to"), help: d && a("It counts for grace that begins later. For grace that is running, change its end date."), error: c.to, children: /* @__PURE__ */ e.jsxs(n.Select, { value: p.data.to, onValueChange: (j) => p.setData("to", j), children: [
+        /* @__PURE__ */ e.jsx(n.SelectTrigger, { id: "to", className: "saas:w-full", children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+        /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+          h ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+            /* @__PURE__ */ e.jsx(n.SelectItem, { value: "on", children: a("On") }),
+            /* @__PURE__ */ e.jsx(n.SelectItem, { value: "off", children: a("Off") })
           ] }) : /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-            /* @__PURE__ */ e.jsx(a.SelectItem, { value: "number", children: s("A number") }),
-            o && /* @__PURE__ */ e.jsx(a.SelectItem, { value: "unlimited", children: s("Unlimited") })
+            /* @__PURE__ */ e.jsx(n.SelectItem, { value: "number", children: a("A number") }),
+            o && /* @__PURE__ */ e.jsx(n.SelectItem, { value: "unlimited", children: a("Unlimited") })
           ] }),
-          t.own && /* @__PURE__ */ e.jsx(a.SelectItem, { value: "default", children: j === null ? s("Same as everyone (:default)", { default: p }) : s("As in their plan, :plan (:default)", { plan: j, default: p }) })
+          t.own && /* @__PURE__ */ e.jsx(n.SelectItem, { value: "default", children: g === null ? a("Same as everyone (:default)", { default: x }) : a("As in their plan, :plan (:default)", { plan: g, default: x }) })
         ] })
       ] }) }),
-      u.data.to === "number" && /* @__PURE__ */ e.jsx(S, { id: "value", label: s(d ? "How many days" : "How many"), error: c.value, children: /* @__PURE__ */ e.jsx(
-        a.Input,
+      p.data.to === "number" && /* @__PURE__ */ e.jsx(k, { id: "value", label: a(d ? "How many days" : "How many"), error: c.value, children: /* @__PURE__ */ e.jsx(
+        n.Input,
         {
           id: "value",
           type: "number",
@@ -847,448 +867,649 @@ function hs({ customer: n, item: t, suggested: i, labels: l, onClose: r }) {
           step: 1,
           inputMode: "numeric",
           required: !0,
-          value: u.data.value,
+          value: p.data.value,
           "aria-invalid": c.value !== void 0,
-          onChange: (g) => u.setData("value", g.target.value)
+          onChange: (j) => p.setData("value", j.target.value)
         }
       ) }),
-      u.data.to !== "default" && /* @__PURE__ */ e.jsxs(
-        S,
+      p.data.to !== "default" && /* @__PURE__ */ e.jsxs(
+        k,
         {
           id: "until",
-          label: s("Last day"),
+          label: a("Last day"),
           error: c.until,
-          help: u.data.until === null ? s("It stays until staff change it.") : j === null ? s("After that it is the same as everyone again: :default.", { default: p }) : s("After that their plan counts again, :plan: :default.", { plan: j, default: p }),
+          help: p.data.until === null ? a("It stays until staff change it.") : g === null ? a("After that it is the same as everyone again: :default.", { default: x }) : a("After that their plan counts again, :plan: :default.", { plan: g, default: x }),
           children: [
-            u.data.until !== null && /* @__PURE__ */ e.jsx(a.DatePicker, { id: "until", value: u.data.until, invalid: c.until !== void 0, onChange: (g) => u.setData("until", g ?? i) }),
+            p.data.until !== null && /* @__PURE__ */ e.jsx(n.DatePicker, { id: "until", value: p.data.until, invalid: c.until !== void 0, onChange: (j) => p.setData("until", j ?? i) }),
             /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-center saas:gap-2", children: [
-              /* @__PURE__ */ e.jsx(a.Checkbox, { id: "no-end", checked: u.data.until === null, onCheckedChange: (g) => u.setData("until", g ? null : i) }),
-              /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "no-end", className: "saas:font-normal", children: s("No end date") })
+              /* @__PURE__ */ e.jsx(n.Checkbox, { id: "no-end", checked: p.data.until === null, onCheckedChange: (j) => p.setData("until", j ? null : i) }),
+              /* @__PURE__ */ e.jsx(n.Label, { htmlFor: "no-end", className: "saas:font-normal", children: a("No end date") })
             ] })
           ]
         }
       ),
-      o && /* @__PURE__ */ e.jsx(Oe, { impact: w, labels: l }),
-      /* @__PURE__ */ e.jsx(R, { value: u.data.reason, onChange: (g) => u.setData("reason", g), error: c.reason }),
-      /* @__PURE__ */ e.jsx(D, { message: c.confirmed }),
-      /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-        /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: r, children: s("Cancel") }),
-        /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: u.processing || w === null, children: s("Save") })
+      o && /* @__PURE__ */ e.jsx(Fe, { impact: v, labels: l }),
+      /* @__PURE__ */ e.jsx(_, { value: p.data.reason, onChange: (j) => p.setData("reason", j), error: c.reason }),
+      /* @__PURE__ */ e.jsx(T, { message: c.confirmed }),
+      /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+        /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: r, children: a("Cancel") }),
+        /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: p.processing || v === null, children: a("Save") })
       ] })
     ] })
   ] }) });
 }
-function Pe() {
-  const n = f.useForm({ name: "" }), t = (i) => {
-    i.preventDefault(), n.post(y("workspaces"));
+function ze() {
+  const s = f.useForm({ name: "" }), t = (i) => {
+    i.preventDefault(), s.post(C("workspaces"));
   };
   return /* @__PURE__ */ e.jsxs("form", { onSubmit: t, className: "saas:grid saas:gap-4", children: [
-    /* @__PURE__ */ e.jsx(S, { id: "name", label: s("Name"), error: n.errors.name, children: /* @__PURE__ */ e.jsx(a.Input, { id: "name", required: !0, maxLength: 255, autoComplete: "organization", value: n.data.name, "aria-invalid": n.errors.name !== void 0, onChange: (i) => n.setData("name", i.target.value) }) }),
-    /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: n.processing, children: s("Make workspace") }) })
+    /* @__PURE__ */ e.jsx(k, { id: "name", label: a("Name"), error: s.errors.name, children: /* @__PURE__ */ e.jsx(n.Input, { id: "name", required: !0, maxLength: 255, autoComplete: "organization", value: s.data.name, "aria-invalid": s.errors.name !== void 0, onChange: (i) => s.setData("name", i.target.value) }) }),
+    /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: s.processing, children: a("Make workspace") }) })
   ] });
 }
-function us({ name: n, workspaces: t, more: i, things: l, waiting: r, creating: o }) {
-  const d = l.every((x) => x.total === 0);
-  return t.length === 0 ? /* @__PURE__ */ e.jsx(ms, { name: n, creating: o }) : /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Home") }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Hello, :name", { name: n }) }),
-    r && /* @__PURE__ */ e.jsxs(W, { children: [
-      s("Something is not in use. Nothing is lost."),
+function ba({ name: s, workspaces: t, more: i, things: l, waiting: r, creating: o }) {
+  const d = l.every((h) => h.total === 0);
+  return t.length === 0 ? /* @__PURE__ */ e.jsx(wa, { name: s, creating: o }) : /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Home") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Hello, :name", { name: s }) }),
+    r && /* @__PURE__ */ e.jsxs(D, { children: [
+      a("Something is not in use. Nothing is lost."),
       " ",
-      /* @__PURE__ */ e.jsx(f.Link, { href: y("usage"), className: "saas:font-medium saas:underline saas:underline-offset-4", children: s("See what you use") })
+      /* @__PURE__ */ e.jsx(f.Link, { href: C("usage"), className: "saas:font-medium saas:underline saas:underline-offset-4", children: a("See what you use") })
     ] }),
-    l.length > 0 && /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-4 saas:sm:grid-cols-2 saas:xl:grid-cols-3", children: l.map((x) => /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: x.label }),
-        d && x.create && /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("Your workspace is ready. This is where to start.") })
+    l.length > 0 && /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-4 saas:sm:grid-cols-2 saas:xl:grid-cols-3", children: l.map((h) => /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: h.label }),
+        d && h.create && /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("Your workspace is ready. This is where to start.") })
       ] }),
-      /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:flex saas:flex-wrap saas:items-center saas:justify-between saas:gap-3", children: [
-        /* @__PURE__ */ e.jsx("span", { className: "saas:text-2xl saas:font-medium saas:tabular-nums", children: E(x) }),
+      /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:flex saas:flex-wrap saas:items-center saas:justify-between saas:gap-3", children: [
+        /* @__PURE__ */ e.jsx("span", { className: "saas:text-2xl saas:font-medium saas:tabular-nums", children: U(h) }),
         /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:gap-2", children: [
-          x.list && x.total > 0 && /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: x.list, children: s("Open") }) }),
-          x.create && /* @__PURE__ */ e.jsx(a.Button, { size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs(f.Link, { href: x.create, children: [
-            /* @__PURE__ */ e.jsx(U, { "aria-hidden": "true" }),
-            s("Add")
+          h.list && h.total > 0 && /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: h.list, children: a("Open") }) }),
+          h.create && /* @__PURE__ */ e.jsx(n.Button, { size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs(f.Link, { href: h.create, children: [
+            /* @__PURE__ */ e.jsx(Z, { "aria-hidden": "true" }),
+            a("Add")
           ] }) })
         ] })
       ] })
-    ] }, x.key)) }),
-    /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Your workspaces") }) }),
+    ] }, h.key)) }),
+    /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Your workspaces") }) }),
       /* @__PURE__ */ e.jsxs("ul", { className: "saas:divide-y saas:divide-border saas:border-t saas:border-border", children: [
-        t.map((x) => /* @__PURE__ */ e.jsx("li", { children: /* @__PURE__ */ e.jsxs(f.Link, { href: y(`workspaces/${x.id}`), className: "saas:flex saas:items-center saas:gap-3 saas:px-6 saas:py-3 saas:hover:bg-muted/50", children: [
+        t.map((h) => /* @__PURE__ */ e.jsx("li", { children: /* @__PURE__ */ e.jsxs(f.Link, { href: C(`workspaces/${h.id}`), className: "saas:flex saas:items-center saas:gap-3 saas:px-6 saas:py-3 saas:hover:bg-muted/50", children: [
           /* @__PURE__ */ e.jsxs("span", { className: "saas:min-w-0 saas:flex-1", children: [
-            /* @__PURE__ */ e.jsx("span", { className: "saas:block saas:text-sm saas:font-medium saas:[overflow-wrap:anywhere]", children: x.name }),
-            /* @__PURE__ */ e.jsx("span", { className: "saas:text-xs saas:text-muted-foreground", children: H(x.role) })
+            /* @__PURE__ */ e.jsx("span", { className: "saas:block saas:text-sm saas:font-medium saas:[overflow-wrap:anywhere]", children: h.name }),
+            /* @__PURE__ */ e.jsx("span", { className: "saas:text-xs saas:text-muted-foreground", children: H(h.role) })
           ] }),
-          !x.active && /* @__PURE__ */ e.jsx(B, { ...x }),
-          /* @__PURE__ */ e.jsx(be, { "aria-hidden": "true", className: "saas:size-4 saas:shrink-0 saas:text-muted-foreground" })
-        ] }) }, x.id)),
-        i > 0 && /* @__PURE__ */ e.jsx("li", { children: /* @__PURE__ */ e.jsx(f.Link, { href: y("workspaces"), className: "saas:block saas:px-6 saas:py-3 saas:text-sm saas:hover:bg-muted/50", children: s("And :count more", { count: i }) }) })
+          !h.active && /* @__PURE__ */ e.jsx(A, { ...h }),
+          /* @__PURE__ */ e.jsx(Ce, { "aria-hidden": "true", className: "saas:size-4 saas:shrink-0 saas:text-muted-foreground" })
+        ] }) }, h.id)),
+        i > 0 && /* @__PURE__ */ e.jsx("li", { children: /* @__PURE__ */ e.jsx(f.Link, { href: C("workspaces"), className: "saas:block saas:px-6 saas:py-3 saas:text-sm saas:hover:bg-muted/50", children: a("And :count more", { count: i }) }) })
       ] })
     ] })
   ] });
 }
-function ms({ name: n, creating: t }) {
+function wa({ name: s, creating: t }) {
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:mx-auto saas:flex saas:w-full saas:max-w-lg saas:flex-col saas:gap-6 saas:py-4 saas:md:py-12", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Home") }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Welcome, :name", { name: n }), description: t.may ? s("Start with a workspace. That is where your things are kept, and where you work on them, alone or with others.") : void 0 }),
-    t.may ? /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Make your first workspace") }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("Name it after your company or your project. You can change the name later.") })
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Home") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Welcome, :name", { name: s }), description: t.may ? a("Start with a workspace. That is where your things are kept, and where you work on them, alone or with others.") : void 0 }),
+    t.may ? /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Make your first workspace") }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("Name it after your company or your project. You can change the name later.") })
       ] }),
-      /* @__PURE__ */ e.jsx(a.CardContent, { children: /* @__PURE__ */ e.jsx(Pe, {}) })
-    ] }) : /* @__PURE__ */ e.jsx(a.Card, { children: /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("You are not in a workspace yet") }),
-      /* @__PURE__ */ e.jsxs(a.CardDescription, { children: [
+      /* @__PURE__ */ e.jsx(n.CardContent, { children: /* @__PURE__ */ e.jsx(ze, {}) })
+    ] }) : /* @__PURE__ */ e.jsx(n.Card, { children: /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("You are not in a workspace yet") }),
+      /* @__PURE__ */ e.jsxs(n.CardDescription, { children: [
         t.why,
         " ",
-        s("Ask someone who has one to invite you, with the email address of this account.")
+        a("Ask someone who has one to invite you, with the email address of this account.")
       ] })
     ] }) }),
-    t.may && /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: s("Were you invited to one? Then open the link in the email you got, and you are in.") })
+    t.may && /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: a("Were you invited to one? Then open the link in the email you got, and you are in.") })
   ] });
 }
-function xs({ title: n, text: t, invitation: i }) {
-  const [l, r] = N.useState(!1), [o, d] = N.useState(), x = () => {
-    r(!0), f.router.post(i?.accept ?? "", {}, { onError: (p) => d(Object.values(p)[0]), onFinish: () => r(!1) });
+function ya({ title: s, text: t, invitation: i }) {
+  const [l, r] = N.useState(!1), [o, d] = N.useState(), h = () => {
+    r(!0), f.router.post(i?.accept ?? "", {}, { onError: (x) => d(Object.values(x)[0]), onFinish: () => r(!1) });
   };
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:mx-auto saas:w-full saas:max-w-lg saas:py-4 saas:md:py-12", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: n }),
-    /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { className: "saas:text-xl saas:[overflow-wrap:anywhere]", children: n }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: i ? `${s(":name would like to work with you there.", { name: i.by })} ${i.role === "admin" ? s("As a workspace admin you can add and delete things, and invite people.") : s("As a member you can see and edit what is in it.")}` : t })
+    /* @__PURE__ */ e.jsx(f.Head, { title: s }),
+    /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { className: "saas:text-xl saas:[overflow-wrap:anywhere]", children: s }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: i ? `${a(":name would like to work with you there.", { name: i.by })} ${i.role === "admin" ? a("As a workspace admin you can add and delete things, and invite people.") : a("As a member you can see and edit what is in it.")}` : t })
       ] }),
-      /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:grid saas:gap-3", children: [
-        /* @__PURE__ */ e.jsx(D, { message: o }),
-        /* @__PURE__ */ e.jsx("div", { children: i ? /* @__PURE__ */ e.jsx(a.Button, { disabled: l, onClick: x, children: s("Accept the invitation") }) : /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: y(""), children: s("To the first page") }) }) })
+      /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-3", children: [
+        /* @__PURE__ */ e.jsx(T, { message: o }),
+        /* @__PURE__ */ e.jsx("div", { children: i ? /* @__PURE__ */ e.jsx(n.Button, { disabled: l, onClick: h, children: a("Accept the invitation") }) : /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: C(""), children: a("To the first page") }) }) })
       ] })
     ] })
   ] });
 }
-function ps({ workspaces: n, creating: t }) {
-  a.useBreadcrumbs([{ label: s("Workspaces") }]);
+function Ca({ workspaces: s, creating: t }) {
+  n.useBreadcrumbs([{ label: a("Workspaces") }]);
   const [i, l] = N.useState(!1);
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Workspaces") }),
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Workspaces") }),
     /* @__PURE__ */ e.jsx(
-      a.PageHeader,
+      n.PageHeader,
       {
-        title: s("Workspaces"),
-        description: t.why ?? s("Where your things are kept, and who works on them with you."),
-        primary: t.may && /* @__PURE__ */ e.jsxs(a.Button, { onClick: () => l(!0), children: [
-          /* @__PURE__ */ e.jsx(U, { "aria-hidden": "true" }),
-          s("New workspace")
+        title: a("Workspaces"),
+        description: t.why ?? a("Where your things are kept, and who works on them with you."),
+        primary: t.may && /* @__PURE__ */ e.jsxs(n.Button, { onClick: () => l(!0), children: [
+          /* @__PURE__ */ e.jsx(Z, { "aria-hidden": "true" }),
+          a("New workspace")
         ] })
       }
     ),
-    /* @__PURE__ */ e.jsx(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx($, { list: n, empty: s("You are not in a workspace yet."), columns: [
-      { label: s("Workspace"), cell: (r) => /* @__PURE__ */ e.jsx(f.Link, { href: y(`workspaces/${r.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: r.name }) },
-      { label: s("Your role"), cell: (r) => H(r.role) },
-      { label: s("State"), cell: (r) => /* @__PURE__ */ e.jsx(B, { ...r }) }
+    /* @__PURE__ */ e.jsx(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx(P, { list: s, empty: a("You are not in a workspace yet."), columns: [
+      { label: a("Workspace"), cell: (r) => /* @__PURE__ */ e.jsx(f.Link, { href: C(`workspaces/${r.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: r.name }) },
+      { label: a("Your role"), cell: (r) => H(r.role) },
+      { label: a("State"), cell: (r) => /* @__PURE__ */ e.jsx(A, { ...r }) }
     ] }) }),
-    /* @__PURE__ */ e.jsx(a.Dialog, { open: i, onOpenChange: l, children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
-      /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("New workspace") }),
-        /* @__PURE__ */ e.jsx(a.DialogDescription, { children: s("Name it after your company or your project. You can change the name later.") })
+    /* @__PURE__ */ e.jsx(n.Dialog, { open: i, onOpenChange: l, children: /* @__PURE__ */ e.jsxs(n.DialogContent, { children: [
+      /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.DialogTitle, { children: a("New workspace") }),
+        /* @__PURE__ */ e.jsx(n.DialogDescription, { children: a("Name it after your company or your project. You can change the name later.") })
       ] }),
-      /* @__PURE__ */ e.jsx(Pe, {})
+      /* @__PURE__ */ e.jsx(ze, {})
     ] }) })
   ] });
 }
-function T({ title: n, action: t, destructive: i = !1, onClose: l, send: r, children: o }) {
-  const [d, x] = N.useState(!1), [p, j] = N.useState(), m = () => {
-    x(!0), r({ preserveScroll: !0, onSuccess: l, onError: (u) => j(Object.values(u)[0]), onFinish: () => x(!1) });
+function I({ title: s, action: t, destructive: i = !1, ready: l = !0, back: r = a("Cancel"), more: o, onClose: d, send: h, children: x }) {
+  const [g, u] = N.useState(!1), [p, c] = N.useState(), m = () => {
+    u(!0), h({ preserveScroll: !0, onSuccess: d, onError: (v) => c(Object.values(v)[0]), onFinish: () => u(!1) });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (u) => u || l(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: n }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: o })
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (v) => v || d(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: s }),
+      /* @__PURE__ */ e.jsx(n.DialogDescription, { children: x })
     ] }),
-    /* @__PURE__ */ e.jsx(D, { message: p }),
-    /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-      /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: l, children: s("Cancel") }),
-      /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: i ? "destructive" : "default", disabled: d, onClick: m, children: t })
+    o,
+    /* @__PURE__ */ e.jsx(T, { message: p }),
+    /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+      /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: d, children: r }),
+      /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: i ? "destructive" : "default", disabled: g || !l, onClick: m, children: t })
     ] })
   ] }) });
 }
-function js({ url: n, workspace: t, owner: i, people: l, invitations: r, may: o }) {
-  const [d, x] = N.useState(null), p = () => x(null), j = { by: null, promote: !1, demote: !1, remove: !1, offered: !1, invited: [] }, m = { ...l, rows: l.page === 1 ? [{ id: 0, ...i, ...j }, ...l.rows] : l.rows, total: l.total + 1 }, u = (h) => [
-    ...h.promote ? [{ label: s("Make workspace admin"), what: "promote" }] : [],
-    ...h.demote ? [{ label: s("Make member"), what: "demote" }] : [],
-    ...h.offered ? [{ label: s("Withdraw the offer"), what: "withdraw" }] : o.offer && h.id > 0 ? [{ label: s("Offer the workspace"), what: "offer" }] : [],
-    ...h.remove ? [{ label: s("Remove from the workspace"), what: "remove" }] : []
-  ], c = m.rows.some((h) => u(h).length > 0);
+function Na({ url: s, workspace: t, owner: i, people: l, invitations: r, may: o }) {
+  const [d, h] = N.useState(null), x = () => h(null), g = { by: null, promote: !1, demote: !1, remove: !1, offered: !1, invited: [] }, u = { ...l, rows: l.page === 1 ? [{ id: 0, ...i, ...g }, ...l.rows] : l.rows, total: l.total + 1 }, p = (m) => [
+    ...m.promote ? [{ label: a("Make workspace admin"), what: "promote" }] : [],
+    ...m.demote ? [{ label: a("Make member"), what: "demote" }] : [],
+    ...m.offered ? [{ label: a("Withdraw the offer"), what: "withdraw" }] : o.offer && m.id > 0 ? [{ label: a("Offer the workspace"), what: "offer" }] : [],
+    ...m.remove ? [{ label: a("Remove from the workspace"), what: "remove" }] : []
+  ], c = u.rows.some((m) => p(m).length > 0);
   return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-    /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { className: "saas:flex saas:items-center saas:justify-between saas:gap-3 saas:pb-5", children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("People") }),
-        o.invite && /* @__PURE__ */ e.jsxs(a.Button, { size: "sm", onClick: () => x({ what: "invite" }), children: [
-          /* @__PURE__ */ e.jsx(as, { "aria-hidden": "true" }),
-          s("Invite someone")
+    /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { className: "saas:flex saas:items-center saas:justify-between saas:gap-3 saas:pb-5", children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("People") }),
+        o.invite && /* @__PURE__ */ e.jsxs(n.Button, { size: "sm", onClick: () => h({ what: "invite" }), children: [
+          /* @__PURE__ */ e.jsx(ca, { "aria-hidden": "true" }),
+          a("Invite someone")
         ] })
       ] }),
-      /* @__PURE__ */ e.jsx($, { list: m, empty: null, columns: [
-        { label: s("Person"), cell: (h) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-          /* @__PURE__ */ e.jsx(fs, { ...h }),
-          h.by && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: s("Invited by :name", { name: h.by }) })
+      /* @__PURE__ */ e.jsx(P, { list: u, empty: null, columns: [
+        { label: a("Person"), cell: (m) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+          /* @__PURE__ */ e.jsx(ka, { ...m }),
+          m.by && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: a("Invited by :name", { name: m.by }) })
         ] }) },
-        { label: s("Role"), cell: (h) => /* @__PURE__ */ e.jsxs("span", { className: "saas:inline-flex saas:flex-wrap saas:items-center saas:justify-end saas:gap-2", children: [
-          H(h.role),
-          h.offered && /* @__PURE__ */ e.jsx(a.Badge, { variant: "secondary", children: s("Workspace offered") })
+        { label: a("Role"), cell: (m) => /* @__PURE__ */ e.jsxs("span", { className: "saas:inline-flex saas:flex-wrap saas:items-center saas:justify-end saas:gap-2", children: [
+          H(m.role),
+          m.offered && /* @__PURE__ */ e.jsx(n.Badge, { variant: "secondary", children: a("Workspace offered") })
         ] }) },
         ...c ? [{
-          label: s("Actions"),
+          label: a("Actions"),
           action: !0,
-          cell: (h) => u(h).length > 0 && /* @__PURE__ */ e.jsx(oe, { of: h.name, items: u(h).map(({ label: w, what: C }) => ({ label: w, destructive: C === "remove", onSelect: () => x({ what: C, who: h }) })) })
+          cell: (m) => p(m).length > 0 && /* @__PURE__ */ e.jsx(ue, { of: m.name, items: p(m).map(({ label: v, what: y }) => ({ label: v, destructive: y === "remove", onSelect: () => h({ what: y, who: m }) })) })
         }] : []
       ] })
     ] }),
-    r !== null && r.total > 0 && /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { className: "saas:pb-5", children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Invitations") }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("Sent, and not accepted yet.") })
+    r !== null && r.total > 0 && /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { className: "saas:pb-5", children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Invitations") }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("Sent, and not accepted yet.") })
       ] }),
-      /* @__PURE__ */ e.jsx($, { list: r, empty: null, columns: [
-        { label: s("Email address"), cell: (h) => /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: h.email }) },
-        { label: s("Role"), cell: (h) => H(h.role) },
-        { label: s("Invited by"), cell: (h) => h.by },
-        { label: s("Works until"), cell: (h) => h.expired ? /* @__PURE__ */ e.jsx(a.Badge, { variant: "warning", children: s("Expired") }) : z(h.until) },
+      /* @__PURE__ */ e.jsx(P, { list: r, empty: null, columns: [
+        { label: a("Email address"), cell: (m) => /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: m.email }) },
+        { label: a("Role"), cell: (m) => H(m.role) },
+        { label: a("Invited by"), cell: (m) => m.by },
+        { label: a("Works until"), cell: (m) => m.expired ? /* @__PURE__ */ e.jsx(n.Badge, { variant: "warning", children: a("Expired") }) : B(m.until) },
         {
-          label: s("Actions"),
+          label: a("Actions"),
           action: !0,
-          cell: (h) => h.remove && /* @__PURE__ */ e.jsx(oe, { of: h.email, items: [
-            ...o.invite ? [{ label: s("Send again"), onSelect: () => x({ what: "invite", email: h.email, role: h.role }) }] : [],
-            { label: s("Withdraw"), destructive: !0, onSelect: () => x({ what: "revoke", invitation: h }) }
+          cell: (m) => m.remove && /* @__PURE__ */ e.jsx(ue, { of: m.email, items: [
+            ...o.invite ? [{ label: a("Send again"), onSelect: () => h({ what: "invite", email: m.email, role: m.role }) }] : [],
+            { label: a("Withdraw"), destructive: !0, onSelect: () => h({ what: "revoke", invitation: m }) }
           ] })
         }
       ] })
     ] }),
-    d?.what === "invite" && /* @__PURE__ */ e.jsx(gs, { url: n, admin: o.inviteAdmin, email: d.email ?? "", role: d.role ?? "member", onClose: p }),
-    d?.what === "revoke" && /* @__PURE__ */ e.jsx(T, { title: s("Withdraw the invitation?"), action: s("Withdraw"), onClose: p, send: (h) => f.router.delete(`${n}/people/${d.invitation.id}`, h), children: s("The link that :email got stops working.", { email: d.invitation.email }) }),
-    d?.what === "remove" && /* @__PURE__ */ e.jsxs(T, { title: s("Remove :name?", { name: d.who.name }), action: s("Remove from the workspace"), destructive: !0, onClose: p, send: (h) => f.router.delete(`${n}/people/${d.who.id}`, h), children: [
-      s("They can no longer open :workspace, from now on. What they made stays. They get an email about it.", { workspace: t }),
-      le(d.who.invited)
+    d?.what === "invite" && /* @__PURE__ */ e.jsx(Sa, { url: s, admin: o.inviteAdmin, email: d.email ?? "", role: d.role ?? "member", onClose: x }),
+    d?.what === "revoke" && /* @__PURE__ */ e.jsx(I, { title: a("Withdraw the invitation?"), action: a("Withdraw"), onClose: x, send: (m) => f.router.delete(`${s}/people/${d.invitation.id}`, m), children: a("The link that :email got stops working.", { email: d.invitation.email }) }),
+    d?.what === "remove" && /* @__PURE__ */ e.jsxs(I, { title: a("Remove :name?", { name: d.who.name }), action: a("Remove from the workspace"), destructive: !0, onClose: x, send: (m) => f.router.delete(`${s}/people/${d.who.id}`, m), children: [
+      a("They can no longer open :workspace, from now on. What they made stays. They get an email about it.", { workspace: t }),
+      he(d.who.invited)
     ] }),
-    d?.what === "promote" && /* @__PURE__ */ e.jsx(T, { title: s("Make :name a workspace admin?", { name: d.who.name }), action: s("Make workspace admin"), onClose: p, send: (h) => f.router.put(`${n}/people/${d.who.id}`, { role: "admin" }, h), children: s("They can then add and delete things, and invite and remove members.") }),
-    d?.what === "demote" && /* @__PURE__ */ e.jsxs(T, { title: s("Make :name a member?", { name: d.who.name }), action: s("Make member"), onClose: p, send: (h) => f.router.put(`${n}/people/${d.who.id}`, { role: "member" }, h), children: [
-      s("They can still see and edit, and no longer add, delete or invite."),
-      le(d.who.invited)
+    d?.what === "promote" && /* @__PURE__ */ e.jsx(I, { title: a("Make :name a workspace admin?", { name: d.who.name }), action: a("Make workspace admin"), onClose: x, send: (m) => f.router.put(`${s}/people/${d.who.id}`, { role: "admin" }, m), children: a("They can then add and delete things, and invite and remove members.") }),
+    d?.what === "demote" && /* @__PURE__ */ e.jsxs(I, { title: a("Make :name a member?", { name: d.who.name }), action: a("Make member"), onClose: x, send: (m) => f.router.put(`${s}/people/${d.who.id}`, { role: "member" }, m), children: [
+      a("They can still see and edit, and no longer add, delete or invite."),
+      he(d.who.invited)
     ] }),
-    d?.what === "offer" && /* @__PURE__ */ e.jsx(T, { title: s("Offer :workspace to :name?", { workspace: t, name: d.who.name }), action: s("Send the offer"), onClose: p, send: (h) => f.router.post(`${n}/offer`, { member: d.who.id }, h), children: s("They get an email. When they take it over, the workspace and everything in it are theirs and count for their account. You stay in it as a workspace admin. Until then nothing changes, and you can withdraw the offer.") }),
-    d?.what === "withdraw" && /* @__PURE__ */ e.jsx(T, { title: s("Withdraw the offer?"), action: s("Withdraw"), onClose: p, send: (h) => f.router.delete(`${n}/offer`, h), children: s("You stay the owner. :name can no longer take the workspace over.", { name: d.who.name }) })
+    d?.what === "offer" && /* @__PURE__ */ e.jsx(I, { title: a("Offer :workspace to :name?", { workspace: t, name: d.who.name }), action: a("Send the offer"), onClose: x, send: (m) => f.router.post(`${s}/offer`, { member: d.who.id }, m), children: a("They get an email. When they take it over, the workspace and everything in it are theirs and count for their account. You stay in it as a workspace admin. Until then nothing changes, and you can withdraw the offer.") }),
+    d?.what === "withdraw" && /* @__PURE__ */ e.jsx(I, { title: a("Withdraw the offer?"), action: a("Withdraw"), onClose: x, send: (m) => f.router.delete(`${s}/offer`, m), children: a("You stay the owner. :name can no longer take the workspace over.", { name: d.who.name }) })
   ] });
 }
-const le = (n) => n.length > 0 && ` ${s("Open invitations they sent are withdrawn: :emails.", { emails: n.join(", ") })}`;
-function oe({ of: n, items: t }) {
-  return /* @__PURE__ */ e.jsxs(a.DropdownMenu, { children: [
-    /* @__PURE__ */ e.jsx(a.DropdownMenuTrigger, { asChild: !0, children: /* @__PURE__ */ e.jsx(a.Button, { variant: "ghost", size: "icon", className: "saas:size-8", "aria-label": s("Actions for :name", { name: n }), children: /* @__PURE__ */ e.jsx(Je, {}) }) }),
-    /* @__PURE__ */ e.jsx(a.DropdownMenuContent, { align: "end", children: t.map(({ label: i, destructive: l, onSelect: r }) => /* @__PURE__ */ e.jsx(a.DropdownMenuItem, { variant: l ? "destructive" : "default", onSelect: r, children: i }, i)) })
+const he = (s) => s.length > 0 && ` ${a("Open invitations they sent are withdrawn: :emails.", { emails: s.join(", ") })}`;
+function ue({ of: s, items: t }) {
+  return /* @__PURE__ */ e.jsxs(n.DropdownMenu, { children: [
+    /* @__PURE__ */ e.jsx(n.DropdownMenuTrigger, { asChild: !0, children: /* @__PURE__ */ e.jsx(n.Button, { variant: "ghost", size: "icon", className: "saas:size-8", "aria-label": a("Actions for :name", { name: s }), children: /* @__PURE__ */ e.jsx(ra, {}) }) }),
+    /* @__PURE__ */ e.jsx(n.DropdownMenuContent, { align: "end", children: t.map(({ label: i, destructive: l, onSelect: r }) => /* @__PURE__ */ e.jsx(n.DropdownMenuItem, { variant: l ? "destructive" : "default", onSelect: r, children: i }, i)) })
   ] });
 }
-function fs({ name: n, email: t, you: i }) {
+function ka({ name: s, email: t, you: i }) {
   return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-    /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: n }),
+    /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: s }),
     i && /* @__PURE__ */ e.jsxs("span", { className: "saas:text-muted-foreground", children: [
       " (",
-      s("you"),
+      a("you"),
       ")"
     ] }),
-    t && t !== n && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: t })
+    t && t !== s && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: t })
   ] });
 }
-function gs({ url: n, admin: t, onClose: i, ...l }) {
+function Sa({ url: s, admin: t, onClose: i, ...l }) {
   const r = f.useForm({ email: l.email, role: l.role }), o = (d) => {
-    d.preventDefault(), r.post(`${n}/invitations`, { preserveScroll: !0, onSuccess: i });
+    d.preventDefault(), r.post(`${s}/invitations`, { preserveScroll: !0, onSuccess: i });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (d) => d || i(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Invite someone") }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: s("They get an email with a link that works once, for 7 days, and only for this address.") })
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (d) => d || i(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: a("Invite someone") }),
+      /* @__PURE__ */ e.jsx(n.DialogDescription, { children: a("They get an email with a link that works once, for 7 days, and only for this address.") })
     ] }),
     /* @__PURE__ */ e.jsxs("form", { onSubmit: o, className: "saas:grid saas:gap-4", children: [
-      /* @__PURE__ */ e.jsx(S, { id: "email", label: s("Email address"), error: r.errors.email, children: /* @__PURE__ */ e.jsx(a.Input, { id: "email", type: "email", required: !0, maxLength: 255, autoComplete: "off", value: r.data.email, "aria-invalid": r.errors.email !== void 0, onChange: (d) => r.setData("email", d.target.value) }) }),
-      t && /* @__PURE__ */ e.jsx(S, { id: "role", label: s("Role"), error: r.errors.role, help: r.data.role === "admin" ? s("Can also add, delete, and invite people.") : s("Can see and edit what is in the workspace."), children: /* @__PURE__ */ e.jsxs(a.Select, { value: r.data.role, onValueChange: (d) => r.setData("role", d), children: [
-        /* @__PURE__ */ e.jsx(a.SelectTrigger, { id: "role", className: "saas:w-full", children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-        /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "member", children: H("member") }),
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "admin", children: H("admin") })
+      /* @__PURE__ */ e.jsx(k, { id: "email", label: a("Email address"), error: r.errors.email, children: /* @__PURE__ */ e.jsx(n.Input, { id: "email", type: "email", required: !0, maxLength: 255, autoComplete: "off", value: r.data.email, "aria-invalid": r.errors.email !== void 0, onChange: (d) => r.setData("email", d.target.value) }) }),
+      t && /* @__PURE__ */ e.jsx(k, { id: "role", label: a("Role"), error: r.errors.role, help: r.data.role === "admin" ? a("Can also add, delete, and invite people.") : a("Can see and edit what is in the workspace."), children: /* @__PURE__ */ e.jsxs(n.Select, { value: r.data.role, onValueChange: (d) => r.setData("role", d), children: [
+        /* @__PURE__ */ e.jsx(n.SelectTrigger, { id: "role", className: "saas:w-full", children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+        /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "member", children: H("member") }),
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "admin", children: H("admin") })
         ] })
       ] }) }),
-      /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-        /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: i, children: s("Cancel") }),
-        /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: r.processing, children: s("Send the invitation") })
+      /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+        /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: i, children: a("Cancel") }),
+        /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: r.processing, children: a("Send the invitation") })
       ] })
     ] })
   ] }) });
 }
-function vs({ workspace: n, role: t, owner: i, people: l, invitations: r, invited: o, offer: d, things: x, may: p }) {
-  a.useBreadcrumbs([{ label: s("Workspaces"), href: y("workspaces") }, { label: n.name }]);
-  const [j, m] = N.useState(null), [u, c] = N.useState(), h = y(`workspaces/${n.id}`), w = () => m(null), C = { preserveScroll: !0, onError: (g) => c(Object.values(g)[0]) };
+function Da({ workspace: s, role: t, owner: i, people: l, invitations: r, invited: o, offer: d, things: h, may: x }) {
+  n.useBreadcrumbs([{ label: a("Workspaces"), href: C("workspaces") }, { label: s.name }]);
+  const [g, u] = N.useState(null), [p, c] = N.useState(), m = C(`workspaces/${s.id}`), v = () => u(null), y = { preserveScroll: !0, onError: (j) => c(Object.values(j)[0]) };
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: n.name }),
+    /* @__PURE__ */ e.jsx(f.Head, { title: s.name }),
     /* @__PURE__ */ e.jsx(
-      a.PageHeader,
+      n.PageHeader,
       {
-        title: n.name,
-        back: { href: y("workspaces"), label: s("Back to workspaces") },
-        description: s("You are here as: :role", { role: H(t) }),
+        title: s.name,
+        back: { href: C("workspaces"), label: a("Back to workspaces") },
+        description: a("You are here as: :role", { role: H(t) }),
         menu: [
-          ...p.rename ? [{ label: s("Rename"), icon: /* @__PURE__ */ e.jsx(es, {}), onSelect: () => m("rename") }] : [],
-          ...p.switchOff ? [{ label: s("Switch off"), icon: /* @__PURE__ */ e.jsx(ke, {}), onSelect: () => m("off") }] : [],
-          ...p.leave ? [{ label: s("Leave"), icon: /* @__PURE__ */ e.jsx(Qe, {}), onSelect: () => m("leave") }] : [],
-          ...p.delete ? [{ label: s("Delete"), icon: /* @__PURE__ */ e.jsx(He, {}), destructive: !0, onSelect: () => m("delete") }] : []
+          ...x.rename ? [{ label: a("Rename"), icon: /* @__PURE__ */ e.jsx(la, {}), onSelect: () => u("rename") }] : [],
+          ...x.switchOff ? [{ label: a("Switch off"), icon: /* @__PURE__ */ e.jsx($e, {}), onSelect: () => u("off") }] : [],
+          ...x.leave ? [{ label: a("Leave"), icon: /* @__PURE__ */ e.jsx(ia, {}), onSelect: () => u("leave") }] : [],
+          ...x.delete ? [{ label: a("Delete"), icon: /* @__PURE__ */ e.jsx(Be, {}), destructive: !0, onSelect: () => u("delete") }] : []
         ],
-        children: !n.active && /* @__PURE__ */ e.jsx(B, { ...n })
+        children: !s.active && /* @__PURE__ */ e.jsx(A, { ...s })
       }
     ),
-    n.why && /* @__PURE__ */ e.jsxs(W, { children: [
+    s.why && /* @__PURE__ */ e.jsxs(D, { children: [
       /* @__PURE__ */ e.jsxs("p", { children: [
-        n.why,
+        s.why,
         " ",
-        s("Until then everything here can be seen, exported and deleted, but not changed.")
+        a("Until then everything here can be seen, exported and deleted, but not changed.")
       ] }),
-      p.switchOn && /* @__PURE__ */ e.jsx(a.Button, { size: "sm", className: "saas:mt-3", onClick: () => f.router.post(`${h}/switch`, { on: !0 }, C), children: s("Switch on") })
+      x.switchOn && /* @__PURE__ */ e.jsx(n.Button, { size: "sm", className: "saas:mt-3", onClick: () => f.router.post(`${m}/switch`, { on: !0 }, y), children: a("Switch on") })
     ] }),
-    d && /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s(":name offers you this workspace", { name: d.by }) }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("Take it over, and it is yours with everything in it: :contents. It then counts for your account. The offer stands until :day.", { contents: d.contents, day: z(d.until) }) })
+    d && /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a(":name offers you this workspace", { name: d.by }) }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("Take it over, and it is yours with everything in it: :contents. It then counts for your account. The offer stands until :day.", { contents: d.contents, day: B(d.until) }) })
       ] }),
-      /* @__PURE__ */ e.jsx(a.CardContent, { children: /* @__PURE__ */ e.jsx(a.Button, { onClick: () => m("take-over"), children: s("Take it over") }) })
+      /* @__PURE__ */ e.jsx(n.CardContent, { children: /* @__PURE__ */ e.jsx(n.Button, { onClick: () => u("take-over"), children: a("Take it over") }) })
     ] }),
-    /* @__PURE__ */ e.jsx(D, { message: u }),
-    x.length > 0 && /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("What is in it") }) }),
-      /* @__PURE__ */ e.jsx("ul", { className: "saas:divide-y saas:divide-border saas:border-t saas:border-border", children: x.map((g) => /* @__PURE__ */ e.jsxs("li", { className: "saas:flex saas:flex-wrap saas:items-center saas:gap-3 saas:px-6 saas:py-3 saas:text-sm", children: [
+    /* @__PURE__ */ e.jsx(T, { message: p }),
+    h.length > 0 && /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("What is in it") }) }),
+      /* @__PURE__ */ e.jsx("ul", { className: "saas:divide-y saas:divide-border saas:border-t saas:border-border", children: h.map((j) => /* @__PURE__ */ e.jsxs("li", { className: "saas:flex saas:flex-wrap saas:items-center saas:gap-3 saas:px-6 saas:py-3 saas:text-sm", children: [
         /* @__PURE__ */ e.jsxs("span", { className: "saas:min-w-0 saas:flex-1", children: [
-          /* @__PURE__ */ e.jsx("span", { className: "saas:block saas:font-medium", children: g.label }),
-          /* @__PURE__ */ e.jsx("span", { className: "saas:text-muted-foreground", children: g.total === 0 ? s("Nothing here yet.") : E(g) })
+          /* @__PURE__ */ e.jsx("span", { className: "saas:block saas:font-medium", children: j.label }),
+          /* @__PURE__ */ e.jsx("span", { className: "saas:text-muted-foreground", children: j.total === 0 ? a("Nothing here yet.") : U(j) })
         ] }),
-        g.list && g.total > 0 && /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: g.list, children: s("Open") }) }),
-        g.create && /* @__PURE__ */ e.jsx(a.Button, { variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs(f.Link, { href: g.create, children: [
-          /* @__PURE__ */ e.jsx(U, { "aria-hidden": "true" }),
-          s("Add")
+        j.list && j.total > 0 && /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsx(f.Link, { href: j.list, children: a("Open") }) }),
+        j.create && /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs(f.Link, { href: j.create, children: [
+          /* @__PURE__ */ e.jsx(Z, { "aria-hidden": "true" }),
+          a("Add")
         ] }) })
-      ] }, g.key)) })
+      ] }, j.key)) })
     ] }),
-    /* @__PURE__ */ e.jsx(js, { url: h, workspace: n.name, owner: i, people: l, invitations: r, may: p }),
-    j === "rename" && /* @__PURE__ */ e.jsx(bs, { name: n.name, url: h, onClose: w }),
-    j === "off" && /* @__PURE__ */ e.jsx(T, { title: s("Switch :name off?", { name: n.name }), action: s("Switch off"), onClose: w, send: (g) => f.router.post(`${h}/switch`, { on: !1 }, g), children: s("The workspace and everything in it go out of use. Nothing is deleted, and you can switch it on again while there is room for it.") }),
-    j === "leave" && /* @__PURE__ */ e.jsxs(T, { title: s("Leave :name?", { name: n.name }), action: s("Leave"), destructive: !0, onClose: w, send: (g) => f.router.post(`${h}/leave`, {}, g), children: [
-      s("You can no longer open it, and what you made stays there. To come back, somebody has to invite you again."),
-      o.length > 0 && ` ${s("Open invitations you sent are withdrawn: :emails.", { emails: o.join(", ") })}`
+    /* @__PURE__ */ e.jsx(Na, { url: m, workspace: s.name, owner: i, people: l, invitations: r, may: x }),
+    g === "rename" && /* @__PURE__ */ e.jsx(Ta, { name: s.name, url: m, onClose: v }),
+    g === "off" && /* @__PURE__ */ e.jsx(I, { title: a("Switch :name off?", { name: s.name }), action: a("Switch off"), onClose: v, send: (j) => f.router.post(`${m}/switch`, { on: !1 }, j), children: a("The workspace and everything in it go out of use. Nothing is deleted, and you can switch it on again while there is room for it.") }),
+    g === "leave" && /* @__PURE__ */ e.jsxs(I, { title: a("Leave :name?", { name: s.name }), action: a("Leave"), destructive: !0, onClose: v, send: (j) => f.router.post(`${m}/leave`, {}, j), children: [
+      a("You can no longer open it, and what you made stays there. To come back, somebody has to invite you again."),
+      o.length > 0 && ` ${a("Open invitations you sent are withdrawn: :emails.", { emails: o.join(", ") })}`
     ] }),
-    j === "take-over" && /* @__PURE__ */ e.jsx(T, { title: s("Take over :name?", { name: n.name }), action: s("Take it over"), onClose: w, send: (g) => f.router.post(`${h}/take-over`, {}, g), children: s("You become the owner, and :name stays in it as a workspace admin. Open invitations for new workspace admins are withdrawn.", { name: i.name }) }),
-    j === "delete" && /* @__PURE__ */ e.jsx(T, { title: s("Delete :name?", { name: n.name }), action: s("Delete"), destructive: !0, onClose: w, send: (g) => f.router.delete(h, g), children: s("Only an empty workspace can be deleted. The people in it lose their access to it. This cannot be undone.") })
+    g === "take-over" && /* @__PURE__ */ e.jsx(I, { title: a("Take over :name?", { name: s.name }), action: a("Take it over"), onClose: v, send: (j) => f.router.post(`${m}/take-over`, {}, j), children: a("You become the owner, and :name stays in it as a workspace admin. Open invitations for new workspace admins are withdrawn.", { name: i.name }) }),
+    g === "delete" && /* @__PURE__ */ e.jsx(I, { title: a("Delete :name?", { name: s.name }), action: a("Delete"), destructive: !0, onClose: v, send: (j) => f.router.delete(m, j), children: a("Only an empty workspace can be deleted. The people in it lose their access to it. This cannot be undone.") })
   ] });
 }
-function bs({ name: n, url: t, onClose: i }) {
-  const l = f.useForm({ name: n }), r = (o) => {
+function Ta({ name: s, url: t, onClose: i }) {
+  const l = f.useForm({ name: s }), r = (o) => {
     o.preventDefault(), l.put(t, { preserveScroll: !0, onSuccess: i });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (o) => o || i(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Rename the workspace") }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: s("Everyone in it sees the new name. Links to it keep working.") })
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (o) => o || i(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: a("Rename the workspace") }),
+      /* @__PURE__ */ e.jsx(n.DialogDescription, { children: a("Everyone in it sees the new name. Links to it keep working.") })
     ] }),
     /* @__PURE__ */ e.jsxs("form", { onSubmit: r, className: "saas:grid saas:gap-4", children: [
-      /* @__PURE__ */ e.jsx(S, { id: "name", label: s("Name"), error: l.errors.name, children: /* @__PURE__ */ e.jsx(a.Input, { id: "name", required: !0, maxLength: 255, value: l.data.name, "aria-invalid": l.errors.name !== void 0, onChange: (o) => l.setData("name", o.target.value) }) }),
-      /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-        /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: i, children: s("Cancel") }),
-        /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: l.processing, children: s("Save") })
+      /* @__PURE__ */ e.jsx(k, { id: "name", label: a("Name"), error: l.errors.name, children: /* @__PURE__ */ e.jsx(n.Input, { id: "name", required: !0, maxLength: 255, value: l.data.name, "aria-invalid": l.errors.name !== void 0, onChange: (o) => l.setData("name", o.target.value) }) }),
+      /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+        /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: i, children: a("Cancel") }),
+        /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: l.processing, children: a("Save") })
       ] })
     ] })
   ] }) });
 }
-const ce = (n) => n.trim() === "" ? null : q(n) ?? n;
-function ws(n) {
-  return /* @__PURE__ */ e.jsx(ys, { ...n }, n.product.version);
+const le = () => a("Then you have what comes without a plan.");
+function $a({ url: s, version: t, plan: i, has: l, lost: r, products: o, may: d, labels: h, features: x, contact: g, impersonating: u }) {
+  n.useBreadcrumbs([{ label: a("Plan") }]);
+  const [p, c] = N.useState(null), m = o.some(({ prices: y }) => y.some(({ price: j }) => j > 0)), v = i !== null && Object.keys(r).length > 0;
+  return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Plan") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Your plan"), description: a("It is for all the workspaces you own. What you do in the workspaces of others counts for their owner.") }),
+    u && /* @__PURE__ */ e.jsx(D, { children: a("You are using the panel as someone else. Change a plan on the page of the customer.") }),
+    /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsxs(n.CardTitle, { className: "saas:flex saas:flex-wrap saas:items-center saas:gap-2", children: [
+          /* @__PURE__ */ e.jsx("span", { className: "saas:[overflow-wrap:anywhere]", children: i?.name ?? a("You have no plan") }),
+          i?.status === "trialing" && /* @__PURE__ */ e.jsx(n.Badge, { variant: "success", children: a("On trial") }),
+          i?.status === "grace" && /* @__PURE__ */ e.jsx(n.Badge, { variant: "warning", children: a("Period over") }),
+          i?.cancelled && /* @__PURE__ */ e.jsx(n.Badge, { variant: "secondary", children: a("Cancelled") })
+        ] }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: i === null ? a("This is what you have without a plan.") : /* @__PURE__ */ e.jsx(Ia, { plan: i }) })
+      ] }),
+      /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-5", children: [
+        /* @__PURE__ */ e.jsx(Me, { items: l }),
+        v && /* @__PURE__ */ e.jsx(Re, { lost: r, labels: h, features: x, later: !0 })
+      ] }),
+      !u && (d.keep || d.cancel) && /* @__PURE__ */ e.jsxs(n.CardFooter, { className: "saas:gap-2", children: [
+        d.keep && /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", onClick: () => c({ what: "keep" }), children: i?.cancelled ? a("Don't cancel") : a("Undo the change") }),
+        d.cancel && /* @__PURE__ */ e.jsx(n.Button, { variant: "outline", onClick: () => c({ what: "cancel" }), children: a("Cancel plan") })
+      ] })
+    ] }),
+    o.length > 0 && /* @__PURE__ */ e.jsxs("section", { className: "saas:grid saas:gap-4", "aria-labelledby": "plans", children: [
+      /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-1", children: [
+        /* @__PURE__ */ e.jsx("h2", { id: "plans", className: "saas:text-lg saas:font-medium", children: a("All plans") }),
+        m && /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: /* @__PURE__ */ e.jsx(Ha, { contact: g }) })
+      ] }),
+      /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-4 saas:sm:grid-cols-2 saas:xl:grid-cols-3", children: o.map((y) => /* @__PURE__ */ e.jsx(Ba, { product: y, readOnly: u, onChoose: (j, S) => c({ what: j, product: y, interval: S }) }, y.id)) })
+    ] }),
+    p && /* @__PURE__ */ e.jsx(Oa, { choice: p, url: s, version: t, plan: i, labels: h, features: x, onClose: () => c(null) })
+  ] });
 }
-function ys({ id: n, product: t, customers: i, list: l }) {
-  const r = n === null ? s("New plan") : t.name;
-  a.useBreadcrumbs([l ? { label: s("Plans"), href: y("saas/products") } : { label: s("Plans") }, { label: r }]);
+function Ia({ plan: s }) {
+  if (s.over) return a("This period is over. What comes next starts within a few minutes.");
+  if (s.then === "never") return a("It has no end date.");
+  const t = B((s.status === "grace" ? s.graceEnd : s.end) ?? "");
+  return s.status === "grace" ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+    s.end && a("Your period ended on :day.", { day: B(s.end) }),
+    " ",
+    a("You keep what you have until :day.", { day: t }),
+    " ",
+    s.then === "next" ? a("Then you get :plan.", { plan: s.next?.name ?? "" }) : le()
+  ] }) : /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+    a("Until :day.", { day: t }),
+    " ",
+    Pa(s)
+  ] });
+}
+function Pa({ then: s, next: t, graceDays: i }) {
+  switch (s) {
+    case "same":
+      return a("Then it goes on by itself. It costs nothing.");
+    case "next":
+      return t?.free ? a("Then you get :plan.", { plan: t.name }) : a("Then you get :plan. Ask us before that day how to pay for it.", { plan: t?.name ?? "" });
+    case "grace":
+      return a("To keep it, ask us before that day. You keep what you have for :count more days, and then you have what comes without a plan.", { count: i });
+    default:
+      return le();
+  }
+}
+function Me({ items: s }) {
+  return /* @__PURE__ */ e.jsx("dl", { className: "saas:grid saas:gap-2 saas:text-sm", children: s.map(({ label: t, feature: i, value: l }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:justify-between saas:gap-4", children: [
+    /* @__PURE__ */ e.jsx("dt", { className: "saas:text-muted-foreground", children: t }),
+    /* @__PURE__ */ e.jsx("dd", { className: "saas:font-medium saas:tabular-nums", children: i ? z(l === 1) : L(l) })
+  ] }, t)) });
+}
+function Ha({ contact: s }) {
+  return s === null ? a("To get a plan that has a price, contact us.") : /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+    a("To get a plan that has a price, contact us:"),
+    " ",
+    s.url ? /* @__PURE__ */ e.jsx("a", { href: s.url, className: "saas:font-medium saas:text-foreground saas:underline saas:underline-offset-4 saas:[overflow-wrap:anywhere]", children: s.text }) : /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium saas:text-foreground", children: s.text })
+  ] });
+}
+const Ee = (s, t, i) => s === 0 ? a("Free") : t === "year" ? a(":price a year", { price: G(s, i) }) : a(":price a month", { price: G(s, i) });
+function Ba({ product: s, readOnly: t, onChoose: i }) {
+  const { options: l, prices: r, currency: o } = s, d = (h, x) => {
+    const g = h === "trial" ? a("Try it for :count days", { count: s.trialDays }) : a(h === "start" ? "Take this plan" : "Take it after this period");
+    return l.filter((u) => u.what === h).length > 1 ? `${g} (${a(x === "year" ? "By the year" : "By the month")})` : g;
+  };
+  return /* @__PURE__ */ e.jsxs(n.Card, { children: [
+    /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.CardTitle, { className: "saas:[overflow-wrap:anywhere]", children: s.name }),
+      /* @__PURE__ */ e.jsx("div", { className: "saas:font-medium", children: [...new Set(r.map(({ price: h, interval: x }) => Ee(h, x, o)))].map((h) => /* @__PURE__ */ e.jsx("p", { children: h }, h)) }),
+      s.description && /* @__PURE__ */ e.jsx(n.CardDescription, { className: "saas:whitespace-pre-line saas:[overflow-wrap:anywhere]", children: s.description })
+    ] }),
+    /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:flex-1", children: /* @__PURE__ */ e.jsx(Me, { items: s.includes }) }),
+    !t && l.length > 0 && /* @__PURE__ */ e.jsx(n.CardFooter, { className: "saas:flex-wrap saas:gap-2", children: l.map(({ what: h, interval: x }) => /* @__PURE__ */ e.jsx(n.Button, { className: "saas:h-auto saas:min-h-10 saas:max-w-full saas:whitespace-normal", variant: h === "next" ? "outline" : "default", "aria-label": `${s.name}: ${d(h, x)}`, onClick: () => i(h, x), children: d(h, x) }, h + x)) })
+  ] });
+}
+function Re({ lost: s, labels: t, features: i, later: l = !1 }) {
+  const r = Object.entries(s).map(([d, h]) => i.includes(d) ? t[d] : `${t[d]}: ${h}`).join(", "), o = Object.keys(s).some((d) => !i.includes(d));
+  return /* @__PURE__ */ e.jsxs(D, { children: [
+    /* @__PURE__ */ e.jsxs("p", { children: [
+      l ? a("As things are now, this goes out of use then: :things.", { things: r }) : a("This goes out of use: :things.", { things: r }),
+      " ",
+      a("Nothing is deleted.")
+    ] }),
+    o && /* @__PURE__ */ e.jsx("p", { children: a(l ? "The newest go first. To choose yourself, switch off what you can miss before that day." : "The newest go first. To choose yourself, switch off what you can miss first.") })
+  ] });
+}
+function Oa({ choice: { what: s, product: t, interval: i }, url: l, version: r, plan: o, labels: d, features: h, onClose: x }) {
+  const [g, u] = N.useState({}), p = { product: t?.id, interval: i }, c = q(`${l}/${s}/impact`, p, g), m = t?.name ?? o?.name ?? "", v = o?.end ? B(o.end) : "", y = t?.prices.find((S) => S.interval === i), j = {
+    trial: { title: a("Try :plan?", { plan: m }), action: a("Start the trial"), text: [a("You get it now, for :count days. It costs nothing and stops by itself.", { count: t?.trialDays ?? 0 }), a("You can try one plan, once.")] },
+    start: { title: a("Take :plan?", { plan: m }), action: a("Take this plan"), text: [a("It starts now, goes on by itself, and costs nothing.")] },
+    next: { title: a("Take :plan after this period?", { plan: m }), action: a("Take it after this period"), text: [a("You keep what you have until :day. Then you get :plan.", { day: v, plan: m }), y && y.price > 0 ? a("It costs :price. Ask us before that day how to pay for it.", { price: Ee(y.price, y.interval, t?.currency ?? "") }) : a("It costs nothing."), a("You can undo this until then.")] },
+    cancel: { title: a("Cancel :plan?", { plan: m }), action: a("Cancel plan"), text: [a("You keep it until :day.", { day: v }), le(), a("You can undo this until then.")] },
+    keep: { title: a("Keep :plan?", { plan: m }), action: a("Yes, undo it"), text: [a("What you chose for after this period is undone.")] }
+  }[s];
+  return /* @__PURE__ */ e.jsx(
+    I,
+    {
+      title: j.title,
+      action: j.action,
+      back: a("Back"),
+      destructive: s === "cancel",
+      ready: c !== null,
+      onClose: x,
+      more: c !== null && Object.keys(c).length > 0 && /* @__PURE__ */ e.jsx(Re, { lost: c, labels: d, features: h, later: s === "next" || s === "cancel" }),
+      send: (S) => f.router.post(`${l}/${s}`, { ...p, version: r, confirmed: c }, { ...S, onError: (O) => {
+        u(O), S.onError(O);
+      } }),
+      children: j.text.join(" ")
+    }
+  );
+}
+function Wa(s) {
+  return /* @__PURE__ */ e.jsx(Fa, { ...s }, s.version);
+}
+function Fa({ version: s, plans: t, trials: i, graceDays: l, people: r, settingsNav: o }) {
+  n.useBreadcrumbs([{ label: a("Settings"), href: C("settings") }, { label: a("Plan rules") }]);
+  const d = f.useForm({ plans: t, trials: i, graceDays: String(l), reason: "" }), { data: h } = d, x = d.errors, g = () => {
+    d.transform((u) => ({ ...u, version: s, graceDays: F(u.graceDays) })), d.put(C("settings/plans"), { preserveScroll: !0 });
+  };
+  return n.useUnsavedChanges(d.isDirty, g), /* @__PURE__ */ e.jsxs(n.SettingsLayout, { items: o, current: "plans", children: [
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Plan rules") }),
+    /* @__PURE__ */ e.jsxs("form", { className: "saas:flex saas:flex-col saas:gap-6", onSubmit: (u) => {
+      u.preventDefault(), g();
+    }, children: [
+      /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Plan rules"), description: a("For all plans and everyone who has one. What you sell is under Plans.") }),
+      /* @__PURE__ */ e.jsxs(n.Card, { children: [
+        /* @__PURE__ */ e.jsx(n.CardHeader, { children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("What customers can do") }) }),
+        /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-5", children: [
+          /* @__PURE__ */ e.jsx(
+            X,
+            {
+              id: "plans",
+              label: a("Plans"),
+              help: a("On: customers have a page where they see their plan, take a free one, choose something smaller, and cancel. Plans end on their day."),
+              checked: h.plans,
+              onChange: (u) => d.setData("plans", u)
+            }
+          ),
+          t && !h.plans && /* @__PURE__ */ e.jsxs(D, { children: [
+            r.all === 1 ? a("1 person has a plan now, and keeps what it gives.") : a(":count people have a plan now, and keep what it gives.", { count: r.all }),
+            " ",
+            a("Until you turn this on again no plan ends or renews, nobody can change one, staff included, and customers do not see the page.")
+          ] }),
+          !t && h.plans && r.all > 0 && /* @__PURE__ */ e.jsxs(D, { children: [
+            r.all === 1 ? a("1 person has a plan now, and sees it from then on.") : a(":count people have a plan now, and see it from then on.", { count: r.all }),
+            " ",
+            r.over > 0 && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+              r.over === 1 ? a("For 1 of them the end has passed.") : a("For :count of them the end has passed.", { count: r.over }),
+              " ",
+              a("Nobody loses it today: they get the days of grace from now, and at least one. A free plan goes on.")
+            ] })
+          ] }),
+          /* @__PURE__ */ e.jsx(X, { id: "trials", label: a("Trials"), help: a("On: a customer can try one plan that has days of trial, once ever."), checked: h.trials, onChange: (u) => d.setData("trials", u) }),
+          i && !h.trials && r.trialing > 0 && /* @__PURE__ */ e.jsx(D, { children: r.trialing === 1 ? a("1 person is on trial now, and finishes it.") : a(":count people are on trial now, and finish it.", { count: r.trialing }) })
+        ] })
+      ] }),
+      /* @__PURE__ */ e.jsxs(n.Card, { children: [
+        /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+          /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("After a period") }),
+          /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("A plan that is not paid for the next period stays for some days, so that a late payment takes nothing away.") })
+        ] }),
+        /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-5", children: [
+          /* @__PURE__ */ e.jsx(k, { id: "grace", label: a("Days of grace"), error: x.graceDays, help: a("0: the plan ends at once. A number set on a customer's own page comes before this one."), children: /* @__PURE__ */ e.jsx(n.Input, { id: "grace", type: "number", min: 0, max: 365, step: 1, inputMode: "numeric", required: !0, className: "saas:w-28", value: h.graceDays, "aria-invalid": x.graceDays !== void 0, onChange: (u) => d.setData("graceDays", u.target.value) }) }),
+          F(h.graceDays) !== l && r.grace > 0 && /* @__PURE__ */ e.jsxs(D, { children: [
+            r.grace === 1 ? a("1 person is in grace now. Their end date stays as it is.") : a(":count people are in grace now. Their end dates stay as they are.", { count: r.grace }),
+            " ",
+            a("This is for grace that begins later.")
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ e.jsx(n.Card, { children: /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-4", children: [
+        /* @__PURE__ */ e.jsx(_, { value: h.reason, onChange: (u) => d.setData("reason", u), error: x.reason }),
+        /* @__PURE__ */ e.jsx(T, { message: x.version }),
+        /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: d.processing, children: a("Save") }) })
+      ] }) })
+    ] })
+  ] });
+}
+const me = (s) => s.trim() === "" ? null : F(s) ?? s;
+function Aa(s) {
+  return /* @__PURE__ */ e.jsx(La, { ...s }, s.product.version);
+}
+function La({ id: s, product: t, customers: i, list: l }) {
+  const r = s === null ? a("New plan") : t.name;
+  n.useBreadcrumbs([l ? { label: a("Plans"), href: C("saas/products") } : { label: a("Plans") }, { label: r }]);
   const o = f.useForm({
     name: t.name,
     description: t.description,
     active: t.active,
     monthly: t.monthly === null ? "" : String(t.monthly),
     yearly: t.yearly === null ? "" : String(t.yearly),
-    includes: Object.fromEntries(t.includes.map(({ key: m, to: u, value: c }) => [m, { to: u, value: c === null ? "" : String(c) }]))
-  }), { data: d } = o, x = o.errors, p = () => {
-    o.transform((m) => ({
-      ...m,
+    trial: String(t.trial),
+    includes: Object.fromEntries(t.includes.map(({ key: u, to: p, value: c }) => [u, { to: p, value: c === null ? "" : String(c) }]))
+  }), { data: d } = o, h = o.errors, x = () => {
+    o.transform((u) => ({
+      ...u,
       version: t.version,
-      monthly: ce(m.monthly),
-      yearly: ce(m.yearly),
-      includes: Object.fromEntries(Object.entries(m.includes).map(([u, { to: c, value: h }]) => [u, { to: c, value: q(h) }]))
-    })), n === null ? o.post(y("saas/products")) : o.put(y(`saas/products/${n}`));
+      monthly: me(u.monthly),
+      yearly: me(u.yearly),
+      trial: F(u.trial),
+      includes: Object.fromEntries(Object.entries(u.includes).map(([p, { to: c, value: m }]) => [p, { to: c, value: F(m) }]))
+    })), s === null ? o.post(C("saas/products")) : o.put(C(`saas/products/${s}`));
   };
-  a.useUnsavedChanges(o.isDirty, p);
-  const j = (m, u) => o.setData("includes", { ...d.includes, [m]: { to: "default", value: "", ...d.includes[m], ...u } });
-  return /* @__PURE__ */ e.jsxs("form", { className: "saas:flex saas:flex-col saas:gap-6", onSubmit: (m) => {
-    m.preventDefault(), p();
+  n.useUnsavedChanges(o.isDirty, x);
+  const g = (u, p) => o.setData("includes", { ...d.includes, [u]: { to: "default", value: "", ...d.includes[u], ...p } });
+  return /* @__PURE__ */ e.jsxs("form", { className: "saas:flex saas:flex-col saas:gap-6", onSubmit: (u) => {
+    u.preventDefault(), x();
   }, children: [
     /* @__PURE__ */ e.jsx(f.Head, { title: r }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: r, back: l ? { href: y("saas/products"), label: s("Back to plans") } : void 0 }),
-    n !== null && /* @__PURE__ */ e.jsxs(W, { children: [
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: r, back: l ? { href: C("saas/products"), label: a("Back to plans") } : void 0 }),
+    s !== null && /* @__PURE__ */ e.jsxs(D, { children: [
       /* @__PURE__ */ e.jsxs("p", { children: [
-        i === 1 ? s("1 customer has this plan now.") : s(":count customers have this plan now.", { count: i }),
+        i === 1 ? a("1 customer has this plan now.") : a(":count customers have this plan now.", { count: i }),
         " ",
-        s("What you change here reaches them with their next period. Until then they keep what they have.")
+        a("What you change here reaches them with their next period. Until then they keep what they have.")
       ] }),
-      /* @__PURE__ */ e.jsx("p", { children: s("A plan without an end date has no next period: give it to the customer again.") })
+      /* @__PURE__ */ e.jsx("p", { children: a("A plan without an end date has no next period: give it to the customer again.") })
     ] }),
-    /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Plan") }) }),
-      /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:grid saas:gap-5", children: [
-        /* @__PURE__ */ e.jsx(S, { id: "name", label: s("Name"), error: x.name, children: /* @__PURE__ */ e.jsx(a.Input, { id: "name", required: !0, maxLength: 100, value: d.name, "aria-invalid": x.name !== void 0, onChange: (m) => o.setData("name", m.target.value) }) }),
-        /* @__PURE__ */ e.jsx(S, { id: "description", label: s("Description"), error: x.description, children: /* @__PURE__ */ e.jsx(a.Textarea, { id: "description", rows: 3, maxLength: 1e3, value: d.description, "aria-invalid": x.description !== void 0, onChange: (m) => o.setData("description", m.target.value) }) }),
-        /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-5 saas:sm:grid-cols-2", children: ["monthly", "yearly"].map((m) => /* @__PURE__ */ e.jsx(
-          S,
+    /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Plan") }) }),
+      /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-5", children: [
+        /* @__PURE__ */ e.jsx(k, { id: "name", label: a("Name"), error: h.name, children: /* @__PURE__ */ e.jsx(n.Input, { id: "name", required: !0, maxLength: 100, value: d.name, "aria-invalid": h.name !== void 0, onChange: (u) => o.setData("name", u.target.value) }) }),
+        /* @__PURE__ */ e.jsx(k, { id: "description", label: a("Description"), error: h.description, children: /* @__PURE__ */ e.jsx(n.Textarea, { id: "description", rows: 3, maxLength: 1e3, value: d.description, "aria-invalid": h.description !== void 0, onChange: (u) => o.setData("description", u.target.value) }) }),
+        /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-5 saas:sm:grid-cols-2", children: ["monthly", "yearly"].map((u) => /* @__PURE__ */ e.jsx(
+          k,
           {
-            id: m,
-            label: m === "monthly" ? s("Price a month (:currency)", { currency: t.currency }) : s("Price a year (:currency)", { currency: t.currency }),
-            error: x[m],
-            help: s("Empty: not offered. 0: free."),
-            children: /* @__PURE__ */ e.jsx(a.Input, { id: m, type: "number", min: 0, step: 1, inputMode: "numeric", value: d[m], "aria-invalid": x[m] !== void 0, onChange: (u) => o.setData(m, u.target.value) })
+            id: u,
+            label: u === "monthly" ? a("Price a month (:currency)", { currency: t.currency }) : a("Price a year (:currency)", { currency: t.currency }),
+            error: h[u],
+            help: a("Empty: not offered. 0: free, and customers can take it themselves."),
+            children: /* @__PURE__ */ e.jsx(n.Input, { id: u, type: "number", min: 0, step: 1, inputMode: "numeric", value: d[u], "aria-invalid": h[u] !== void 0, onChange: (p) => o.setData(u, p.target.value) })
           },
-          m
+          u
         )) }),
+        /* @__PURE__ */ e.jsx(k, { id: "trial", label: a("Days of trial"), error: h.trial, help: a("0: no trial. A customer can try one plan, once ever, and starts it themselves. Then they pay, or have what everyone has."), children: /* @__PURE__ */ e.jsx(n.Input, { id: "trial", type: "number", min: 0, max: 365, step: 1, inputMode: "numeric", required: !0, className: "saas:w-28", value: d.trial, "aria-invalid": h.trial !== void 0, onChange: (u) => o.setData("trial", u.target.value) }) }),
         /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-start saas:gap-3", children: [
-          /* @__PURE__ */ e.jsx(a.Switch, { id: "active", checked: d.active, onCheckedChange: (m) => o.setData("active", m) }),
+          /* @__PURE__ */ e.jsx(n.Switch, { id: "active", checked: d.active, onCheckedChange: (u) => o.setData("active", u) }),
           /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-0.5", children: [
-            /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "active", className: "saas:font-normal", children: s("Sold") }),
-            /* @__PURE__ */ e.jsx("p", { className: "saas:text-[13px] saas:text-muted-foreground", children: s("Off: nobody gets it any more. Who has it keeps it, also for the next periods.") })
+            /* @__PURE__ */ e.jsx(n.Label, { htmlFor: "active", className: "saas:font-normal", children: a("Sold") }),
+            /* @__PURE__ */ e.jsx("p", { className: "saas:text-[13px] saas:text-muted-foreground", children: a("Off: nobody gets it any more. Who has it keeps it, also for the next periods.") })
           ] })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("What it includes") }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("For all the workspaces a customer owns. A limit set on a customer's own page comes before the one here.") })
+    /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("What it includes") }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("For all the workspaces a customer owns. A limit set on a customer's own page comes before the one here.") })
       ] }),
-      /* @__PURE__ */ e.jsx(a.CardContent, { className: "saas:divide-y saas:divide-border/60", children: t.includes.map(({ key: m, label: u, feature: c, everyone: h }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-2 saas:py-5 saas:first:pt-0 saas:last:pb-0", children: [
-        /* @__PURE__ */ e.jsx(a.Label, { htmlFor: `include-${m}`, children: u }),
+      /* @__PURE__ */ e.jsx(n.CardContent, { className: "saas:divide-y saas:divide-border/60", children: t.includes.map(({ key: u, label: p, feature: c, everyone: m }) => /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-2 saas:py-5 saas:first:pt-0 saas:last:pb-0", children: [
+        /* @__PURE__ */ e.jsx(n.Label, { htmlFor: `include-${u}`, children: p }),
         /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-wrap saas:gap-2", children: [
-          /* @__PURE__ */ e.jsxs(a.Select, { value: d.includes[m]?.to, onValueChange: (w) => j(m, { to: w }), children: [
-            /* @__PURE__ */ e.jsx(a.SelectTrigger, { id: `include-${m}`, className: "saas:w-full saas:sm:w-72", children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-            /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-              /* @__PURE__ */ e.jsx(a.SelectItem, { value: "default", children: s("Same as everyone (:default)", { default: c ? M(h === 1) : A(h) }) }),
+          /* @__PURE__ */ e.jsxs(n.Select, { value: d.includes[u]?.to, onValueChange: (v) => g(u, { to: v }), children: [
+            /* @__PURE__ */ e.jsx(n.SelectTrigger, { id: `include-${u}`, className: "saas:w-full saas:sm:w-72", children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+            /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+              /* @__PURE__ */ e.jsx(n.SelectItem, { value: "default", children: a("Same as everyone (:default)", { default: c ? z(m === 1) : L(m) }) }),
               c ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "on", children: s("On") }),
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "off", children: s("Off") })
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "on", children: a("On") }),
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "off", children: a("Off") })
               ] }) : /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "number", children: s("A number") }),
-                /* @__PURE__ */ e.jsx(a.SelectItem, { value: "unlimited", children: s("Unlimited") })
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "number", children: a("A number") }),
+                /* @__PURE__ */ e.jsx(n.SelectItem, { value: "unlimited", children: a("Unlimited") })
               ] })
             ] })
           ] }),
-          d.includes[m]?.to === "number" && /* @__PURE__ */ e.jsx(
-            a.Input,
+          d.includes[u]?.to === "number" && /* @__PURE__ */ e.jsx(
+            n.Input,
             {
               type: "number",
               min: 0,
@@ -1296,275 +1517,277 @@ function ys({ id: n, product: t, customers: i, list: l }) {
               inputMode: "numeric",
               required: !0,
               className: "saas:w-28",
-              "aria-label": s("How many :things", { things: u }),
-              value: d.includes[m]?.value ?? "",
-              "aria-invalid": x[`includes.${m}.value`] !== void 0,
-              onChange: (w) => j(m, { value: w.target.value })
+              "aria-label": a("How many :things", { things: p }),
+              value: d.includes[u]?.value ?? "",
+              "aria-invalid": h[`includes.${u}.value`] !== void 0,
+              onChange: (v) => g(u, { value: v.target.value })
             }
           )
         ] }),
-        /* @__PURE__ */ e.jsx(D, { message: x[`includes.${m}.to`] ?? x[`includes.${m}.value`] })
-      ] }, m)) })
+        /* @__PURE__ */ e.jsx(T, { message: h[`includes.${u}.to`] ?? h[`includes.${u}.value`] })
+      ] }, u)) })
     ] }),
     /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-4", children: [
-      /* @__PURE__ */ e.jsx(D, { message: x.version }),
-      /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: o.processing, children: s("Save") }) })
+      /* @__PURE__ */ e.jsx(T, { message: h.version }),
+      /* @__PURE__ */ e.jsx("div", { children: /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: o.processing, children: a("Save") }) })
     ] })
   ] });
 }
-const de = (n, t) => new Intl.NumberFormat(document.documentElement.lang || void 0, { style: "currency", currency: t, maximumFractionDigits: 0 }).format(n);
-function Cs({ monthly: n, yearly: t, currency: i }) {
+function za({ monthly: s, yearly: t, currency: i, trial: l }) {
   return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-    n !== null && /* @__PURE__ */ e.jsx("div", { children: s(":price a month", { price: de(n, i) }) }),
-    t !== null && /* @__PURE__ */ e.jsx("div", { children: s(":price a year", { price: de(t, i) }) }),
-    n === null && t === null && s("No price")
+    s !== null && /* @__PURE__ */ e.jsx("div", { children: a(":price a month", { price: G(s, i) }) }),
+    t !== null && /* @__PURE__ */ e.jsx("div", { children: a(":price a year", { price: G(t, i) }) }),
+    s === null && t === null && a("No price"),
+    l > 0 && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: a(":count days of trial", { count: l }) })
   ] });
 }
-function Ns({ products: n, may: t }) {
-  a.useBreadcrumbs([{ label: s("Plans") }]);
-  const [i, l] = N.useState(null), [r, o] = N.useState(!1), d = (p, j) => {
-    const m = n.map((u) => u.id);
-    m.splice(j, 0, ...m.splice(p, 1)), f.router.put(y("saas/products/order"), { ids: m }, { preserveScroll: !0, onStart: () => o(!0), onFinish: () => o(!1) });
-  }, x = /* @__PURE__ */ e.jsx(a.Button, { asChild: !0, children: /* @__PURE__ */ e.jsxs(f.Link, { href: y("saas/products/create"), children: [
-    /* @__PURE__ */ e.jsx(U, {}),
-    s("New plan")
+function Ma({ products: s, may: t }) {
+  n.useBreadcrumbs([{ label: a("Plans") }]);
+  const [i, l] = N.useState(null), [r, o] = N.useState(!1), d = (x, g) => {
+    const u = s.map((p) => p.id);
+    u.splice(g, 0, ...u.splice(x, 1)), f.router.put(C("saas/products/order"), { ids: u }, { preserveScroll: !0, onStart: () => o(!0), onFinish: () => o(!1) });
+  }, h = /* @__PURE__ */ e.jsx(n.Button, { asChild: !0, children: /* @__PURE__ */ e.jsxs(f.Link, { href: C("saas/products/create"), children: [
+    /* @__PURE__ */ e.jsx(Z, {}),
+    a("New plan")
   ] }) });
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Plans") }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Plans"), description: s("What customers can get on top of what everyone has. A change to a plan reaches the customers who have it with their next period: until then they keep what they have."), actions: t.create ? x : void 0 }),
-    /* @__PURE__ */ e.jsx(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx($, { list: { rows: n, total: n.length, page: 1, pages: 1, previous: null, next: null }, empty: s("No plans yet."), columns: [
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Plans") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Plans"), description: a("What customers can get on top of what everyone has. A change to a plan reaches the customers who have it with their next period: until then they keep what they have."), actions: t.create ? h : void 0 }),
+    /* @__PURE__ */ e.jsx(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx(P, { list: { rows: s, total: s.length, page: 1, pages: 1, previous: null, next: null }, empty: a("No plans yet."), columns: [
       {
-        label: s("Plan"),
-        cell: (p) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-          t.update ? /* @__PURE__ */ e.jsx(f.Link, { href: y(`saas/products/${p.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: p.name }) : /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: p.name }),
-          !p.active && /* @__PURE__ */ e.jsx(a.Badge, { variant: "secondary", className: "saas:ml-2", children: s("No longer sold") }),
-          p.description && /* @__PURE__ */ e.jsx("div", { className: "saas:max-w-56 saas:truncate saas:text-xs saas:text-muted-foreground", children: p.description })
+        label: a("Plan"),
+        cell: (x) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+          t.update ? /* @__PURE__ */ e.jsx(f.Link, { href: C(`saas/products/${x.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: x.name }) : /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: x.name }),
+          !x.active && /* @__PURE__ */ e.jsx(n.Badge, { variant: "secondary", className: "saas:ml-2", children: a("No longer sold") }),
+          x.description && /* @__PURE__ */ e.jsx("div", { className: "saas:max-w-56 saas:truncate saas:text-xs saas:text-muted-foreground", children: x.description })
         ] })
       },
-      { label: s("Price"), cell: (p) => /* @__PURE__ */ e.jsx(Cs, { ...p }) },
-      { label: s("Includes"), cell: (p) => /* @__PURE__ */ e.jsx("div", { className: "saas:whitespace-normal saas:lg:min-w-44", children: Q(p.includes) }) },
-      { label: s("Customers"), cell: (p) => p.customers },
+      { label: a("Price"), cell: (x) => /* @__PURE__ */ e.jsx(za, { ...x }) },
+      { label: a("Includes"), cell: (x) => /* @__PURE__ */ e.jsx("div", { className: "saas:whitespace-normal saas:lg:min-w-44", children: se(x.includes) }) },
+      { label: a("Customers"), cell: (x) => x.customers },
       ...t.update || t.delete ? [{
-        label: s("Order and delete"),
+        label: a("Order and delete"),
         action: !0,
-        cell: (p) => {
-          const j = n.indexOf(p);
+        cell: (x) => {
+          const g = s.indexOf(x);
           return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:justify-end saas:gap-1", children: [
-            t.delete && !p.used && /* @__PURE__ */ e.jsx(a.Button, { variant: "ghost", size: "icon", className: "saas:size-8", "aria-label": s("Delete :name", { name: p.name }), onClick: () => l(p), children: /* @__PURE__ */ e.jsx(He, {}) }),
-            t.update && n.length > 1 && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-              /* @__PURE__ */ e.jsx(a.Button, { variant: "ghost", size: "icon", className: "saas:size-8", disabled: r || j === 0, "aria-label": s("Move :name up", { name: p.name }), onClick: () => d(j, j - 1), children: /* @__PURE__ */ e.jsx(Ze, {}) }),
-              /* @__PURE__ */ e.jsx(a.Button, { variant: "ghost", size: "icon", className: "saas:size-8", disabled: r || j === n.length - 1, "aria-label": s("Move :name down", { name: p.name }), onClick: () => d(j, j + 1), children: /* @__PURE__ */ e.jsx(Ke, {}) })
+            t.delete && !x.used && /* @__PURE__ */ e.jsx(n.Button, { variant: "ghost", size: "icon", className: "saas:size-8", "aria-label": a("Delete :name", { name: x.name }), onClick: () => l(x), children: /* @__PURE__ */ e.jsx(Be, {}) }),
+            t.update && s.length > 1 && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+              /* @__PURE__ */ e.jsx(n.Button, { variant: "ghost", size: "icon", className: "saas:size-8", disabled: r || g === 0, "aria-label": a("Move :name up", { name: x.name }), onClick: () => d(g, g - 1), children: /* @__PURE__ */ e.jsx(na, {}) }),
+              /* @__PURE__ */ e.jsx(n.Button, { variant: "ghost", size: "icon", className: "saas:size-8", disabled: r || g === s.length - 1, "aria-label": a("Move :name down", { name: x.name }), onClick: () => d(g, g + 1), children: /* @__PURE__ */ e.jsx(aa, {}) })
             ] })
           ] });
         }
       }] : []
     ] }) }),
     i && /* @__PURE__ */ e.jsx(
-      T,
+      I,
       {
-        title: s("Delete :name?", { name: i.name }),
-        action: s("Delete"),
+        title: a("Delete :name?", { name: i.name }),
+        action: a("Delete"),
         destructive: !0,
         onClose: () => l(null),
-        send: (p) => f.router.delete(y(`saas/products/${i.id}`), p),
-        children: s("Nobody ever had this plan. It can't be brought back.")
+        send: (x) => f.router.delete(C(`saas/products/${i.id}`), x),
+        children: a("Nobody ever had this plan. It can't be brought back.")
       }
     )
   ] });
 }
-function Ss({ usage: n }) {
-  return a.useBreadcrumbs([{ label: s("Usage") }]), /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Usage") }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Usage"), description: s("What you use in the workspaces you own. What you do in the workspaces of others counts for their owner.") }),
-    /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-4 saas:md:grid-cols-2", children: n.map(({ key: t, ...i }) => /* @__PURE__ */ e.jsx(ks, { ...i }, t)) }),
-    n.filter(({ waiting: t }) => t.total > 0).map(({ key: t, label: i, waiting: l }) => /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsxs(a.CardHeader, { className: "saas:pb-5", children: [
-        /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Not in use: :things", { things: i }) }),
-        /* @__PURE__ */ e.jsx(a.CardDescription, { children: s("Nothing here is deleted. You can still open and export it.") })
+function Ea({ usage: s }) {
+  return n.useBreadcrumbs([{ label: a("Usage") }]), /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Usage") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Usage"), description: a("What you use in the workspaces you own. What you do in the workspaces of others counts for their owner.") }),
+    /* @__PURE__ */ e.jsx("div", { className: "saas:grid saas:gap-4 saas:md:grid-cols-2", children: s.map(({ key: t, ...i }) => /* @__PURE__ */ e.jsx(Ra, { ...i }, t)) }),
+    s.filter(({ waiting: t }) => t.total > 0).map(({ key: t, label: i, waiting: l }) => /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsxs(n.CardHeader, { className: "saas:pb-5", children: [
+        /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Not in use: :things", { things: i }) }),
+        /* @__PURE__ */ e.jsx(n.CardDescription, { children: a("Nothing here is deleted. You can still open and export it.") })
       ] }),
-      /* @__PURE__ */ e.jsx($, { list: l, empty: null, columns: [
-        { label: s("Name"), cell: (r) => /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: r.title }) },
-        { label: s("What you can do"), cell: (r) => /* @__PURE__ */ e.jsx("span", { className: "saas:whitespace-normal", children: r.why }) }
+      /* @__PURE__ */ e.jsx(P, { list: l, empty: null, columns: [
+        { label: a("Name"), cell: (r) => /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: r.title }) },
+        { label: a("What you can do"), cell: (r) => /* @__PURE__ */ e.jsx("span", { className: "saas:whitespace-normal", children: r.why }) }
       ] })
     ] }, t))
   ] });
 }
-function ks({ label: n, limit: t, total: i, inUse: l }) {
+function Ra({ label: s, limit: t, total: i, inUse: l }) {
   const r = t === null ? 0 : t === 0 ? 100 : Math.min(100, i / t * 100), o = t !== null && i >= t;
-  return /* @__PURE__ */ e.jsxs(a.Card, { children: [
-    /* @__PURE__ */ e.jsxs(a.CardHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.CardTitle, { children: n }),
-      i !== l && /* @__PURE__ */ e.jsx(a.CardDescription, { children: s(":used in use, :waiting not in use", { used: l, waiting: i - l }) })
+  return /* @__PURE__ */ e.jsxs(n.Card, { children: [
+    /* @__PURE__ */ e.jsxs(n.CardHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.CardTitle, { children: s }),
+      i !== l && /* @__PURE__ */ e.jsx(n.CardDescription, { children: a(":used in use, :waiting not in use", { used: l, waiting: i - l }) })
     ] }),
-    /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:grid saas:gap-3", children: [
-      /* @__PURE__ */ e.jsx("p", { className: "saas:text-2xl saas:font-medium saas:tabular-nums", children: t === null ? i : s(":used of :limit", { used: i, limit: t }) }),
-      t === null ? /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: s("No limit") }) : /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+    /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:grid saas:gap-3", children: [
+      /* @__PURE__ */ e.jsx("p", { className: "saas:text-2xl saas:font-medium saas:tabular-nums", children: t === null ? i : a(":used of :limit", { used: i, limit: t }) }),
+      t === null ? /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: a("No limit") }) : /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsx("div", { "aria-hidden": "true", className: "saas:h-1.5 saas:overflow-hidden saas:rounded-full saas:bg-muted", children: /* @__PURE__ */ e.jsx("div", { className: `saas:h-full saas:rounded-full ${o ? "saas:bg-amber-500" : "saas:bg-foreground/70"}`, style: { width: `${r}%` } }) }),
-        /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: o ? i > t ? s("More than your limit. The newest are not in use.") : s("No room for more. Delete one you do not need, or ask us for more room.") : s("Room for :count more", { count: t - i }) })
+        /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: o ? i > t ? a("More than your limit. The newest are not in use.") : a("No room for more. Delete one you do not need, or ask us for more room.") : a("Room for :count more", { count: t - i }) })
       ] })
     ] })
   ] });
 }
-function Ds({ query: n, entities: t, workspaces: i }) {
-  a.useBreadcrumbs([{ label: s("Workspaces") }]);
+function _a({ query: s, entities: t, workspaces: i }) {
+  n.useBreadcrumbs([{ label: a("Workspaces") }]);
   const l = (r) => {
-    const o = { ...n, ...r };
-    f.router.get(y("saas/workspaces"), { ...o.search && { search: o.search }, ...o.state && { state: o.state } }, { preserveState: !0, replace: !0 });
+    const o = { ...s, ...r };
+    f.router.get(C("saas/workspaces"), { ...o.search && { search: o.search }, ...o.state && { state: o.state } }, { preserveState: !0, replace: !0 });
   };
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: s("Workspaces") }),
-    /* @__PURE__ */ e.jsx(a.PageHeader, { title: s("Workspaces"), description: s("Where customers keep their things and work with others. Each has one owner, whose limits count.") }),
+    /* @__PURE__ */ e.jsx(f.Head, { title: a("Workspaces") }),
+    /* @__PURE__ */ e.jsx(n.PageHeader, { title: a("Workspaces"), description: a("Where customers keep their things and work with others. Each has one owner, whose limits count.") }),
     /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-wrap saas:items-center saas:gap-2", children: [
-      /* @__PURE__ */ e.jsx(a.SearchInput, { value: n.search, onSearch: (r) => l({ search: r }), placeholder: s("Search by name or owner…") }),
-      /* @__PURE__ */ e.jsxs(a.Select, { value: n.state ?? "all", onValueChange: (r) => l({ state: r === "all" ? null : r }), children: [
-        /* @__PURE__ */ e.jsx(a.SelectTrigger, { className: "saas:w-56", "aria-label": s("State"), children: /* @__PURE__ */ e.jsx(a.SelectValue, {}) }),
-        /* @__PURE__ */ e.jsxs(a.SelectContent, { children: [
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "all", children: s("All workspaces") }),
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "on", children: s("In use") }),
-          /* @__PURE__ */ e.jsx(a.SelectItem, { value: "off", children: s("Not in use") })
+      /* @__PURE__ */ e.jsx(n.SearchInput, { value: s.search, onSearch: (r) => l({ search: r }), placeholder: a("Search by name or owner…") }),
+      /* @__PURE__ */ e.jsxs(n.Select, { value: s.state ?? "all", onValueChange: (r) => l({ state: r === "all" ? null : r }), children: [
+        /* @__PURE__ */ e.jsx(n.SelectTrigger, { className: "saas:w-56", "aria-label": a("State"), children: /* @__PURE__ */ e.jsx(n.SelectValue, {}) }),
+        /* @__PURE__ */ e.jsxs(n.SelectContent, { children: [
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "all", children: a("All workspaces") }),
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "on", children: a("In use") }),
+          /* @__PURE__ */ e.jsx(n.SelectItem, { value: "off", children: a("Not in use") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ e.jsx(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx($, { list: i, empty: n.search || n.state ? s("No workspace matches this.") : s("No workspaces yet. Customers make them."), columns: [
-      { label: s("Workspace"), cell: (r) => /* @__PURE__ */ e.jsx(f.Link, { href: y(`saas/workspaces/${r.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: r.name }) },
-      { label: s("Owner"), cell: (r) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+    /* @__PURE__ */ e.jsx(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:py-0", children: /* @__PURE__ */ e.jsx(P, { list: i, empty: s.search || s.state ? a("No workspace matches this.") : a("No workspaces yet. Customers make them."), columns: [
+      { label: a("Workspace"), cell: (r) => /* @__PURE__ */ e.jsx(f.Link, { href: C(`saas/workspaces/${r.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: r.name }) },
+      { label: a("Owner"), cell: (r) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         r.owner.name,
         /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: r.owner.email !== r.owner.name && r.owner.email })
       ] }) },
-      { label: s("People"), cell: (r) => r.people },
-      ...t.map((r) => ({ label: r.label, cell: (o) => E(o.usage[r.key] ?? { total: 0, inUse: 0 }) })),
-      { label: s("State"), cell: (r) => /* @__PURE__ */ e.jsx(B, { ...r }) }
+      { label: a("People"), cell: (r) => r.people },
+      ...t.map((r) => ({ label: r.label, cell: (o) => U(o.usage[r.key] ?? { total: 0, inUse: 0 }) })),
+      { label: a("State"), cell: (r) => /* @__PURE__ */ e.jsx(A, { ...r }) }
     ] }) })
   ] });
 }
-function Ts({ workspace: n, people: t, entities: i, may: l, self: r }) {
-  a.useBreadcrumbs([{ label: s("Workspaces"), href: y("saas/workspaces") }, { label: n.name }]);
-  const [o, d] = N.useState(null), [x, p] = N.useState(!1), j = y(`saas/workspaces/${n.id}`), m = l.switch && !r;
+function Ua({ workspace: s, people: t, entities: i, may: l, self: r }) {
+  n.useBreadcrumbs([{ label: a("Workspaces"), href: C("saas/workspaces") }, { label: s.name }]);
+  const [o, d] = N.useState(null), [h, x] = N.useState(!1), g = C(`saas/workspaces/${s.id}`), u = l.switch && !r;
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
-    /* @__PURE__ */ e.jsx(f.Head, { title: n.name }),
+    /* @__PURE__ */ e.jsx(f.Head, { title: s.name }),
     /* @__PURE__ */ e.jsx(
-      a.PageHeader,
+      n.PageHeader,
       {
-        title: n.name,
-        back: { href: y("saas/workspaces"), label: s("Back to workspaces") },
+        title: s.name,
+        back: { href: C("saas/workspaces"), label: a("Back to workspaces") },
         menu: [
-          ...m ? [{
-            label: n.staff ? s("Switch on again") : s("Switch off"),
-            icon: /* @__PURE__ */ e.jsx(ke, {}),
-            destructive: !n.staff,
-            onSelect: () => d({ url: `${j}/switch`, name: n.name, on: n.staff, whole: !0 })
+          ...u ? [{
+            label: s.staff ? a("Switch on again") : a("Switch off"),
+            icon: /* @__PURE__ */ e.jsx($e, {}),
+            destructive: !s.staff,
+            onSelect: () => d({ url: `${g}/switch`, name: s.name, on: s.staff, whole: !0 })
           }] : [],
-          ...l.transfer ? [{ label: s("Transfer to someone else"), icon: /* @__PURE__ */ e.jsx(Xe, {}), onSelect: () => p(!0) }] : [],
-          ...l.log ? [{ label: s("What staff changed"), href: y(`activity?type=workspace&subject=${n.id}`), icon: /* @__PURE__ */ e.jsx(Te, {}) }] : []
+          ...l.transfer ? [{ label: a("Transfer to someone else"), icon: /* @__PURE__ */ e.jsx(sa, {}), onSelect: () => x(!0) }] : [],
+          ...l.log ? [{ label: a("What staff changed"), href: C(`activity?type=workspace&subject=${s.id}`), icon: /* @__PURE__ */ e.jsx(Pe, {}) }] : []
         ],
-        children: /* @__PURE__ */ e.jsx(B, { ...n })
+        children: /* @__PURE__ */ e.jsx(A, { ...s })
       }
     ),
-    r && l.switch && /* @__PURE__ */ e.jsx(W, { children: s("This is your own workspace. A colleague has to switch it, or what is in it, off and on.") }),
-    /* @__PURE__ */ e.jsxs(a.Card, { children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Owner") }) }),
-      /* @__PURE__ */ e.jsxs(a.CardContent, { className: "saas:text-sm", children: [
-        l.customers ? /* @__PURE__ */ e.jsx(f.Link, { href: y(`saas/customers/${n.owner.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: n.owner.name }) : /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: n.owner.name }),
-        n.owner.email !== n.owner.name && /* @__PURE__ */ e.jsx("div", { className: "saas:text-muted-foreground", children: n.owner.email })
+    r && l.switch && /* @__PURE__ */ e.jsx(D, { children: a("This is your own workspace. A colleague has to switch it, or what is in it, off and on.") }),
+    /* @__PURE__ */ e.jsxs(n.Card, { children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Owner") }) }),
+      /* @__PURE__ */ e.jsxs(n.CardContent, { className: "saas:text-sm", children: [
+        l.customers ? /* @__PURE__ */ e.jsx(f.Link, { href: C(`saas/customers/${s.owner.id}`), className: "saas:font-medium saas:underline-offset-4 saas:hover:underline", children: s.owner.name }) : /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: s.owner.name }),
+        s.owner.email !== s.owner.name && /* @__PURE__ */ e.jsx("div", { className: "saas:text-muted-foreground", children: s.owner.email })
       ] })
     ] }),
-    i.map((u) => /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: u.label }) }),
-      /* @__PURE__ */ e.jsx($, { list: u, empty: s("Nothing here yet."), columns: [
-        { label: s("Name"), cell: (c) => /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: c.title }) },
-        { label: s("State"), cell: (c) => /* @__PURE__ */ e.jsx(B, { ...c }) },
-        ...m ? [{
-          label: s("Actions"),
+    i.map((p) => /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: p.label }) }),
+      /* @__PURE__ */ e.jsx(P, { list: p, empty: a("Nothing here yet."), columns: [
+        { label: a("Name"), cell: (c) => /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: c.title }) },
+        { label: a("State"), cell: (c) => /* @__PURE__ */ e.jsx(A, { ...c }) },
+        ...u ? [{
+          label: a("Actions"),
           action: !0,
           cell: (c) => /* @__PURE__ */ e.jsx(
-            a.Button,
+            n.Button,
             {
               variant: "outline",
               size: "sm",
-              "aria-label": c.staff ? s("Switch :name on again", { name: c.title }) : s("Switch :name off", { name: c.title }),
-              onClick: () => d({ url: `${j}/${u.key}/${c.id}/switch`, name: c.title, on: c.staff, whole: !1 }),
-              children: c.staff ? s("Switch on again") : s("Switch off")
+              "aria-label": c.staff ? a("Switch :name on again", { name: c.title }) : a("Switch :name off", { name: c.title }),
+              onClick: () => d({ url: `${g}/${p.key}/${c.id}/switch`, name: c.title, on: c.staff, whole: !1 }),
+              children: c.staff ? a("Switch on again") : a("Switch off")
             }
           )
         }] : []
       ] })
-    ] }, u.key)),
-    /* @__PURE__ */ e.jsxs(a.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
-      /* @__PURE__ */ e.jsx(a.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(a.CardTitle, { children: s("Other people") }) }),
-      /* @__PURE__ */ e.jsx($, { list: t, empty: s("Only the owner is in this workspace."), columns: [
-        { label: s("Person"), cell: (u) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-          /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: u.name }),
-          u.email !== u.name && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: u.email })
+    ] }, p.key)),
+    /* @__PURE__ */ e.jsxs(n.Card, { className: "saas:gap-0 saas:overflow-hidden saas:pb-0", children: [
+      /* @__PURE__ */ e.jsx(n.CardHeader, { className: "saas:pb-5", children: /* @__PURE__ */ e.jsx(n.CardTitle, { children: a("Other people") }) }),
+      /* @__PURE__ */ e.jsx(P, { list: t, empty: a("Only the owner is in this workspace."), columns: [
+        { label: a("Person"), cell: (p) => /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+          /* @__PURE__ */ e.jsx("span", { className: "saas:font-medium", children: p.name }),
+          p.email !== p.name && /* @__PURE__ */ e.jsx("div", { className: "saas:text-xs saas:text-muted-foreground", children: p.email })
         ] }) },
-        { label: s("Role"), cell: (u) => u.invited ? s(":role, invited", { role: H(u.role) }) : H(u.role) }
+        { label: a("Role"), cell: (p) => p.invited ? a(":role, invited", { role: H(p.role) }) : H(p.role) }
       ] })
     ] }),
-    o && /* @__PURE__ */ e.jsx($s, { switching: o, onClose: () => d(null) }),
-    x && /* @__PURE__ */ e.jsx(Hs, { workspace: n, url: `${j}/transfer`, labels: Object.fromEntries(i.map((u) => [u.key, u.label])), onClose: () => p(!1) })
+    o && /* @__PURE__ */ e.jsx(Ya, { switching: o, onClose: () => d(null) }),
+    h && /* @__PURE__ */ e.jsx(Va, { workspace: s, url: `${g}/transfer`, labels: Object.fromEntries(i.map((p) => [p.key, p.label])), onClose: () => x(!1) })
   ] });
 }
-function $s({ switching: { url: n, name: t, on: i, whole: l }, onClose: r }) {
-  const o = f.useForm({ on: i, reason: "" }), d = (x) => {
-    x.preventDefault(), o.post(n, { preserveScroll: !0, onSuccess: r });
+function Ya({ switching: { url: s, name: t, on: i, whole: l }, onClose: r }) {
+  const o = f.useForm({ on: i, reason: "" }), d = (h) => {
+    h.preventDefault(), o.post(s, { preserveScroll: !0, onSuccess: r });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (x) => x || r(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: i ? s("Switch :name on again?", { name: t }) : s("Switch :name off?", { name: t }) }),
-      /* @__PURE__ */ e.jsxs(a.DialogDescription, { children: [
-        s(i ? "It is in use again as soon as the owner has room for it." : l ? "The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again." : "It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again."),
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (h) => h || r(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: i ? a("Switch :name on again?", { name: t }) : a("Switch :name off?", { name: t }) }),
+      /* @__PURE__ */ e.jsxs(n.DialogDescription, { children: [
+        a(i ? "It is in use again as soon as the owner has room for it." : l ? "The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again." : "It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again."),
         !i && " ",
-        !i && s("This stops only this one: they can make another while they have room. To stop a person, lock their account.")
+        !i && a("This stops only this one: they can make another while they have room. To stop a person, lock their account.")
       ] })
     ] }),
     /* @__PURE__ */ e.jsxs("form", { onSubmit: d, className: "saas:grid saas:gap-4", children: [
-      /* @__PURE__ */ e.jsx(R, { value: o.data.reason, onChange: (x) => o.setData("reason", x), error: o.errors.reason }),
-      /* @__PURE__ */ e.jsx(D, { message: o.errors.on }),
-      /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-        /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: r, children: s("Cancel") }),
-        /* @__PURE__ */ e.jsx(a.Button, { type: "submit", variant: i ? "default" : "destructive", disabled: o.processing, children: s(i ? "Switch on again" : "Switch off") })
+      /* @__PURE__ */ e.jsx(_, { value: o.data.reason, onChange: (h) => o.setData("reason", h), error: o.errors.reason }),
+      /* @__PURE__ */ e.jsx(T, { message: o.errors.on }),
+      /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+        /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: r, children: a("Cancel") }),
+        /* @__PURE__ */ e.jsx(n.Button, { type: "submit", variant: i ? "default" : "destructive", disabled: o.processing, children: a(i ? "Switch on again" : "Switch off") })
       ] })
     ] })
   ] }) });
 }
-function Hs({ workspace: n, url: t, labels: i, onClose: l }) {
-  const r = f.useForm({ email: "", reason: "" }), o = r.errors, d = Y(`${t}/impact`, { email: r.data.email }, r.errors), x = Object.entries(d ?? {}), p = (j) => {
-    j.preventDefault(), r.transform((m) => ({ ...m, confirmed: d })), r.post(t, { preserveScroll: !0, onSuccess: l });
+function Va({ workspace: s, url: t, labels: i, onClose: l }) {
+  const r = f.useForm({ email: "", reason: "" }), o = r.errors, d = q(`${t}/impact`, { email: r.data.email }, r.errors), h = Object.entries(d ?? {}), x = (g) => {
+    g.preventDefault(), r.transform((u) => ({ ...u, confirmed: d })), r.post(t, { preserveScroll: !0, onSuccess: l });
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: !0, onOpenChange: (j) => j || l(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
-    /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
-      /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Transfer :name", { name: n.name }) }),
-      /* @__PURE__ */ e.jsxs(a.DialogDescription, { children: [
-        s("The new owner gets the workspace and everything in it, and their limits count from then on. :owner stays in it as a workspace admin.", { owner: n.owner.name }),
+  return /* @__PURE__ */ e.jsx(n.Dialog, { open: !0, onOpenChange: (g) => g || l(), children: /* @__PURE__ */ e.jsxs(n.DialogContent, { children: [
+    /* @__PURE__ */ e.jsxs(n.DialogHeader, { children: [
+      /* @__PURE__ */ e.jsx(n.DialogTitle, { children: a("Transfer :name", { name: s.name }) }),
+      /* @__PURE__ */ e.jsxs(n.DialogDescription, { children: [
+        a("The new owner gets the workspace and everything in it, and their limits count from then on. :owner stays in it as a workspace admin.", { owner: s.owner.name }),
         " ",
-        s("Open invitations for new workspace admins are withdrawn.")
+        a("Open invitations for new workspace admins are withdrawn.")
       ] })
     ] }),
-    /* @__PURE__ */ e.jsxs("form", { onSubmit: p, className: "saas:grid saas:gap-4", children: [
-      /* @__PURE__ */ e.jsx(S, { id: "email", label: s("Email address of the new owner"), error: o.email, help: s("Someone with a verified account. They needn't be in the workspace yet."), children: /* @__PURE__ */ e.jsx(a.Input, { id: "email", type: "email", required: !0, value: r.data.email, "aria-invalid": o.email !== void 0, onChange: (j) => r.setData("email", j.target.value) }) }),
-      x.length > 0 && /* @__PURE__ */ e.jsx(W, { children: s("They have no room for everything. This goes out of use: :things. Nothing is deleted, and it comes back when there is room.", { things: x.map(([j, m]) => `${i[j] ?? s("Workspaces")}: ${m}`).join(", ") }) }),
-      /* @__PURE__ */ e.jsx(R, { value: r.data.reason, onChange: (j) => r.setData("reason", j), error: o.reason }),
-      /* @__PURE__ */ e.jsx(D, { message: o.confirmed }),
-      /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-        /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: l, children: s("Cancel") }),
-        /* @__PURE__ */ e.jsx(a.Button, { type: "submit", disabled: r.processing || d === null, children: s("Transfer") })
+    /* @__PURE__ */ e.jsxs("form", { onSubmit: x, className: "saas:grid saas:gap-4", children: [
+      /* @__PURE__ */ e.jsx(k, { id: "email", label: a("Email address of the new owner"), error: o.email, help: a("Someone with a verified account. They needn't be in the workspace yet."), children: /* @__PURE__ */ e.jsx(n.Input, { id: "email", type: "email", required: !0, value: r.data.email, "aria-invalid": o.email !== void 0, onChange: (g) => r.setData("email", g.target.value) }) }),
+      h.length > 0 && /* @__PURE__ */ e.jsx(D, { children: a("They have no room for everything. This goes out of use: :things. Nothing is deleted, and it comes back when there is room.", { things: h.map(([g, u]) => `${i[g] ?? a("Workspaces")}: ${u}`).join(", ") }) }),
+      /* @__PURE__ */ e.jsx(_, { value: r.data.reason, onChange: (g) => r.setData("reason", g), error: o.reason }),
+      /* @__PURE__ */ e.jsx(T, { message: o.confirmed }),
+      /* @__PURE__ */ e.jsxs(n.DialogFooter, { children: [
+        /* @__PURE__ */ e.jsx(n.Button, { type: "button", variant: "outline", onClick: l, children: a("Cancel") }),
+        /* @__PURE__ */ e.jsx(n.Button, { type: "submit", disabled: r.processing || d === null, children: a("Transfer") })
       ] })
     ] })
   ] }) });
 }
-Le({
+Ue({
   pages: {
-    "Saas/Customers/Index": ls,
-    "Saas/Customers/Show": ds,
-    "Saas/Products/Index": Ns,
-    "Saas/Products/Edit": ws,
-    "Saas/Workspaces/Index": Ds,
-    "Saas/Workspaces/Show": Ts,
-    "Saas/Access": rs,
+    "Saas/Customers/Index": xa,
+    "Saas/Customers/Show": ja,
+    "Saas/Products/Index": Ma,
+    "Saas/Products/Edit": Aa,
+    "Saas/Workspaces/Index": _a,
+    "Saas/Workspaces/Show": Ua,
+    "Saas/Access": ua,
+    "Saas/PlanRules": Wa,
     // Customers
-    "Saas/Home": us,
-    "Saas/MyWorkspaces/Index": ps,
-    "Saas/MyWorkspaces/Show": vs,
-    "Saas/Usage": Ss,
-    "Saas/Invitation": xs
+    "Saas/Home": ba,
+    "Saas/MyWorkspaces/Index": Ca,
+    "Saas/MyWorkspaces/Show": Da,
+    "Saas/Plan": $a,
+    "Saas/Usage": Ea,
+    "Saas/Invitation": ya
   }
 });

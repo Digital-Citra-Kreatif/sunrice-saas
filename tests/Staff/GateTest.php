@@ -9,6 +9,7 @@ use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Limits\AccessSettings;
+use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Staff\Products;
@@ -40,6 +41,7 @@ function everything(): array
     return [
         ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'sites']),
         (new AccessSettings)->toArray(),
+        (new PlanSettings)->toArray(),
         Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan'])->count(),
     ];
 }
@@ -67,10 +69,11 @@ function change(string $name): array
         'an entity' => ['saas.workspaces.update', 'post', SAAS."workspaces/{$workspace->id}/sites/{$site->id}/switch", ['on' => false, 'reason' => 'Spam']],
         'the owner' => ['saas.workspaces.transfer', 'post', SAAS."workspaces/{$workspace->id}/transfer", ['email' => 'ben@example.com', 'reason' => 'Sold']],
         'the settings' => ['saas.settings.access', 'put', '/admin/settings/access', accessForm(['limits' => ['sites' => ['value' => 9]]])],
+        'the plan rules' => ['saas.settings.plans', 'put', '/admin/settings/plans', rulesForm(['graceDays' => 30])],
     };
 }
 
-dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings']);
+dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules']);
 
 it('makes a change with its own permission and a reason, and nothing more', function (string $change) {
     [$permission, $method, $url, $form] = change($change);
@@ -127,6 +130,7 @@ it('asks for the permission itself, whichever code calls it', function () {
             fn (StaffChanges $changes, $staff) => $changes->access($staff, change('the settings')[3]),
             fn (StaffChanges $changes, $staff) => $changes->accessImpact($staff, change('the settings')[3]),
         ],
+        'saas.settings.plans' => [fn (StaffChanges $changes, $staff) => $changes->planRules($staff, change('the plan rules')[3])],
     ];
     $before = everything();
     expect(array_values(array_diff($all, array_keys($calls))))->toEqualCanonicalizing(['saas.customers.view', 'saas.workspaces.view', 'saas.products.view']);
@@ -273,6 +277,7 @@ it('shows a page only with its own permission', function (string $permission, st
     ['saas.workspaces.view', SAAS.'workspaces', 'Saas/Workspaces/Index'],
     ['saas.workspaces.view', SAAS.'workspaces/{bakery}', 'Saas/Workspaces/Show'],
     ['saas.settings.access', '/admin/settings/access', 'Saas/Access'],
+    ['saas.settings.plans', '/admin/settings/plans', 'Saas/PlanRules'],
 ]);
 
 it('answers what a change would do only to who may make it, and changes nothing', function () {
@@ -333,13 +338,13 @@ it('gives the permissions to no role but the super admin\'s', function () {
 });
 
 it('has no way for an AI agent to change the Access settings', function () {
-    expect(app(Panel::class)->settingsForAgents())->not->toHaveKey('access')
+    expect(app(Panel::class)->settingsForAgents())->not->toHaveKey('access')->not->toHaveKey('plans')
         ->and(app(Panel::class)->getSettings())->not->toHaveKey('saas');
 });
 
 it('has none of it in single tenant', function () {
     $sari = user('Sari')->assignRole(Role::findOrCreate('super-admin'));
-    $changes = array_map(change(...), ['a plan', 'a status', 'a date', 'a limit', 'a workspace', 'an entity', 'the owner', 'the settings']);
+    $changes = array_map(change(...), ['a plan', 'a status', 'a date', 'a limit', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules']);
     $this->deploy(multiTenant: false);
     $this->actingAs($sari);
 
@@ -350,6 +355,7 @@ it('has none of it in single tenant', function () {
         $this->get(SAAS.$page)->assertNotFound();
     }
     $this->get('/admin/settings/access')->assertNotFound();
+    $this->get('/admin/settings/plans')->assertNotFound();
     DB::enableQueryLog();
     $this->get('/admin/settings/site');
     $this->get('/admin');

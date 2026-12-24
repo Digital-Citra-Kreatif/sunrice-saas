@@ -236,7 +236,7 @@ it('says which plan a number comes from, while the plan runs', function () {
     ($this->give)()->assertSessionHasNoErrors();
     override($this->olga, 'sites', 4);
     $this->get($this->page)->assertInertia(fn ($page) => $page
-        ->where('plan', ['name' => 'Studio', 'interval' => 'month', 'status' => 'active', 'end' => '2027-02-10', 'graceEnd' => null, 'next' => $this->studio->id])
+        ->where('plan', ['name' => 'Studio', 'interval' => 'month', 'status' => 'active', 'end' => '2027-02-10', 'graceEnd' => null, 'next' => $this->studio->id, 'chosen' => null, 'then' => 'grace', 'cancelled' => false])
         ->where('limits.0.plan', null)->where('limits.1.plan', 'Studio')->where('limits.1.limit', 4)->where('limits.1.free', 10)
         ->where('features.0.plan', 'Studio')->where('features.0.free', true)->where('features.0.off', false));
 

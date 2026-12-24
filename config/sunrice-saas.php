@@ -15,4 +15,11 @@ return [
      * without cents. What has a price already keeps its currency.
      */
     'currency' => 'IDR',
+
+    /*
+     * Whom customers ask for a plan that has to be paid: an email address, a
+     * web address (https://…), or a text such as a phone number. It is on the
+     * page of their plan. Without one that page only says "us".
+     */
+    'contact' => null,
 ];
