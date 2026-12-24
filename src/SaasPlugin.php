@@ -17,6 +17,7 @@ use Sunrice\Saas\Http\Staff\CustomersController;
 use Sunrice\Saas\Http\Staff\PlanRulesController;
 use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
+use Sunrice\Saas\Plans\Pause;
 use Sunrice\Saas\Plans\Tick;
 use Sunrice\Saas\Staff\StaffPermission;
 use Sunrice\Saas\Workspaces\OwnerStays;
@@ -100,9 +101,11 @@ final class SaasPlugin extends BasePlugin
     /** @return array{text: string}|null */
     private static function late(): ?array
     {
-        return Readiness::missing() === [] && Tick::isLate()
-            ? ['text' => __('Something ended more than an hour ago and still counts. Either the scheduler of the server doesn\'t run, or "php artisan saas:tick" fails for somebody: the error log says why.')]
-            : null;
+        return Readiness::missing() !== [] ? null : match (true) {
+            Tick::isLate() => ['text' => __('Something ended more than an hour ago and still counts. Either the scheduler of the server doesn\'t run, or "php artisan saas:tick" fails for somebody: the error log says why.')],
+            Pause::isWaiting() => ['text' => __('This app was single tenant for a while. Until you run "php artisan saas:on", the plans and limits from before don\'t end.')],
+            default => null,
+        };
     }
 
     /** @return array{text: string, tone: string}|null */

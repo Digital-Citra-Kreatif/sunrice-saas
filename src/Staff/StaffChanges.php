@@ -70,7 +70,7 @@ final class StaffChanges
         DB::transaction(function () use ($staff, $customer, $input, $key, $value, $until, $reason): void {
             $id = $customer->getKey();
             $this->lock([$id, Access::id($staff)])->contains($id) || throw (new ModelNotFoundException)->setModel($customer::class);
-            $before = Override::query()->where('user_id', $id)->where('key', $key)->lockForUpdate()->first();
+            $before = Override::query()->where('user_id', $id)->where('key', $key)->lockForUpdate()->first()?->resume();
             $after = $input['to'] === 'default' ? null : (new Override)->forceFill([
                 'user_id' => $id, 'key' => $key, 'value' => $value, 'expires_at' => $until, 'reason' => $reason, 'created_by' => Access::id($staff),
             ]);
@@ -117,7 +117,7 @@ final class StaffChanges
 
         DB::transaction(function () use ($staff, $customer, $id, $what, $input, $reason): void {
             $this->lock([$id, Access::id($staff)])->contains($id) || throw (new ModelNotFoundException)->setModel($customer::class);
-            $now = Subscription::query()->where('user_id', $id)->first();
+            $now = Subscription::of($id);
             // The same choice means something else when the plan isn't what they saw.
             if (($input['version'] ?? null) !== Subscription::version($now)) {
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
@@ -146,7 +146,7 @@ final class StaffChanges
     {
         StaffPermission::forPlan($what)->require($staff);
         $id = $customer->getKey();
-        [$includes] = $this->wantedPlan($id, $what, Subscription::query()->where('user_id', $id)->first(), $input);
+        [$includes] = $this->wantedPlan($id, $what, Subscription::of($id), $input);
 
         return Excess::of($id, instead: (new Allowance($id))->with($includes));
     }

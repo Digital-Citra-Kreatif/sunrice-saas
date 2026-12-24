@@ -37,6 +37,18 @@ final class Calendar
         return CarbonImmutable::parse($day, self::zone())->endOfDay()->startOfSecond()->setTimezone(now()->getTimezone());
     }
 
+    /** How many days ago a moment was, by the calendar: from late in the evening to the next morning is one. */
+    public static function daysSince(CarbonInterface $moment): int
+    {
+        return (int) CarbonImmutable::parse(self::day($moment), 'UTC')->diffInDays(CarbonImmutable::parse(self::day(now()), 'UTC'));
+    }
+
+    /** The same time of the day, so many days later, also when the clock changes in between. */
+    public static function later(CarbonInterface $moment, int $days): CarbonImmutable
+    {
+        return $moment->toImmutable()->setTimezone(self::zone())->addDays($days)->setTimezone(now()->getTimezone());
+    }
+
     /**
      * The end of the period that starts at a moment. A month after 31 January
      * is the last day of February, and a month after that 31 March again:

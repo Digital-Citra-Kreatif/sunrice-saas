@@ -45,6 +45,7 @@ it('shows what is set and how many people it is about', function () {
     ($this->customer)('Ana');
     ($this->customer)('Ben', 'trial');
     ($this->customer)('Cleo');
+    ($this->tick)('2027-01-25 00:00');
     ($this->tick)('2027-02-11 00:00');
     ($this->customer)('Dodi');
     ($this->at)('2027-03-12 00:00');
@@ -135,6 +136,7 @@ describe('plans off', function () {
         ($this->save)(['plans' => true]);
         $this->artisan('saas:tick');
         expect(($this->now)($ana))->toBe(['grace', '2027-02-10', '2027-02-21', 3]);
+        ($this->tick)('2027-02-22 00:00');
         ($this->tick)('2027-03-11 00:00');
         expect(($this->now)($ana)[0])->toBe('ended')->and(($this->now)($ben))->toBe(['ended', '2027-03-10', null, 1]);
     });

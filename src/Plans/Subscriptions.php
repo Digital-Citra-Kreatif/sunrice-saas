@@ -140,13 +140,26 @@ final class Subscriptions
     }
 
     /**
+     * What saas:on does with one that was paused: its dates move, and count again.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Changed  $changed
+     */
+    public static function resume(mixed $user, ?Closure $changed = null): void
+    {
+        self::change($user, fn (Subscription $plan): bool => $plan->exists && $plan->isDirty(), $changed);
+    }
+
+    /**
      * What a date does that has passed, if it has. A next period that costs
      * nothing starts. After any other grace begins, counted from now and not
      * from that date, so that it is never shorter than it should be. Its end
      * is fixed then: who changes the length later changes the next. Who chose
      * something smaller has that from then on, also in grace. A trial and a
-     * cancelled plan have no grace, unless they ended while plans were off:
-     * nobody loses something on the day they are turned on again.
+     * cancelled plan have no grace, unless they ended unseen: while plans were
+     * off, or more than an hour before anything looked. Then the app was
+     * single tenant or the scheduler stood still, and nobody loses something
+     * on the day that is over.
      *
      * @param  mixed  $user  the key of a user
      * @param  Changed  $changed
@@ -156,19 +169,19 @@ final class Subscriptions
     {
         $over = false;
         self::change($user, function (Subscription $plan) use ($user, &$over): bool {
-            $over = $plan->exists && $plan->isOver();
+            $over = $plan->exists && $plan->getOriginal('paused_at') === null && $plan->isOver(); // Paused: that is for saas:on.
             if (! $over) {
                 return false;
             }
-            $wasOff = $plan->end()?->getTimestamp() <= (app(PlanSettings::class)->resumedAt ?? 0);
-            if ($plan->goesOnForFree(locked: true) && ! ($wasOff && $plan->next_product_id !== null)) {
+            $unseen = $plan->end()?->getTimestamp() <= max(app(PlanSettings::class)->resumedAt ?? 0, Tick::late()->getTimestamp());
+            if ($plan->goesOnForFree(locked: true) && ! ($unseen && $plan->next_product_id !== null)) {
                 self::follow($plan);
 
                 return true;
             }
-            $days = $wasOff || ($plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null) ? max((int) $wasOff, (new Allowance($user, locked: true))->graceDays()) : 0;
+            $days = $unseen || ($plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null) ? max((int) $unseen, (new Allowance($user, locked: true))->graceDays()) : 0;
             if ($days > 0) {
-                $wasOff || self::shrink($plan);
+                $unseen || self::shrink($plan);
                 $plan->status = SubscriptionStatus::Grace;
                 $plan->grace_ends_at = Calendar::endOf(Calendar::day(now()->addDays($days)));
             } else {
@@ -243,6 +256,7 @@ final class Subscriptions
             (new Allowance($id, locked: true))->workspaces();
             $write = function (Subscription $plan) use ($id, $change, $changed): Subscription {
                 $was = clone $plan;
+                $plan->resume(); // Whoever changes it needn't wait for saas:on.
                 if ($change($plan) !== false) {
                     $plan->save();
                     $changed === null || $changed($was, $plan);

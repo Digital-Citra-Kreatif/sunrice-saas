@@ -81,7 +81,7 @@ final class CustomersController
         $theirs = Workspace::query()->where(fn (Builder $any) => $any->where('owner_id', $customer)
             ->orWhereIn('id', DB::table('saas_members')->where('user_id', $customer)->select('workspace_id')));
         $roles = DB::table('saas_members')->where('user_id', $customer)->pluck('role', 'workspace_id');
-        $plan = Subscription::query()->where('user_id', $customer)->first();
+        $plan = Subscription::of($customer);
         $name = $plan === null ? null : Product::query()->find($plan->product_id)?->name;
         // What their plan says something about, for the rows that go by it.
         $by = $plan !== null && in_array($plan->status, SubscriptionStatus::running(), true) ? array_map(fn (): ?string => $name, $plan->includes) : [];
@@ -206,7 +206,7 @@ final class CustomersController
     /** @return array<string, array<string, mixed>> what staff decided for them, by key */
     private function own(int $customer): array
     {
-        $overrides = Override::query()->current()->where('user_id', $customer)->get();
+        $overrides = Override::query()->current()->where('user_id', $customer)->get()->each(fn (Override $own) => $own->resume());
         $people = app(Panel::class)->getUserModel()::query()->whereKey($overrides->pluck('created_by')->filter()->all())->get();
 
         return $overrides->mapWithKeys(fn (Override $own): array => [$own->key => [
@@ -214,7 +214,7 @@ final class CustomersController
             'until' => $own->expires_at === null ? null : Calendar::day($own->expires_at),
             'reason' => $own->reason,
             'by' => $own->created_by === null ? null : Words::person($people->find($own->created_by))['name'],
-            'on' => $own->updated_at === null ? null : Calendar::day($own->updated_at),
+            'on' => $own->created_at === null ? null : Calendar::day($own->created_at),
         ]])->all();
     }
 }

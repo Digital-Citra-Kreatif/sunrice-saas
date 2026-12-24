@@ -59,7 +59,7 @@ it('takes the last of what was seen, or refuses it, when staff change the plan a
 it('cannot be undone once the tick has ended it', function () {
     Subscriptions::start($this->olga->id, $this->studio, Interval::Month);
     Subscriptions::next($this->olga->id, cancel: true);
-    ($this->plan)()->forceFill(['ends_at' => now()->subHour()])->save();
+    ($this->plan)()->forceFill(['ends_at' => now()->subMinutes(5)])->save();
 
     $results = $this->race('users', $this->olga->id, [($this->ask)('keep'), fn () => app(Tick::class)->run(), ($this->ask)('keep')]);
 
@@ -89,7 +89,7 @@ it('gives a plan as staff have it at that moment', function (Closure $given, Clo
     'who tries one that is retired' => [fn () => null, fn () => ($this->ask)('trial', $this->studio->id), 'none', ['active' => false]],
     'who tries one that has no trial any more' => [fn () => null, fn () => ($this->ask)('trial', $this->studio->id), 'none', ['trial_days' => 0]],
     'who has it, at the end of the period' => [
-        fn () => Subscriptions::start($this->olga->id, $this->free, Interval::Month)->forceFill(['ends_at' => now()->subHour()])->save(),
+        fn () => Subscriptions::start($this->olga->id, $this->free, Interval::Month)->forceFill(['ends_at' => now()->subMinutes(5)])->save(),
         fn () => fn () => Subscriptions::expire($this->olga->id), 'grace', ['monthly_price' => 500],
     ],
 ]);

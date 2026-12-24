@@ -207,7 +207,9 @@ php artisan saas:on --dry-run   # What would happen. An app with data has to say
 php artisan saas:on             # Prepares it.
 ```
 
-Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` and `php artisan saas:off`.
+Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` in the same way, and then `php artisan saas:off` on the same day. That pauses every plan and limit with an end date. `saas:on` moves the dates later: who had thirty days left has thirty days left again.
+
+If you ran `saas:off` days after the switch, it prints which day it counts from. Say so when that is wrong: `php artisan saas:off --since=2027-01-31`. Both commands have `--dry-run` and can be run again.
 
 Create the first staff member with `php artisan sunrice:make-admin`. Their panel is at `/admin`.
 

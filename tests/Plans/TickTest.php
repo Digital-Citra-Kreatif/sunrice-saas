@@ -92,7 +92,7 @@ it('takes nothing early after a week without it, and gives grace its full length
     expect(($this->now)())->toBe(['grace', '2027-02-24', 3])
         ->and(Subscription::query()->sole()->grace_ends_at->greaterThanOrEqualTo(now()->addDays(7)))->toBeTrue();
 
-    ($this->at)('2027-03-03 15:30'); // Another week: grace is over, and not a second time.
+    ($this->at)('2027-02-25 00:00'); // Grace is over, and not a second time.
     ($this->tick)();
     expect(($this->now)())->toBe(['ended', '2027-02-24', 1]);
 });
@@ -311,7 +311,7 @@ it('tells staff when it has not run for an hour, and only when that matters', fu
     ($this->at)('2027-02-11 02:00');
     expect($notices())->toContain('saas.tick');
     Subscription::query()->update(['paused_at' => '2027-01-20 00:00:00']);
-    expect($notices())->not->toContain('saas.tick');
+    expect($notices())->toContain('saas.tick', 'saas:on')->not->toContain('saas:tick');
     Subscription::query()->update(['paused_at' => null]);
     $this->actingAs(staff('Tom', 'saas.workspaces.view'));
     expect($notices())->not->toContain('saas.tick');

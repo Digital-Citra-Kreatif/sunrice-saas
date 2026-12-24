@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Console;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 use RuntimeException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Excess;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Reconcile;
+use Sunrice\Saas\Plans\Pause;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Adoption;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -38,7 +41,7 @@ final class OnCommand extends Command
 
     protected $description = 'Prepare this app for multi-tenant, and finish after it is turned on';
 
-    public function handle(): int
+    public function handle(Pause $pause): int
     {
         $missing = Readiness::missing();
         if ($missing !== []) {
@@ -55,6 +58,7 @@ final class OnCommand extends Command
             $again = array_filter(array_map(fn (Entity $entity): int => (new $entity->model)->newQueryWithoutScopes()->whereIn('inactive_reason', InactiveReason::automatic())->count(), Saas::entities()));
             $again === [] || $this->components->twoColumnDetail('Over the limits before it was turned off, inactive again', $this->counts($again));
         }
+        $this->dates();
         if (! $this->mayApplyLimits($adoption, array_keys($orphans))) {
             return self::FAILURE;
         }
@@ -77,7 +81,7 @@ final class OnCommand extends Command
             }
         }
 
-        return Saas::multiTenant() ? $this->finish() : $this->next();
+        return Saas::multiTenant() ? $this->finish($pause) : $this->next();
     }
 
     /** @param  array<string, int>  $orphans */
@@ -158,11 +162,15 @@ final class OnCommand extends Command
         return self::SUCCESS;
     }
 
-    private function finish(): int
+    private function finish(Pause $pause): int
     {
         Reconcile::announce();
+        $failed = $pause->end();
         foreach ($this->owners() as $owner) {
             Reconcile::owner($owner);
+        }
+        if ($failed > 0) {
+            return $this->stop("The dates of {$failed} ".($failed === 1 ? 'person' : 'people').' could not be moved. They stay paused, and keep what they have. The error log says why. Run it again.');
         }
         $left = Readiness::orphans();
         if ($left !== []) {
@@ -171,6 +179,19 @@ final class OnCommand extends Command
         $this->components->info('Ready: this app is multi-tenant.');
 
         return self::SUCCESS;
+    }
+
+    /** What has an end date that didn't count down, and what did because saas:off was not run. */
+    private function dates(): void
+    {
+        foreach (Pause::waiting() as $day => $count) {
+            $days = Calendar::daysSince(CarbonImmutable::parse($day, Calendar::zone()));
+            $this->components->twoColumnDetail("Paused since {$day}, plans: {$count['plans']}, limits: {$count['limits']}", 'end '.($days === 1 ? '1 day' : "{$days} days").' later'.(Saas::multiTenant() ? '' : ', and more for each day until it is on'));
+        }
+        $running = Saas::multiTenant() ? ['plans' => 0, 'limits' => 0] : Pause::begin(now()->toImmutable(), dry: true);
+        if (array_sum($running) > 0) {
+            $this->components->warn('Not paused, so their days go by, plans: '.$running['plans'].', limits: '.$running['limits'].'. Run "php artisan saas:off --since=" first, with the day it was turned off.');
+        }
     }
 
     /** @return iterable<int, mixed> the keys of everyone with a workspace */

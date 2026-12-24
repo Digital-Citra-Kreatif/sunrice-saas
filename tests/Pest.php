@@ -115,6 +115,12 @@ function staff(string $name, string ...$permissions): User
     return user($name)->givePermissionTo('sunrice.access', ...$permissions);
 }
 
+/** The notice staff see on their dashboard, or null. */
+function notice(User $staff): ?string
+{
+    return test()->actingAs($staff)->get('/admin')->assertOk()->original->getData()['page']['props']['notices'][0]['text'] ?? null;
+}
+
 /** Settings → Access as the page would send it, with these answers instead. */
 function accessForm(array $instead = []): array
 {

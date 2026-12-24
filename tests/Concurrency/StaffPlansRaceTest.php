@@ -63,7 +63,7 @@ it('takes no more out of use than was shown, though the customer adds more at th
 
 it('ends nothing that staff gave more time, and says so to staff who were too late', function () {
     $plan = Subscriptions::start($this->olga->id, $this->studio, Interval::Month);
-    $plan->forceFill(['ends_at' => now()->subHour()])->save();
+    $plan->forceFill(['ends_at' => now()->subMinutes(5)])->save();
     $version = ($this->version)();
     $until = now()->addDays(40)->toDateString();
 

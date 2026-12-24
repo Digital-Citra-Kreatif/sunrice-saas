@@ -59,12 +59,6 @@ function pages(): void
     Route::get('/public', fn () => Site::query()->active()->pluck('name'));
 }
 
-/** The notice staff see on their dashboard, or null. */
-function notice(User $staff): ?string
-{
-    return test()->actingAs($staff)->get('/admin')->assertOk()->original->getData()['page']['props']['notices'][0]['text'] ?? null;
-}
-
 describe('saas:on, before it is on', function () {
     it('shows in a dry run who gets what, and changes nothing', function () {
         user('Olga');
