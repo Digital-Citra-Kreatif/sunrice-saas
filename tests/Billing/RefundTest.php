@@ -75,6 +75,8 @@ it('writes down what went back, in parts and never more than was paid', function
     expect($lines)->toHaveCount(2)->and($lines[1]->user_name)->toBe('Rina')->and($lines[1]->note())->toBe('As agreed')
         ->and($lines[1]->properties['values']['given back'])->toEqual(['from' => 'IDR 30000', 'to' => 'IDR 90000']);
     Notification::assertSentToTimes($this->ana, PaymentMail::class, 2);
+    // A queue that is late still sends both.
+    expect(Notification::sent($this->ana, PaymentMail::class)->every(fn (PaymentMail $mail): bool => $mail->shouldSend($this->ana)))->toBeTrue();
     Notification::assertCount(2);
 });
 

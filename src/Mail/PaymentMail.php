@@ -29,10 +29,10 @@ final class PaymentMail extends CustomerMail
         [$this->payment, $this->status] = [$payment->id, $payment->status];
     }
 
-    /** Not when it went on meanwhile. */
+    /** Not when it went on meanwhile. Money that went back stays that, also when more follows. */
     protected function isTrue(object $person): bool
     {
-        return Payment::query()->whereKey($this->payment)->where('status', $this->status)->exists();
+        return $this->refunded > 0 || Payment::query()->whereKey($this->payment)->where('status', $this->status)->exists();
     }
 
     public function toMail(): MailMessage
