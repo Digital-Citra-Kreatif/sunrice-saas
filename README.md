@@ -261,7 +261,7 @@ The page is at `invoices`: there while billing is on, and it stays for who has a
     protected ?string $invoicesPage = 'billing/invoices';
 ```
 
-Proofs of payment are on the disk `proofs.disk` of `config/sunrice-saas.php`, by default `local`. It has to be one that the web server can't hand out by itself: a public one is refused. Back it up with your database. When an account is anonymized, proofs that were not approved go. **The proof of an approved payment stays, without an end, and so do invoices**, since they show why somebody got a plan. A proof can have a name and an account number of a bank on it: say so in your privacy policy.
+Proofs of payment are on the disk `proofs.disk` of `config/sunrice-saas.php`, by default `local`. It has to be one that the web server can't hand out by itself: a public one is refused. Back it up with your database. **The proof of an approved payment is kept without an end**, since it shows why somebody got a plan. It can have a name and a bank account on it, so say in your privacy policy that you keep it. Anonymizing the account removes all its proofs, approved ones too, and makes an open invoice void. Its other invoices stay, with the name and address that are on them.
 
 To do something when an invoice is paid, listen for `Sunrice\Saas\Billing\InvoicePaid`. It comes once for each invoice, after everything is saved, and has the user, the number, the plan and the total. If your listener fails, the plan is still theirs.
 
