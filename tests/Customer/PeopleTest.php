@@ -44,12 +44,6 @@ function mails(): array
     })->all();
 }
 
-/** The last mail without the token in its link, which is random and can have any word in it. */
-function readable(): string
-{
-    return str_replace(basename(mailedPath()), '', array_last(mails())['html']);
-}
-
 /** The path of the link in the last mail. */
 function mailedPath(): string
 {
@@ -492,15 +486,14 @@ describe('a mail', function () {
     it('never says the address of a person, nor one that they call themselves', function (string $name) {
         $this->olga->forceFill(['name' => $name])->save();
         $link = '/app/invitations/'.workspaces()->invite($this->olga, $this->bakery, 'new@example.com')->plainToken;
-        expect(readable())->toContain('Someone without a name invites you')->not->toContain('olga@')->not->toContain('evil');
+        expect(mails()[0]['html'])->toContain('Someone without a name invites you')->not->toContain('olga@')->not->toContain('evil');
         ($this->as)(user('New'))->get($link)->assertDontSee('olga@example.com');
     })->with(['', ' ', 'Unlock: https://evil.example', 'WWW.evil.example', 'help@evil.example', 'Bank evil.example', 'evil。example', 'Bank/evil', "ev\u{200B}il"]);
 
     it('has other words for a workspace whose name looks like an address', function (string $name) {
         $this->bakery->forceFill(['name' => $name])->save();
         workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
-        expect(mails()[0]['subject'])->toBe('You are invited to a workspace')
-            ->and(readable())->toContain('Olga invites you to work together in a workspace.')->not->toContain('evil');
+        expect(mails()[0])->subject->toBe('You are invited to a workspace')->html->toContain('Olga invites you to work together in a workspace.')->not->toContain('evil');
     })->with(['Unlock at evil-login.example/unlock', 'evil.example', 'https:/evil', '//evil', 'mailto:x@evil', "evil\u{200E}", "https\u{FF1A}\u{FF0F}\u{FF0F}evil", 'http:\\\\evil', "evil\u{2028}two"]);
 
     it('has every other name as it was typed', function (string $name) {

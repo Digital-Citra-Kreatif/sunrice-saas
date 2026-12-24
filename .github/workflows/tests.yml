@@ -66,9 +66,13 @@ jobs:
         if: matrix.db == 'sqlite'
         run: composer lint
 
+      # Larastan's processes each make this link when it isn't there, and then
+      # one of them can find it half made.
       - name: Analyse
         if: matrix.db == 'sqlite'
-        run: composer analyse
+        run: |
+          ln -sfn "$PWD/vendor" vendor/orchestra/testbench-core/laravel/vendor
+          composer analyse
 
       # The examples of leaks test the isolation test itself, on SQLite. All
       # the rest runs on MySQL too, a full walk of the customer panel included.

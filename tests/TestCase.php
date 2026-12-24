@@ -11,6 +11,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Orchestra\Testbench\TestCase as Orchestra;
 use PDO;
 use Spatie\Honeypot\HoneypotServiceProvider;
@@ -132,6 +133,17 @@ abstract class TestCase extends Orchestra
         self::$ownDatabase ??= tap("{$settings['database']}_{$process}", fn (string $name) => (new PDO("mysql:host={$settings['host']};port={$settings['port']}", $settings['username'], $settings['password']))
             ->exec("create database if not exists `{$name}` character set utf8mb4 collate utf8mb4_unicode_ci"));
         $app['config']->set("database.connections.{$connection}.database", self::$ownDatabase);
+    }
+
+    /**
+     * Tokens of hexadecimal digits only. With all letters, the token of a form
+     * or a link has a short name like "Adi" in it once in thousands of pages,
+     * and then a test that looks for it fails.
+     */
+    protected function setUp(): void
+    {
+        Str::createRandomStringsUsing(fn (int $length): string => substr(bin2hex(random_bytes($length)), 0, $length));
+        parent::setUp();
     }
 
     /** Not loadMigrationsFrom(): it migrates and rolls back in every test. */
