@@ -70,7 +70,8 @@ final class ChangeLog
     public static function plan(Subscription $plan): array
     {
         return $plan->exists ? [
-            'plan' => (Product::query()->find($plan->product_id)->name ?? '?').', by the '.$plan->interval->value,
+            // With its number: two can have the same name.
+            'plan' => (Product::query()->find($plan->product_id)->name ?? '?')." (#{$plan->product_id}), by the ".$plan->interval->value,
             'status' => $plan->status->value,
             'end' => $plan->ends_at === null ? 'none' : Calendar::day($plan->ends_at),
             'end of grace' => $plan->grace_ends_at === null ? 'none' : Calendar::day($plan->grace_ends_at),

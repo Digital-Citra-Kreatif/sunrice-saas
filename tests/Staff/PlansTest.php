@@ -43,7 +43,7 @@ describe('a plan by hand', function () {
         expect(($this->now)())->toBe(['active', '2027-02-10', null, 3])
             ->and(Saas::for($this->olga)->limit('sites'))->toBe(10)
             ->and(($this->last)())->toEqual(['changed the plan of', 'Olga', [
-                'plan' => ['from' => 'none', 'to' => 'Studio, by the month'], 'status' => ['from' => 'none', 'to' => 'active'],
+                'plan' => ['from' => 'none', 'to' => "Studio (#{$this->studio->id}), by the month"], 'status' => ['from' => 'none', 'to' => 'active'],
                 'end' => ['from' => 'none', 'to' => '2027-02-10'], 'includes' => ['from' => 'none', 'to' => 'sites: 10'],
             ], 'A favour']);
 
@@ -52,7 +52,7 @@ describe('a plan by hand', function () {
         expect(($this->now)())->toBe(['active', null, null, 3])
             ->and([Saas::for($this->olga)->limit('sites'), Saas::for($this->olga)->allows('custom_domain')])->toBe([null, true])
             ->and(($this->last)()[2])->toEqual([
-                'plan' => ['from' => 'Studio, by the month', 'to' => 'Big, by the year'], 'end' => ['from' => '2027-02-10', 'to' => 'none'],
+                'plan' => ['from' => "Studio (#{$this->studio->id}), by the month", 'to' => "Big (#{$big->id}), by the year"], 'end' => ['from' => '2027-02-10', 'to' => 'none'],
                 'includes' => ['from' => 'sites: 10', 'to' => 'custom_domain: on, sites: unlimited'],
             ]);
     });
@@ -115,6 +115,13 @@ describe('a plan by hand', function () {
         ($this->give)(['forever' => true])->assertSessionHasNoErrors();
         expect(($this->last)()[2])->toEqual(['includes' => ['from' => 'sites: 10', 'to' => 'sites: 20']]);
     });
+});
+
+it('goes to another plan with the same name', function () {
+    ($this->give)(['forever' => true])->assertSessionHasNoErrors();
+    $other = product(['sites' => 10], ['monthly_price' => 200]);
+    ($this->give)(['product' => $other->id, 'forever' => true])->assertSessionHasNoErrors();
+    expect(Subscription::query()->sole()->product_id)->toBe($other->id)->and(array_keys(($this->last)()[2]))->toBe(['plan']);
 });
 
 describe('its status', function () {
