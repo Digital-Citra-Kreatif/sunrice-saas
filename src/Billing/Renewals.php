@@ -139,9 +139,12 @@ final class Renewals
      */
     private static function unbilled(): Builder
     {
+        $next = Subscription::nextFor(true);
+        Transfers::isOn() || $next->where('saas_products.currency', Midtrans::CURRENCY); // Nobody could pay another.
+
         return self::toPay()
             ->where(fn (Builder $any) => $any->where('status', SubscriptionStatus::Grace)->orWhere('ends_at', '<=', self::within(app(PlanSettings::class)->renewalDays)))
-            ->whereExists(Subscription::nextFor(true))
+            ->whereExists($next)
             ->whereNotExists(self::open()->where(fn (Builder $kept) => $kept->where('renews', true)->orWhere('due_at', '>=', now('UTC')))->toBase());
     }
 

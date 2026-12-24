@@ -809,6 +809,7 @@
     "Pay :amount": "Bayar :amount",
     "Open the payment page again": "Buka lagi halaman pembayaran",
     "Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.": "Midtrans meragukan kartu ini. Terima atau tolak di Midtrans, dan status di sini mengikuti dengan sendirinya.",
+    "Customers can only pay for plans in rupiah now, through Midtrans.": "Pelanggan sekarang hanya bisa membayar paket dalam rupiah, lewat Midtrans.",
     "Midtrans says that this money went back, so it can't be approved. Record here that it went back.": "Menurut Midtrans uang ini sudah dikembalikan, jadi tidak bisa disetujui. Catat di sini bahwa uangnya sudah dikembalikan.",
     "This money is there, so it can't be rejected. Give it back in Midtrans, and record that here.": "Uang ini sudah masuk, jadi tidak bisa ditolak. Kembalikan lewat Midtrans, lalu catat di sini."
 }

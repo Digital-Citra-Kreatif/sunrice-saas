@@ -1126,7 +1126,7 @@ The customer sees the account and the exact amount, and uploads a proof (JPG, PN
 
 ### 11.3 Midtrans
 
-Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual account or a card. Each payment row has one page, and its `order_id` is our `reference`. Only for invoices in rupiah.
+Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual account or a card. Each payment row has one page, and its `order_id` is our `reference`. Only for invoices in rupiah: while it is the only way to pay, a plan with a price in another currency can't be bought and gets no invoice.
 
 **Keys** are in the config and `.env` only: `SUNRICE_MIDTRANS_SERVER_KEY`, `SUNRICE_MIDTRANS_SIGNATURE_KEY`, `SUNRICE_MIDTRANS_SANDBOX` (on unless it is a clear no) and `SUNRICE_MIDTRANS_PREFIX`. The names are our own: an app that also has a shop decides about each.
 

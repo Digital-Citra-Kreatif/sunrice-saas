@@ -32,10 +32,10 @@ final class OwnInvoices
         return Readiness::hasInvoices() && (BillingSettings::isOn() || self::of($user)->exists());
     }
 
-    /** Whether a plan can be bought now: there is a way to pay, and a page to do it on. */
-    public static function canPay(): bool
+    /** Whether a plan can be bought now, or one with a price in this currency: there is a way to pay, and a page to do it on. */
+    public static function canPay(?string $currency = null): bool
     {
-        return (Transfers::isOn() || Midtrans::isOn()) && Route::has('sunrice.'.CustomerPanelProvider::ID.'.invoices.show');
+        return (Transfers::isOn() || (Midtrans::isOn() && in_array($currency, [null, Midtrans::CURRENCY], true))) && Route::has('sunrice.'.CustomerPanelProvider::ID.'.invoices.show');
     }
 
     /**
