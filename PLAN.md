@@ -115,6 +115,12 @@ Needs the owner's go-ahead, because that repository's `AGENTS.md` now says multi
 
 The owner releases 0.4.0 without a try in the sandbox. The README tells each shop to do that itself, with a list, and asks for one real payment of a small amount.
 
+## Phase 4b: for packages that build on this one
+
+| PR | Contents | Accepted when |
+|---|---|---|
+| 4b.1 | `Saas::only()`: a call held to one workspace, or to chosen things in it (SPEC 8.10) | It only narrows. Without it every answer and the number of queries are the same. Every row of SPEC 8.10 has a test, and each rule taken out makes one fail |
+
 ## Phase 5: tickets
 
 A separate package, `sunrice/tickets`, with its own short spec first. It uses workspaces, the two panels and the isolation test, and `sunrice/saas` does not know about it.

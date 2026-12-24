@@ -17,6 +17,7 @@ use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -203,9 +204,11 @@ final readonly class Allowance
         $limit = $this->limit($key);
         $used = $limit === null ? 0 : $this->used($key) - (int) $written;
         if ($limit !== null && $used >= $limit) {
-            throw LimitReached::withMessages([$field => $this->owner === Access::id($asker)
-                ? __('There is no room for more. :things: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit])
-                : __('This workspace cannot take more :things. Ask its owner.', ['things' => $things])]);
+            throw LimitReached::withMessages([$field => match (true) {
+                $this->owner !== Access::id($asker) => __('This workspace cannot take more :things. Ask its owner.', ['things' => $things]),
+                Scope::isOn() => __('There is no room for more :things.', ['things' => $things]), // They count what is outside it too.
+                default => __('There is no room for more. :things: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit]),
+            }]);
         }
     }
 
@@ -220,9 +223,11 @@ final readonly class Allowance
         $limit = $this->limit($key);
         $used = $limit === null ? 0 : $this->owned($key)->whereNull('inactive_reason')->lockForUpdate()->count();
         if ($limit !== null && $used >= $limit) {
-            throw LimitReached::withMessages(['active' => $isOwner
-                ? __('There is no room to switch this on. :things in use: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit])
-                : __('There is no room to switch this on. Ask the owner.')]);
+            throw LimitReached::withMessages(['active' => match (true) {
+                ! $isOwner => __('There is no room to switch this on. Ask the owner.'),
+                Scope::isOn() => __('There is no room for more :things.', ['things' => Str::lower(self::label($key))]),
+                default => __('There is no room to switch this on. :things in use: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit]),
+            }]);
         }
     }
 

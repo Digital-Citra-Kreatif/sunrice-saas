@@ -17,6 +17,7 @@ use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -29,6 +30,7 @@ final class UsageController
 {
     public function __invoke(Request $request): Response
     {
+        abort_if(Scope::isOn(), 404); // It is about all they own.
         $allowance = new Allowance(Access::id($request->user()));
         $owned = $allowance->workspaces();
         $all = ['workspaces' => Workspace::query()->whereKey($owned), ...array_map(fn ($entity): Builder => $entity->existing($owned), Saas::entities())];

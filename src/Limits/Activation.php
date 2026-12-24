@@ -15,6 +15,7 @@ use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -69,7 +70,7 @@ final class Activation
 
             [$workspace, $role] = Access::lock($actor, $id, $owner);
             $locked = $type === null ? $workspace : $type->existing([(int) $workspace?->id])->whereKey($item->getKey())->lockForUpdate()->first();
-            if ($workspace === null || $role === null || $locked === null || ($type !== null && ! in_array($role, $type->roles(EntityAbility::View), true))) {
+            if ($workspace === null || $role === null || $locked === null || ($type !== null && (! in_array($role, $type->roles(EntityAbility::View), true) || ! Scope::has($type->key, $item->getKey())))) {
                 throw $missing;
             }
             $ability = $on ? EntityAbility::Create : EntityAbility::Delete;

@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static array<string, string> features()
  * @method static \Sunrice\Saas\Entity entityOf(\Illuminate\Database\Eloquent\Model $model)
  * @method static bool isCustomer(?\Illuminate\Contracts\Auth\Authenticatable $user)
+ * @method static mixed only(\Sunrice\Saas\Workspaces\Workspace|int $workspace, array<string, list<int|string>>|null $things, \Closure $do)
  * @method static \Sunrice\Saas\Limits\Allowance for(?\Illuminate\Database\Eloquent\Model $owner)
  *
  * @see \Sunrice\Saas\Saas

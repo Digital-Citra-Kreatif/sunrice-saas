@@ -50,6 +50,6 @@ enum Ability
 
     public function isFor(Role $role, bool $active): bool
     {
-        return in_array($role, $this->roles(), true) && ($active || ! $this->needsActive());
+        return in_array($role, $this->roles(), true) && ($active || ! $this->needsActive()) && ($this === self::View || Scope::isWhole());
     }
 }

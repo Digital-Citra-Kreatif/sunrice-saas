@@ -542,6 +542,7 @@
     "Then you have what comes without a plan.": "Setelah itu akun Anda memakai batas tanpa paket.",
     "There are :count open invitations. Withdraw one first, or wait until it is accepted.": "Ada :count undangan yang belum diterima. Tarik salah satunya, atau tunggu sampai ada yang diterima.",
     "There is no plan to give yet. Make one on the Plans page.": "Belum ada paket. Buat dulu di halaman Paket.",
+    "There is no room for more :things.": "Kuota :things sudah penuh.",
     "There is no room for more. :things: :used of :limit.": "Kuota sudah penuh. :things: :used dari :limit.",
     "There is no room to switch this on. :things in use: :used of :limit.": "Kuota tidak cukup untuk mengaktifkannya. :things aktif: :used dari :limit.",
     "There is no room to switch this on. Ask the owner.": "Kuota tidak cukup untuk mengaktifkannya. Hubungi pemilik workspace.",

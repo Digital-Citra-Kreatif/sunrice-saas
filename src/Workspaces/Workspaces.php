@@ -57,6 +57,8 @@ final class Workspaces
 
     public function create(?Authenticatable $owner, string $name): Workspace
     {
+        Scope::isOn() && throw new AuthorizationException; // A new one is outside it.
+
         return DB::transaction(function () use ($owner, $name): Workspace {
             $person = Access::person($owner)?->lockForUpdate()->first() ?? throw new AuthorizationException;
             $this->requireOpen(app(AccessSettings::class)->createWorkspaces);
@@ -164,7 +166,7 @@ final class Workspaces
     /** @return Builder<Member> the open invitation whose link has this token */
     public static function invitation(#[SensitiveParameter] string $token): Builder
     {
-        return Member::query()->open()->where('token', hash('sha256', $token));
+        return Member::query()->open()->where('token', hash('sha256', $token))->when(Scope::isOn(), fn (Builder $query) => $query->whereRaw('1 = 0')); // To a workspace they aren't in yet.
     }
 
     /** @param  int  $member  the id of someone's row. An invitation is sent again instead, with another role */
@@ -232,7 +234,7 @@ final class Workspaces
 
         $this->change($user, $workspace, Ability::View, function (Workspace $workspace) use ($user, $owner): void {
             $offered = $workspace->members()->offered()->where('user_id', Access::id($user))->lockForUpdate()->exists();
-            if (! $offered || $workspace->owner_id !== $owner) {
+            if (! $offered || $workspace->owner_id !== $owner || ! Scope::isWhole()) {
                 throw (new ModelNotFoundException)->setModel(Member::class);
             }
             $this->requireRoomFor($workspace, new Allowance(Access::id($user), locked: true));

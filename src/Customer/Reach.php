@@ -11,6 +11,7 @@ use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -31,7 +32,7 @@ final readonly class Reach
     {
         $id = Access::id($user);
 
-        return InCustomerPanel::once('reach '.serialize($id), function () use ($user, $id): array {
+        return InCustomerPanel::once('reach '.serialize($id).Scope::key(), function () use ($user, $id): array {
             $reached = [];
             $workspaces = Workspace::query()->accessibleTo($user)->orderBy('name')->orderBy('id')
                 ->with(['members' => fn ($members) => $members->where('user_id', $id)])->get();

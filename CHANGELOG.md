@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **`Saas::only()`** holds a piece of code to one workspace, or to chosen things in it: `Saas::only($workspace, ['sites' => [12, 15]], fn () => …)`.
+  It can only take away: what somebody may not do, they still may not. It is for a tool or a call that acts for a person in one place. See "In your own code" in the README.
+  Nothing changes for apps that don't use it, and there is nothing to migrate.
+
 ## 0.4.1 (2026-12-25)
 
 - **Invoices look new**, on paper and on the pages of customers and staff. Amount, due date and state come first, then what the invoice is made of and how to pay.

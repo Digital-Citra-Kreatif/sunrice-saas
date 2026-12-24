@@ -26,6 +26,7 @@ use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 use Sunrice\Saas\Workspaces\Workspaces;
 
@@ -154,7 +155,7 @@ final class WorkspacesController
         $allowance = new Allowance(Access::id($user));
         /** @var string|null $why */
         $why = match (true) {
-            ! app(AccessSettings::class)->createWorkspaces => __('New workspaces cannot be made at the moment.'),
+            ! app(AccessSettings::class)->createWorkspaces || Scope::isOn() => __('New workspaces cannot be made at the moment.'),
             $allowance->remaining('workspaces') === 0 => $allowance->limit('workspaces') === 0
                 ? __('Your account has no room for a workspace of your own.')
                 : __('You have :used of :limit workspaces, so there is no room for another one.', ['used' => $allowance->used('workspaces'), 'limit' => (int) $allowance->limit('workspaces')]),
@@ -177,10 +178,10 @@ final class WorkspacesController
         return Workspace::query()->accessibleTo($request->user())->findOrFail($workspace);
     }
 
-    /** Who left in the moment since it was found, is a stranger too. */
+    /** Who left in the moment since it was found, is a stranger too. And its page has the people on it, whom nobody chose. */
     private function role(?Authenticatable $user, Workspace $workspace): Role
     {
-        return Access::role($user, $workspace) ?? abort(404);
+        return (Scope::isWhole() ? Access::role($user, $workspace) : null) ?? abort(404);
     }
 
     /** Someone without a name is known by their address, which isn't for everybody. */

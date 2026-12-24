@@ -16,6 +16,7 @@ This repository is public. Never name clients, private repositories or live site
 - Nothing is deleted because of expiry, a downgrade or a switch. It becomes inactive.
 - Off never loses data or silently cuts off paying customers.
 - Access is refused unless declared. Every query for a customer starts from `accessibleTo($user)`. No global scope, no stored current workspace, nothing about access kept in a session.
+- `Saas::only()` only narrows. Whatever reads or writes something of a workspace or its owner for a person goes through `Workspaces\Access`, or asks `Workspaces\Scope` itself, with a row in SPEC 8.10 and a test. Limits count everything, also inside it.
 - Customer screens extend `CustomerResource`, customer tools extend `CustomerTool`. Their scope and rule are final.
 - Members never see plans, invoices, payments, staff notes, or anything of another workspace. "Not found" is the same for missing and forbidden.
 - `workspace_id`, `owner_id`, `role`, `inactive_reason` and every id from a request are checked on the server.

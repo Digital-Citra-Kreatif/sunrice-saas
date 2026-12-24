@@ -99,6 +99,7 @@ final class Member extends Model
 
         return Access::narrow($query, fn (Query $rows) => $rows
             ->whereIn($member->qualifyColumn('workspace_id'), Access::workspaces($user, Ability::View->roles()))
+            ->when(! Scope::isWhole(), fn (Query $rows) => $rows->whereRaw('1 = 0'))
             ->where(fn (Query $visible) => $visible
                 ->whereNotNull($member->qualifyColumn('user_id'))
                 ->orWhereIn($member->qualifyColumn('workspace_id'), Access::workspaces($user, Ability::SeeContacts->roles()))));
