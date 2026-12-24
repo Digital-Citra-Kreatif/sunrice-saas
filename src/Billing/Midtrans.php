@@ -467,7 +467,10 @@ final class Midtrans
             $isOther = isset($was['transaction']) && ! in_array($said('transaction_id'), [null, $was['transaction']], true);
             if (self::came($payment) && ($came || $wentBack) && $isOther) {
                 // Also when we hear of it only after a part went back: the rest is still there.
-                self::another($payment, [...array_diff_key($now, ['refunded' => 1, 'unrecorded' => 1]), ...($back === null ? [] : ['refunded' => $back]), ...($wentBack ? ['unrecorded' => now()->toIso8601String()] : [])]);
+                unset($now['refunded'], $now['unrecorded']); // Those are of the first.
+                $back === null || $now['refunded'] = $back;
+                $wentBack && $now['unrecorded'] = now()->toIso8601String();
+                self::another($payment, $now);
 
                 return false;
             }

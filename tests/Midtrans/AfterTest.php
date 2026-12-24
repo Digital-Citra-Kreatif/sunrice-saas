@@ -181,6 +181,14 @@ it('hears of second money also when a part or all of it went back already', func
         ->and($second->details['midtrans']['refunded'] ?? null)->toBe($refunded)->and($second->details['midtrans'])->toHaveKey('unrecorded');
 })->with([['partial_refund', ['refund_amount' => '30000.00'], '30000.00'], ['partial_chargeback', [], null], ['refund', [], null], ['chargeback', [], null]]);
 
+it('keeps what went back of the first apart from the second', function () {
+    ($this->says)('settlement');
+    ($this->says)('partial_refund', ['refund_amount' => '30000.00']);
+    ($this->saysOther)('settlement', ['refund_amount' => null]);
+    $second = Payment::query()->where('method', 'midtrans')->whereKeyNot($this->payment->id)->sole();
+    expect($second->details['midtrans'])->not->toHaveKey('refunded')->not->toHaveKey('unrecorded')->and(Midtrans::back($second))->toBe(0);
+});
+
 it('finds the one that it knows when Midtrans answers about another of the same order', function () {
     ($this->says)('settlement');
     $this->midtrans->orders = ['x' => ['transaction_id' => 'mt-0', 'transaction_status' => 'chargeback', 'order_id' => $this->payment->reference] + $this->midtrans->orders[$this->payment->reference]]

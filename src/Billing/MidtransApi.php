@@ -217,10 +217,10 @@ final class MidtransApi
             Cache::forever(self::REFUSED, self::print());
             throw new MidtransException('Midtrans answered with 401: it does not know the server key. It can be of the other mode, or no longer in use.', 401);
         }
-        self::isRefused() && Cache::forget(self::REFUSED);
         if ($code >= 500 || in_array($code, [403, 408, 429], true)) {
             throw new MidtransException("Midtrans answered with {$code}.", $code);
         }
+        self::isRefused() && Cache::forget(self::REFUSED); // Only a real answer says that it knows the key again.
 
         return $response;
     }

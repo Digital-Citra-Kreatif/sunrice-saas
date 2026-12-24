@@ -118,6 +118,12 @@ it('tries a key that only looks odd, and says that it can be of the other mode w
     $this->midtrans->asked = [];
     $this->artisan('saas:midtrans')->assertFailed();
     expect($this->midtrans->asked())->toBe(['GET /v2/ID/status'])->and(Midtrans::isOn())->toBeFalse();
+    // An outage says nothing about the key.
+    foreach ([0, 408, 429, 500, 503] as $down) {
+        $this->midtrans->down = $down;
+        $this->artisan('saas:midtrans')->assertFailed();
+        expect(Midtrans::isOn())->toBeFalse();
+    }
     config(['sunrice-saas.midtrans.server_key' => FakeMidtrans::KEY]);
     expect(Midtrans::isOn())->toBeTrue();
     config(['sunrice-saas.midtrans.server_key' => 'Mid-server-not-a-real-key']);
