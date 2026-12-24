@@ -363,7 +363,7 @@ describe('a transfer', function () {
     beforeEach(function () {
         $this->adi = user('Adi');
         $this->row = admit($this->adi, $this->bakery);
-        $this->transfer = fn () => workspaces()->transfer($this->olga, $this->bakery, $this->row);
+        $this->transfer = fn () => transfer($this->olga, $this->bakery, $this->row);
     });
 
     it('needs room for the workspace and everything in it', function (array $limits, bool $possible) {
@@ -377,7 +377,7 @@ describe('a transfer', function () {
 
         $possible
             ? ($this->transfer)()
-            : expect($this->transfer)->toThrow(LimitReached::class, 'This person has no room for the workspace and everything in it.');
+            : expect($this->transfer)->toThrow(LimitReached::class, 'You have no room for this workspace and everything in it.');
         expect($this->bakery->refresh()->owner_id)->toBe($possible ? $this->adi->id : $this->olga->id)
             ->and($this->bakery->members()->whereKey($this->row)->exists())->toBe(! $possible);
     })->with([

@@ -350,9 +350,14 @@ Eight tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in 
 | `user_id` | FK, null while invited, cascade |
 | `email` | set while invited, cleared when accepted |
 | `role` | `admin` or `member` |
+| `token` | SHA-256 of the token in the link of an invitation, unique, cleared when accepted. Never the token |
+| `invited_by` | who sent the invitation, kept when it is accepted. FK users, null when that user is deleted: an open one then stops working |
+| `offered_at` | when the owner offered them the workspace, or null |
 | timestamps | unique (`workspace_id`, `user_id`), unique (`workspace_id`, `email`), index `user_id` |
 
-An invitation is a member row without a user. Its signed link is valid for seven days and needs a signed-in account with that verified email. Deleting the row revokes it.
+An invitation is a member row without a user. The link in the mail ends with a random token of 64 characters, works once within seven days, and needs a signed-in account with that verified email. The table has only a hash of it, so whoever reads the table cannot use it; the token and the address are encrypted in the queue. Deleting the row revokes it, and inviting the address again replaces it. Only while the mailbox gets no more mail (8.5) is the open one changed instead, so that the link it has goes on working. A workspace has at most 50 open invitations.
+
+An offer to take a workspace over is `offered_at` on the member's own row: at most one, gone when they leave, and it says who it is for without a link that could be passed on.
 
 **`saas_overrides`**: what staff changed for one user
 
@@ -422,7 +427,7 @@ An issued invoice is never edited. To correct one, void it and issue another.
 
 **The app's entity table** gains `workspace_id` (nullable, FK restrict) and `inactive_reason`, with an index on both. The app adds them in its own migration. Why the first may be empty: section 2.3.
 
-**Tables considered and cut:** invitations (a member row is enough), plan features (JSON is enough, nothing queries it), subscription history (invoices and the activity log have it), invoice lines, webhook log (idempotent without one), transfer requests (a signed link).
+**Tables considered and cut:** invitations (a member row is enough), plan features (JSON is enough, nothing queries it), subscription history (invoices and the activity log have it), invoice lines, webhook log (idempotent without one), transfer requests (a column on the member's row).
 
 ## 5. Limits and features
 
@@ -479,7 +484,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 
 - The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
-- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused.
+- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused, also for what goes into the trash.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
 - **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
 - **What is refused is announced to nobody.** `created`, `updated`, `restored` and `saved` are not sent. Listeners that run before a write (`saving`, `creating`, `updating`, `restoring`) hear of it, as before, and what they put off until after the commit can still run. So those must not tell the outside world. The model can be saved again once there is room.
@@ -707,19 +712,19 @@ Someone's role is that of the workspace of the record, never the best one they h
 
 A token follows the person through all their workspaces. Limiting one to a single workspace is left out of version 1 (section 14).
 
-**Signed links**
+**Links and offers**
 
-| Link | Works for | Stops when |
+| What | Works for | Stops when |
 |---|---|---|
-| Invitation | Signed-in account with that verified address | 7 days, revoked, accepted, inviter's workspace inactive |
-| Transfer offer | The member it was made to | 7 days, withdrawn, they left, owner changed |
+| Invitation | Signed-in account with that verified address | 7 days, revoked, replaced, accepted, workspace inactive, inviting switched off, its sender may no longer send it (8.7) |
+| Transfer offer, on the page of the workspace | The member it was made to | 7 days, withdrawn, made to someone else, they left, owner changed, transfer switched off |
 | App links, such as upload and download | The person it was made for, **checked again when used** | Its time is over, they lose the right, the entity becomes inactive |
 
-To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace.
+To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace. One that does not work any more says so in the same words whatever the reason. Both are answered with 404, and so is anything else that is refused at that address: Sunrice Admin's log keeps the address of a 403, and this one has the token in it.
 
-**A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. In single tenant the package leaves this alone.
+**A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. It comes before any listener of the app. In single tenant the package leaves this alone.
 
-**Email.** The receiver is looked up when the mail is sent, not when it is queued.
+**Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
 
 | Mail | To | Contains |
 |---|---|---|
@@ -757,6 +762,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Action without an ability | Is Sunrice Admin's `update`, which a member has by default. The isolation test tries it as that, and cannot see that another was meant. An action given to the test by hand, with `action()`, does fail without one |
 | Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
 | Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
+| Something the isolation test could not run: no valid input, or an action refused to everyone who may do it | `Isolation::panel()` fails and names it. It asks an action about an entity in use and one switched off, or about one in the trash if it is for that. What can't run there gets a test of its own and is named in `covered` |
 | Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. Its docblock says what it cannot see |
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
@@ -774,7 +780,8 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Over the limit | Numbers for the owner only (section 5.2) |
 | Workspace address already in use | No message: a number is added |
 | Public name already in use (subdomain) | "Taken". This cannot be hidden: anyone can open the address |
-| Inviting an address | Same answer whether or not it has an account |
+| Inviting an address | Same answer whether or not it has an account. One person sends at most 20 mails an hour, and 3 a day to one mailbox; `ana+1@` and `ana+2@` are one, and so is an address at Gmail with and without dots. An address in quotes or with a comment is refused. Offers of a workspace count too. They are told when it is too much |
+| A mailbox that got 20 of these mails in a day, from anybody | The invitation or offer stands and is answered as always, and an invitation that was open keeps its link. Only the mail is not sent. That is not told, since it would say what others sent: the page always says to invite again tomorrow if it does not arrive |
 | Errors | Never contain ids, names or SQL from outside the scope |
 
 Two things are visible and accepted: entity ids and invoice numbers go up by one, so a customer can guess how many exist in total. Gap-free invoice numbers are required, and ids give no access.
@@ -800,14 +807,17 @@ Nothing about access is stored in a session, so it ends with the next request.
 |---|---|
 | Open pages, a second browser | Next click: not found |
 | AI tokens | Keep working for their other workspaces, find nothing here |
-| Invitation and transfer links | Refused |
+| Invitations they got, an offer to them | Refused |
 | Upload tokens and download links | Refused: the person's right is checked at use |
 | Queued jobs started by them | A job that acts *for* the person checks again and stops. A job that belongs to the entity, such as publishing, goes on |
 | Export being downloaded | The one already streaming finishes. No new one starts |
-| Invitations they sent | Stay, and are listed when removing them so they can be revoked |
+| Invitations they sent | Open ones are withdrawn in the same transaction, and listed before that. An invitation ends with the right of who sent it |
+| People they invited, who accepted | Stay. The list of people says who invited each, to who may see addresses |
 | What they made | Stays in the workspace |
 
-A transfer, a lock, a lost email verification and `saas:off` work the same way.
+Leaving, being made a member and deleting the account withdraw the invitations they sent too. A transfer withdraws the open invitations for the `admin` role, which only the owner can give; the owner until now stays an admin, so their invitations for members stay. Staff who transfer do the same.
+
+A transfer, a lock, a lost email verification and `saas:off` work the same way. A lock and a lost verification can be undone, so invitations sent by that person are not withdrawn: they are refused until then.
 
 ### 8.8 Queued jobs, files and cache
 
@@ -817,7 +827,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way.
 
 ### 8.9 Transfer, leaving, deleting
 
-**Transfer.** The owner offers the workspace to an existing member. The member accepts through a signed link and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
+**Transfer.** The owner offers the workspace to an existing member. The member gets an email, takes it over on the page of the workspace, and must have room for the workspace and everything in it, active or not. The old owner becomes a workspace admin. Both are locked and reconciled. Staff can transfer with a reason, and may exceed the new owner's room: the extra becomes inactive.
 
 **Leaving.** Members leave whenever they like. An owner must transfer or delete first. A workspace can be deleted only when empty, trash included. That makes room, so one that waited comes back.
 
@@ -917,7 +927,7 @@ Trial length belongs to each product.
 
 | Staff settings | Developer config or code |
 |---|---|
-| **Access** page (`saas.settings.access`): entity types, features, free limits and features. creating workspaces. Inviting and transfer join with their pages (PLAN 1.6b) | The mode, `SUNRICE_MULTI_TENANT` |
+| **Access** page (`saas.settings.access`): entity types, features, free limits and features. Creating workspaces, inviting and transfer | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |

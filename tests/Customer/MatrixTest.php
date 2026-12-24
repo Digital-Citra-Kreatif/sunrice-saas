@@ -27,6 +27,10 @@ beforeEach(function () {
         admit($inside['workspace admin'], $workspace, Role::Admin);
     }
 
+    // Others in the bakery, and what waits there.
+    $rows = ['{mel}' => admit(user('Mel'), $bakery), '{ada}' => admit(user('Ada'), $bakery, Role::Admin), '{invited}' => workspaces()->invite($olga, $bakery, 'new@example.com')->id];
+    workspaces()->offer($olga, $bakery, $rows['{mel}']);
+
     $strangers = [
         'former member' => user('Fay'), 'former admin' => user('Fred'), 'invited' => user('Ivy'), 'other' => user('Ben'),
         'staff' => staff('Tess', ...array_column(StaffPermission::cases(), 'value')),
@@ -36,10 +40,12 @@ beforeEach(function () {
         workspaces()->remove($olga, $bakery, admit($strangers[$who], $bakery, $role));
         workspaces()->remove($olga, $empty, admit($strangers[$who], $empty, $role));
     }
-    workspaces()->invite($olga, $bakery, $strangers['invited']->email, Role::Admin);
+    $rows['{invited admin}'] = workspaces()->invite($olga, $bakery, $strangers['invited']->email, Role::Admin)->id;
     foreach ($strangers as $who => $stranger) {
-        workspaces()->create($stranger, "Of {$who}"); // So that nothing is refused for having no workspace at all.
+        $theirs = workspaces()->create($stranger, "Of {$who}"); // So that nothing is refused for having no workspace at all.
     }
+
+    $rows['{of another}'] = admit(user('Max'), $theirs);
 
     $away = ['guest' => null, 'unverified' => user('Uma'), 'locked' => user('Leo')];
     foreach (['unverified', 'locked'] as $who) {
@@ -51,12 +57,12 @@ beforeEach(function () {
 
     [$this->inside, $this->strangers, $this->away] = [$inside, $strangers, $away];
     [$this->bakery, $this->one] = [$bakery, $one];
-    $this->ids = ['{bakery}' => $bakery->id, '{empty}' => $empty->id, '{one}' => $one->id, '{gone}' => $gone->id];
+    $this->ids = ['{bakery}' => $bakery->id, '{empty}' => $empty->id, '{one}' => $one->id, '{gone}' => $gone->id, ...$rows];
     $this->stored = fn (): string => (string) json_encode(array_map(fn (string $table) => DB::table($table)->orderBy('id')->get(), ['saas_workspaces', 'saas_members', 'sites']));
 
     /** What someone hears, and whether anything changed by it. */
     $this->ask = function ($user, string $request, array $data): string {
-        [$method, $path] = explode(' ', strtr($request, $this->ids));
+        [$method, $path] = explode(' ', strtr($request, $this->ids), 2);
         array_walk_recursive($data, fn (&$value) => $value = $this->ids[$value] ?? $value);
         DB::beginTransaction();
         try {
@@ -112,6 +118,22 @@ it('answers each as the matrix says', function (string $request, array $data, ar
     'rename it' => ['PUT workspaces/{bakery}', ['name' => 'Bread'], BY_MANAGERS, BY_MANAGERS, BY_NOBODY],
     'switch it off' => ['POST workspaces/{empty}/switch', ['on' => false], BY_OWNER, BY_OWNER, ['no', 'no', 'yes, but nothing changed']], // It is off.
     'delete it' => ['DELETE workspaces/{empty}', [], BY_OWNER, BY_OWNER, BY_OWNER],
+    'invite a member' => ['POST workspaces/{bakery}/invitations', ['email' => 'nora@example.com', 'role' => 'member'], BY_MANAGERS, BY_MANAGERS, BY_NOBODY],
+    'invite an admin' => ['POST workspaces/{bakery}/invitations', ['email' => 'nora@example.com', 'role' => 'admin'], BY_OWNER, BY_OWNER, BY_NOBODY],
+    'invite an owner' => ['POST workspaces/{bakery}/invitations', ['email' => 'nora@example.com', 'role' => 'owner'], BY_NOBODY, BY_NOBODY, BY_NOBODY],
+    'withdraw an invitation' => ['DELETE workspaces/{bakery}/people/{invited}', [], BY_MANAGERS, BY_MANAGERS, BY_MANAGERS],
+    'withdraw one for an admin' => ['DELETE workspaces/{bakery}/people/{invited admin}', [], BY_OWNER, BY_OWNER, BY_OWNER],
+    'raise a member' => ['PUT workspaces/{bakery}/people/{mel}', ['role' => 'admin'], BY_OWNER, BY_OWNER, BY_NOBODY],
+    'make a member the owner' => ['PUT workspaces/{bakery}/people/{mel}', ['role' => 'owner'], BY_NOBODY, BY_NOBODY, BY_NOBODY],
+    'lower an admin' => ['PUT workspaces/{bakery}/people/{ada}', ['role' => 'member'], BY_OWNER, BY_OWNER, BY_OWNER],
+    'remove a member' => ['DELETE workspaces/{bakery}/people/{mel}', [], BY_MANAGERS, BY_MANAGERS, BY_MANAGERS],
+    'remove an admin' => ['DELETE workspaces/{bakery}/people/{ada}', [], BY_OWNER, BY_OWNER, BY_OWNER],
+    'remove someone of another workspace' => ['DELETE workspaces/{bakery}/people/{of another}', [], ...array_fill(0, 3, ['no', 'not there', 'not there'])],
+    'leave' => ['POST workspaces/{bakery}/leave', [], ...array_fill(0, 3, ['yes', 'yes', 'no'])],
+    'offer the workspace' => ['POST workspaces/{bakery}/offer', ['member' => '{ada}'], BY_OWNER, BY_OWNER, BY_OWNER],
+    'offer it to who is only invited' => ['POST workspaces/{bakery}/offer', ['member' => '{invited}'], ...array_fill(0, 3, ['no', 'no', 'not there'])],
+    'withdraw the offer' => ['DELETE workspaces/{bakery}/offer', [], BY_OWNER, BY_OWNER, BY_OWNER],
+    'take over what is offered to another' => ['POST workspaces/{bakery}/take-over', [], ...array_fill(0, 3, ['not there', 'not there', 'not there'])],
     'open a site' => ['GET sites/{one}/edit', [], BY_EVERYONE, BY_NOBODY, BY_NOBODY],
     'edit it' => ['PUT sites/{one}', ['name' => 'Two'], BY_EVERYONE, BY_NOBODY, BY_NOBODY],
     'delete a site' => ['DELETE sites/{one}', [], BY_MANAGERS, BY_MANAGERS, BY_MANAGERS],

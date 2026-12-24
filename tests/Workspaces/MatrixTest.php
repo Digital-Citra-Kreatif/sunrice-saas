@@ -22,12 +22,12 @@ function actor(string $who): array
         'invited' => workspaces()->invite($workspace->owner, $workspace, $user->email, Role::Admin),
         'member' => admit($user, $workspace),
         'admin' => admit($user, $workspace, Role::Admin),
-        'owner' => workspaces()->transfer($workspace->owner, $workspace, admit($user, $workspace)),
+        'owner' => transfer($workspace->owner, $workspace, admit($user, $workspace)),
         'former member' => workspaces()->remove($workspace->owner, $workspace, admit($user, $workspace)),
         'former owner' => (function () use ($user, $workspace) {
-            workspaces()->transfer($workspace->owner, $workspace, admit($user, $workspace));
+            transfer($workspace->owner, $workspace, admit($user, $workspace));
             $olga = User::query()->firstWhere('name', 'Olga Owner');
-            workspaces()->transfer($user, $workspace, $workspace->members()->firstWhere('user_id', $olga->id)->id);
+            transfer($user, $workspace, $workspace->members()->firstWhere('user_id', $olga->id)->id);
             expect($workspace->roleOf($user))->toBe(Role::Admin); // not removed yet: a workspace admin
             workspaces()->remove($olga, $workspace, $workspace->members()->firstWhere('user_id', $user->id)->id);
         })(),

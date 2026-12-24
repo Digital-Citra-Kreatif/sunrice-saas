@@ -29,6 +29,12 @@ final class AccessSettings extends Settings
     /** Whether customers can make workspaces themselves. Those that are there stay. */
     public bool $createWorkspaces = true;
 
+    /** Whether customers can invite people. Off also stops the invitations that are open. */
+    public bool $invite = true;
+
+    /** Whether owners can offer a workspace to a member. Off also stops the offers that are open. */
+    public bool $transfer = true;
+
     public static function key(): string
     {
         return 'saas';

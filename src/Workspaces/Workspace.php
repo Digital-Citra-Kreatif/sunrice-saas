@@ -60,7 +60,7 @@ final class Workspace extends Model
 
     /**
      * Makes this person the owner, and the one until now a workspace admin.
-     * It asks nobody: apps use Workspaces::transfer(). It needs the people
+     * It asks nobody: apps use Workspaces::offer() and takeOver(). It needs the people
      * and the workspace locked, and Reconcile for both after it.
      *
      * @internal
@@ -68,8 +68,26 @@ final class Workspace extends Model
     public function handOver(mixed $to): void
     {
         $this->members()->where('user_id', $to)->delete();
+        $this->members()->update(['offered_at' => null]); // It was the owner until now who offered it.
         $this->members()->forceCreate(['user_id' => $this->owner_id, 'role' => Role::Admin]);
         $this->forceFill(['owner_id' => $to])->save();
+        $this->endInvitations();
+    }
+
+    /**
+     * An invitation ends with the right of who sent it. So this comes after
+     * every change of who is what here, with the workspace locked: of the
+     * open invitations it leaves what the owner sent, and those for members
+     * that someone sent who is a workspace admin now.
+     *
+     * @internal
+     */
+    public function endInvitations(): void
+    {
+        $admins = $this->members()->whereNotNull('user_id')->where('role', Role::Admin)->lockForUpdate()->pluck('user_id');
+
+        $this->members()->whereNull('user_id')->where(fn (Builder $query) => $query->whereNull('invited_by')->orWhere('invited_by', '!=', $this->owner_id))
+            ->where(fn (Builder $query) => $query->where('role', Role::Admin)->orWhereNull('invited_by')->orWhereNotIn('invited_by', $admins))->delete();
     }
 
     /** @return BelongsTo<Model, $this> */

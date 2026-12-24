@@ -56,6 +56,9 @@ final class Places
         }
         if ($trashed) { // The trash takes no place.
             self::destination($entity, $values, lock: true) === $destination || self::refuse(__('This has just been changed. Please try again.'));
+            if (InCustomerPanel::now()) {
+                self::authorize($type, $entity, $id, $trashed, lock: true);
+            }
 
             return null;
         }

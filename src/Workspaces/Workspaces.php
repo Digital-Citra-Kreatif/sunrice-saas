@@ -7,17 +7,28 @@ namespace Sunrice\Saas\Workspaces;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use SensitiveParameter;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\Reconcile;
+use Sunrice\Saas\Mail\CustomerMail;
+use Sunrice\Saas\Mail\InvitationMail;
+use Sunrice\Saas\Mail\OfferMail;
+use Sunrice\Saas\Mail\Postage;
+use Sunrice\Saas\Mail\RemovedMail;
+use Sunrice\Saas\Mail\TransferredMail;
+use Sunrice\Saas\Staff\Words;
 
 /**
  * Everything that changes who belongs to a workspace. Each change runs in a
@@ -39,11 +50,16 @@ final class Workspaces
 
     public const INVITATION_DAYS = 7;
 
+    public const OFFER_DAYS = 7;
+
+    /** How many can be open at once, for one workspace. */
+    public const OPEN_INVITATIONS = 50;
+
     public function create(?Authenticatable $owner, string $name): Workspace
     {
         return DB::transaction(function () use ($owner, $name): Workspace {
             $person = Access::person($owner)?->lockForUpdate()->first() ?? throw new AuthorizationException;
-            app(AccessSettings::class)->createWorkspaces || throw (new ModelNotFoundException)->setModel(Workspace::class);
+            $this->requireOpen(app(AccessSettings::class)->createWorkspaces);
             $name = self::name($name);
 
             $workspace = Workspace::open($person->getKey(), $name);
@@ -78,13 +94,16 @@ final class Workspaces
     /**
      * Invites an address, or again: that replaces the open invitation, and
      * its link stops working. Says nothing about whether it has an account.
+     * The mail with the link is sent after the commit. While the mailbox gets
+     * no more mail, the one that is open is changed instead: its link was sent.
      */
     public function invite(?Authenticatable $actor, Workspace $workspace, string $email, Role $role = Role::Member): Member
     {
-        return $this->change($actor, $workspace, Ability::Invite, function (Workspace $workspace, Closure $require) use ($email, $role): Member {
+        return $this->change($actor, $workspace, Ability::Invite, function (Workspace $workspace, Closure $require) use ($actor, $email, $role): Member {
+            $this->requireOpen(app(AccessSettings::class)->invite);
             $this->requireToGive($role, $require);
             $email = self::address($email);
-            Validator::validate(['email' => $email], ['email' => ['required', 'email', 'max:255']]);
+            Validator::validate(['email' => $email], ['email' => ['required', 'email:strict', 'max:255']]);
             if ($this->hasPersonWith($workspace, $email)) {
                 throw ValidationException::withMessages(['email' => __('This person is already in the workspace.')]);
             }
@@ -93,9 +112,27 @@ final class Workspaces
             if ($open?->role === Role::Admin) {
                 $require(Ability::RemoveAdmin);
             }
+            if ($workspace->members()->open()->where('email', '!=', $email)->lockForUpdate()->count() >= self::OPEN_INVITATIONS) {
+                throw ValidationException::withMessages(['email' => __('There are :count open invitations. Withdraw one first, or wait until it is accepted.', ['count' => self::OPEN_INVITATIONS])]);
+            }
+
+            $values = ['role' => $role, 'invited_by' => Access::id($actor), 'created_at' => now()];
+            $canReceive = Postage::canReceive($email);
+            if ($open !== null && ! $canReceive) {
+                $open->forceFill($values)->save();
+
+                return $open;
+            }
             $open?->delete();
 
-            return $workspace->members()->forceCreate(['email' => $email, 'role' => $role]);
+            $token = Str::random(64);
+            $invitation = $workspace->members()->forceCreate(['email' => $email, 'token' => hash('sha256', $token), ...$values]);
+            $invitation->plainToken = $token;
+            if ($canReceive) {
+                Notification::route('mail', $email)->notify(new InvitationMail($invitation, $workspace->name, Words::called($actor instanceof Model ? $actor : null)));
+            }
+
+            return $invitation;
         });
     }
 
@@ -103,38 +140,44 @@ final class Workspaces
      * Takes up an invitation, once. Whatever is wrong (another address, used,
      * revoked, too old), the answer is that there is none.
      */
-    public function accept(?Authenticatable $user, int $invitation): Workspace
+    public function accept(?Authenticatable $user, #[SensitiveParameter] string $token): Workspace
     {
-        return DB::transaction(function () use ($user, $invitation): Workspace {
+        return DB::transaction(function () use ($user, $token): Workspace {
             $person = Access::person($user)?->lockForUpdate()->first();
-            $workspace = Workspace::query()->whereKey(Member::query()->whereKey($invitation)->value('workspace_id'))->lockForUpdate()->first();
-            $open = Member::query()->whereNull('user_id')->where('created_at', '>', now()->subDays(self::INVITATION_DAYS))
-                ->lockForUpdate()->find($invitation);
+            $workspace = Workspace::query()->whereKey(self::invitation($token)->value('workspace_id'))->lockForUpdate()->first();
+            $open = self::invitation($token)->lockForUpdate()->first();
             $email = $person?->getAttribute('email');
             if ($person === null || $workspace === null || $open === null || ! $workspace->isActive() || ! is_string($email) || $open->email !== self::address($email)) {
-                throw (new ModelNotFoundException)->setModel(Member::class, [$invitation]);
+                throw (new ModelNotFoundException)->setModel(Member::class);
             }
 
             if (Access::role($user, $workspace, lock: true) !== null) {
                 $open->delete(); // Already in, under an older address: the role they have stays.
             } else {
-                $open->forceFill(['user_id' => $person->getKey(), 'email' => null])->save();
+                $open->forceFill(['user_id' => $person->getKey(), 'email' => null, 'token' => null])->save();
             }
 
             return $workspace;
         }, 3);
     }
 
-    /** @param  int  $member  the id of a member row, invitations included */
+    /** @return Builder<Member> the open invitation whose link has this token */
+    public static function invitation(#[SensitiveParameter] string $token): Builder
+    {
+        return Member::query()->open()->where('token', hash('sha256', $token));
+    }
+
+    /** @param  int  $member  the id of someone's row. An invitation is sent again instead, with another role */
     public function changeRole(?Authenticatable $actor, Workspace $workspace, int $member, Role $role): void
     {
         $this->change($actor, $workspace, Ability::RemoveAdmin, function (Workspace $workspace, Closure $require) use ($member, $role): void {
             $this->requireToGive($role, $require);
-            $workspace->members()->lockForUpdate()->findOrFail($member)->forceFill(['role' => $role])->save();
+            $workspace->members()->whereNotNull('user_id')->lockForUpdate()->findOrFail($member)->forceFill(['role' => $role])->save();
+            $workspace->endInvitations();
         });
     }
 
-    /** Removes someone, or revokes an invitation. */
+    /** Removes someone, and with them the open invitations they sent, or revokes an invitation. */
     public function remove(?Authenticatable $actor, Workspace $workspace, int $member): void
     {
         $this->change($actor, $workspace, Ability::RemoveMember, function (Workspace $workspace, Closure $require) use ($member): void {
@@ -143,36 +186,63 @@ final class Workspaces
                 $require(Ability::RemoveAdmin);
             }
             $row->delete();
+            $workspace->endInvitations();
+            if ($row->user !== null) {
+                Notification::send($row->user, new RemovedMail($workspace));
+            }
         });
     }
 
     public function leave(?Authenticatable $user, Workspace $workspace): void
     {
-        $this->change($user, $workspace, Ability::Leave, fn (Workspace $workspace) => $workspace->members()
-            ->where('user_id', Access::id($user))->delete());
+        $this->change($user, $workspace, Ability::Leave, function (Workspace $workspace) use ($user): void {
+            $workspace->members()->where('user_id', Access::id($user))->delete();
+            $workspace->endInvitations();
+        });
     }
 
     /**
-     * Makes an accepted member the owner. They need room for the workspace
-     * and everything in it, active or not. The owner until now becomes a
-     * workspace admin.
+     * Offers the workspace to an accepted member, instead of to whom it was
+     * offered before. Nothing changes until they take it over.
      */
-    public function transfer(?Authenticatable $owner, Workspace $workspace, int $member): void
+    public function offer(?Authenticatable $owner, Workspace $workspace, int $member): void
     {
-        $user = app(Panel::class)->getUserModel()::query()
-            ->whereKey(Member::query()->whereKey($member)->where('workspace_id', $workspace->id)->value('user_id'))->first();
+        $this->change($owner, $workspace, Ability::Transfer, function (Workspace $workspace) use ($member): void {
+            $this->requireOpen(app(AccessSettings::class)->transfer);
+            $to = $workspace->members()->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
+            $workspace->members()->whereKeyNot($member)->update(['offered_at' => null]);
+            $to->forceFill(['offered_at' => now()])->save();
+            self::mail(Words::person($to->user)['email'], $to->user, new OfferMail($to, $workspace));
+        });
+    }
 
-        $this->change($owner, $workspace, Ability::Transfer, function (Workspace $workspace) use ($member, $user): void {
-            $workspace->members()->where('user_id', $user?->getKey())->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
-            if (! $user instanceof Authenticatable || Access::role($user, $workspace, lock: true) === null) {
-                throw ValidationException::withMessages(['member' => __('This person cannot take over the workspace now.')]);
+    public function withdrawOffer(?Authenticatable $owner, Workspace $workspace): void
+    {
+        $this->change($owner, $workspace, Ability::Transfer, fn (Workspace $workspace) => $workspace->members()->update(['offered_at' => null]));
+    }
+
+    /**
+     * The member it is offered to becomes the owner. They need room for the
+     * workspace and everything in it, active or not. The owner until now
+     * becomes a workspace admin.
+     */
+    public function takeOver(?Authenticatable $user, Workspace $workspace): void
+    {
+        $owner = Workspace::query()->whereKey($workspace->id)->value('owner_id');
+
+        $this->change($user, $workspace, Ability::View, function (Workspace $workspace) use ($user, $owner): void {
+            $offered = $workspace->members()->offered()->where('user_id', Access::id($user))->lockForUpdate()->exists();
+            if (! $offered || $workspace->owner_id !== $owner) {
+                throw (new ModelNotFoundException)->setModel(Member::class);
             }
-            $this->requireRoomFor($workspace, new Allowance($user->getKey(), locked: true));
+            $this->requireRoomFor($workspace, new Allowance(Access::id($user), locked: true));
 
-            $before = $workspace->owner_id;
-            $workspace->handOver($user->getKey());
-            Reconcile::owners([$before, $user->getKey()]);
-        }, $user?->getKey());
+            $workspace->handOver(Access::id($user));
+            Reconcile::owners([$owner, Access::id($user)]);
+            if ($user instanceof Model) {
+                Notification::send($workspace->owner()->getRelated()->newQuery()->findMany([$owner, $user->getKey()]), new TransferredMail($workspace, $user));
+            }
+        }, $owner);
     }
 
     /**
@@ -198,7 +268,6 @@ final class Workspaces
         }, 3);
     }
 
-    /** Says only that there is no room: how much they have is not for the one who offers. */
     private function requireRoomFor(Workspace $workspace, Allowance $allowance): void
     {
         $needed = ['workspaces' => 1];
@@ -208,7 +277,7 @@ final class Workspaces
         foreach (array_filter($needed) as $key => $places) {
             $remaining = $allowance->remaining($key);
             if ($remaining !== null && $remaining < $places) {
-                throw LimitReached::withMessages(['member' => __('This person has no room for the workspace and everything in it.')]);
+                throw LimitReached::withMessages(['workspace' => __('You have no room for this workspace and everything in it. Ask us for more room, or delete something you do not need.')]);
             }
         }
     }
@@ -219,8 +288,14 @@ final class Workspaces
         match ($role) {
             Role::Member => null,
             Role::Admin => $require(Ability::GiveAdmin),
-            Role::Owner => throw new AuthorizationException, // only transfer() makes an owner
+            Role::Owner => throw new AuthorizationException, // only takeOver() makes an owner
         };
+    }
+
+    /** What staff switched off, isn't there. */
+    private function requireOpen(bool $open): void
+    {
+        $open || throw (new ModelNotFoundException)->setModel(Workspace::class);
     }
 
     private function hasPersonWith(Workspace $workspace, string $email): bool
@@ -237,6 +312,12 @@ final class Workspaces
         Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255', 'not_regex:'.self::NOT_IN_A_NAME]], ['name.not_regex' => __('A name cannot have a web address or hidden characters in it.')]);
 
         return $name;
+    }
+
+    /** After the commit, and not when this mailbox has had enough. What the mail is about stands all the same. */
+    private static function mail(string $email, mixed $to, CustomerMail $mail): void
+    {
+        DB::afterCommit(fn () => Postage::canReceive($email) && Notification::send($to, $mail));
     }
 
     /** Addresses are kept and compared in lowercase. */

@@ -148,14 +148,14 @@ it('counts a removal, a transfer and a lost verification from the next check', f
     User::query()->whereKey($citra->id)->update(['email_verified_at' => now()]);
     expect($sees($citra))->toBe([1, 'member']);
 
-    workspaces()->transfer($this->ana, $this->bakery, $row);
+    transfer($this->ana, $this->bakery, $row);
     expect($sees($citra))->toBe([1, 'owner'])->and($sees($this->ana))->toBe([1, 'admin']);
 
     workspaces()->leave($this->ana, $this->bakery);
     expect($sees($this->ana))->toBe([0, null]);
 
     // A query built before the removal, and run after it.
-    workspaces()->transfer($citra, $this->bakery, admit($this->ana, $this->bakery->refresh()));
+    transfer($citra, $this->bakery, admit($this->ana, $this->bakery->refresh()));
     workspaces()->leave($citra, $this->bakery);
     expect($prepared->count())->toBe(0);
 });

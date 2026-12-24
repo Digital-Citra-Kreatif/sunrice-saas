@@ -47,7 +47,8 @@ function membershipActions(): array
         'remove' => [Ability::RemoveMember, fn (?User $user, Workspace $w) => workspaces()->remove($user, $w, rowWith($w, Role::Member))],
         'remove an admin' => [Ability::RemoveAdmin, fn (?User $user, Workspace $w) => workspaces()->remove($user, $w, rowWith($w, Role::Admin))],
         'leave' => [Ability::Leave, fn (?User $user, Workspace $w) => workspaces()->leave($user, $w)],
-        'transfer' => [Ability::Transfer, fn (?User $user, Workspace $w) => workspaces()->transfer($user, $w, rowWith($w, Role::Member))],
+        'offer' => [Ability::Transfer, fn (?User $user, Workspace $w) => workspaces()->offer($user, $w, rowWith($w, Role::Member))],
+        'withdrawOffer' => [Ability::Transfer, fn (?User $user, Workspace $w) => workspaces()->withdrawOffer($user, $w)],
     ];
 }
 
@@ -103,9 +104,10 @@ it('keeps workspaces, people, entities and every action apart', function () {
 });
 
 it('has a case for every action on a workspace', function () {
-    $methods = array_diff(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Workspaces::class))->getMethods(ReflectionMethod::IS_PUBLIC)), ['create', 'accept']);
+    $methods = array_diff(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Workspaces::class))->getMethods(ReflectionMethod::IS_PUBLIC)), ['create', 'accept', 'invitation', 'takeOver']);
 
-    // create() is in no workspace yet, accept() is about an invitation: both in WorkspacesTest.
+    // create() is in no workspace yet, accept() is about an invitation: both in
+    // WorkspacesTest, as takeOver(), which is only for whom it is offered to.
     expect(array_values(array_diff($methods, array_keys(membershipActions()))))->toBe([])
         ->and(array_keys(siteActions()))->toEqualCanonicalizing(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Sites::class))->getMethods(ReflectionMethod::IS_PUBLIC)));
 });

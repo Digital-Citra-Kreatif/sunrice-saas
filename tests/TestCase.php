@@ -9,6 +9,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\Honeypot\HoneypotServiceProvider;
 use Sunrice\Account\AccountServiceProvider;
@@ -41,6 +42,9 @@ abstract class TestCase extends Orchestra
     /** @var class-string<\Sunrice\Saas\CustomerPanelProvider> */
     protected string $customerPanel = CustomerPanelProvider::class;
 
+    /** @var list<class-string<ServiceProvider>> of an app that boots before the packages */
+    protected array $early = [];
+
     private bool $installed = true;
 
     private ?DatabaseManager $database = null;
@@ -62,7 +66,7 @@ abstract class TestCase extends Orchestra
     protected function getPackageProviders($app): array
     {
         return $this->installed
-            ? [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, $this->customerPanel, AppServiceProvider::class]
+            ? [...$this->early, AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, AdminPanelProvider::class, $this->customerPanel, AppServiceProvider::class]
             : [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, PlainPanelProvider::class];
     }
 

@@ -36,7 +36,13 @@ final class InCustomerPanel
         }
         $response = null;
         try {
-            return $response = $next($request);
+            $response = $next($request);
+            // Sunrice Admin keeps a 403 in the log with its address, and this one can have the token of an invitation, also where no route is.
+            if ($response->getStatusCode() === 403 && $request->is('*/invitations/*')) {
+                $response->setStatusCode(404);
+            }
+
+            return $response;
         } finally {
             $request->attributes->remove(self::NOW);
             if (! $response instanceof StreamedResponse) { // An export is still to be written.

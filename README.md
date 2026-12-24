@@ -14,7 +14,7 @@ Single tenant is the default: installed, it changes nothing until multi-tenant i
 
 Add them to the panel in your `PanelProvider`: `return Saas::staff($panel->path('admin'));`. In multi-tenant, staff then have Customers, Workspaces and Settings → Access.
 
-- Run `php artisan sunrice:assets` after every install and update, and keep a queue worker running: new limits for everyone are applied by jobs.
+- Run `php artisan sunrice:assets` after every install and update, and keep a queue worker running: new limits for everyone are applied by jobs, and mails to customers are sent by them.
 - Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
@@ -42,6 +42,8 @@ Isolation::make()
     ->panel(input: ['sites' => fn () => ['name' => Str::random()]])
     ->assertIsolated();
 ```
+
+`input` has valid values for a new one, and for the forms of your own actions. What the test cannot run makes it fail, with the name to put in `covered` once it has a test of its own.
 
 ## Requirements
 

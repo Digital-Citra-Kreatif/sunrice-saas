@@ -27,6 +27,14 @@ final class Words
         return ['id' => is_int($key = $user?->getKey()) ? $key : 0, 'name' => is_string($name) && trim($name) !== '' ? $name : ($email === '' ? '?' : $email), 'email' => $email];
     }
 
+    /** For whoever may not see their address: that stands in for a name they don't have. */
+    public static function called(?Model $user): string
+    {
+        $name = $user?->getAttribute('name');
+
+        return is_string($name) && trim($name) !== '' ? $name : __('Someone without a name');
+    }
+
     /** What the app calls this entity: its name or title, else its number. */
     public static function title(Model $item): string
     {

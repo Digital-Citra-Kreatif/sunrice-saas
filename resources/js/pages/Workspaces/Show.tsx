@@ -135,7 +135,7 @@ function TransferDialog({ workspace, url, labels, onClose }: { workspace: Worksp
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('Transfer :name', { name: workspace.name })}</DialogTitle>
-                    <DialogDescription>{t('The new owner gets the workspace and everything in it, and their limits count from then on. :owner stays in it as a workspace admin.', { owner: workspace.owner.name })}</DialogDescription>
+                    <DialogDescription>{t('The new owner gets the workspace and everything in it, and their limits count from then on. :owner stays in it as a workspace admin.', { owner: workspace.owner.name })} {t('Open invitations for new workspace admins are withdrawn.')}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="email" label={t('Email address of the new owner')} error={errors.email} help={t('Someone with a verified account. They needn\'t be in the workspace yet.')}>

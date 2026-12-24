@@ -35,14 +35,9 @@ final class OwnerStays
         $why === null || throw new ActionFailed($why);
     }
 
-    /**
-     * For every model that is about to be deleted, in the app too.
-     *
-     * @param  array<mixed>  $payload
-     */
-    public static function deleting(string $event, array $payload): void
+    /** For every model that is about to be deleted, in the app too. */
+    public static function deleting(mixed $user): void
     {
-        $user = $payload[0] ?? null;
         $class = app(Panel::class)->getUserModel();
         $why = $user instanceof $class ? self::why($user) : null;
         $why === null || throw ValidationException::withMessages(['user' => $why]);

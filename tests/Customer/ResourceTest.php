@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Security\AccountGuard;
@@ -87,6 +88,23 @@ describe('whatever a form or a handler of the app writes', function () {
         ($this->as)($this->adi)->post('/app/sites', ['name' => 'Two'])->assertNotFound();
         expect(Site::withTrashed()->where('name', 'Two')->exists())->toBeFalse();
     });
+
+    it('is not written when their role ends right after the first look at it', function (bool $trashed) {
+        $ends = null;
+        Site::saving(function (Site $site) use (&$ends, $trashed): void {
+            $site->deleted_at = $trashed ? now() : null;
+            $ends = true; // From here on only Places looks.
+        });
+        DB::listen(function (QueryExecuted $query) use (&$ends): void {
+            if ($ends === true && preg_match('/^select .*saas_members/', $query->sql) === 1) {
+                $ends = false;
+                DB::table('saas_members')->where('id', $this->adiRow)->delete();
+            }
+        });
+
+        ($this->as)($this->adi)->post('/app/sites', ['name' => 'Late'])->assertNotFound();
+        expect($ends)->toBeFalse()->and(Site::withTrashed()->where('name', 'Late')->exists())->toBeFalse();
+    })->with(['in use' => false, 'in the trash' => true]);
 
     it('may be written outside the request, by the app itself', function () {
         ($this->as)($this->mia)->get('/app/sites')->assertOk();

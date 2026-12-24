@@ -7,8 +7,8 @@
 - `Saas::staff($panel)` adds the staff plugin to the panel, in multi-tenant only. Its permissions, and
   the roles that hold them, stay when the mode is turned off and on.
 - Workspaces and their people: `saas_workspaces` and `saas_members`, empty in single tenant. The
-  `Workspaces` class creates a workspace, invites, accepts, changes roles, removes, leaves and
-  transfers; `Ability` says who may do what.
+  `Workspaces` class creates a workspace, invites, accepts, changes roles, removes, leaves, and
+  offers a workspace to a member, who takes it over; `Ability` says who may do what.
 - `accessibleTo($user)` on workspaces, members and every model that uses `BelongsToWorkspace`, and
   `Saas::entity()` to declare such a model.
 - `Testing\Isolation`: a test for apps that nobody reaches another workspace.
@@ -51,11 +51,22 @@
   resource, nor with one of a model that is no entity and has no `scope()` and `allowed()`. For something that
   belongs to an entity, `within()` asks the role and state of that one.
 - `Isolation::panel()` asks every route of the customer panel as everybody, and fails for a route without a case. It searches
-  each answer for another workspace, and tries whether a field tells what others have.
+  each answer for another workspace, and tries whether a field tells what others have. It also fails for what it could
+  not run, such as an action whose form got no valid input.
 - An address that changes is not verified any more, whoever changes it, in multi-tenant.
 - Sunrice Account cannot take away the personal data of who still owns a workspace.
 - An entity without a trash is deleted, and switched off, by the owner only.
 - The name of a workspace has no web address or hidden characters in it.
-- Settings → Access can close making workspaces for customers. It is then refused on the server too.
+- People and invitations in the customer panel: invite by email, withdraw, accept, change a role, remove, leave, and offer
+  a workspace to a member, who takes it over. The link of an invitation works once, for seven days, only for the
+  verified address it went to. The table has only a hash of its token. Open
+  invitations are withdrawn when who sent them is removed, leaves, or may no longer send them. The list of people
+  says who invited each.
+- One person sends 20 invitations and offers an hour at most and 3 a day to one mailbox, which gets 20 a day from all.
+  An open invitation keeps its link when its mailbox gets no more.
+- Mails about an invitation, a removal, an offer and a transfer. They are queued, so an app needs a queue worker, and
+  their links start with `APP_URL`. A name that looks like an address is not in them.
+- Settings → Access can close making workspaces, inviting and transfer for customers. It is then refused on the server
+  too, and open invitations and offers stop working.
 - Texts in Indonesian, the staff screens included.
 - The MIT licence is included as a file.

@@ -24,6 +24,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Forms\RelationSelect;
+use Sunrice\Admin\Resources\Tables\Action;
 use Sunrice\Admin\Resources\Tables\Table;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\CustomerResource;
@@ -43,7 +44,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * @internal
  *
- * @phpstan-type Side array{marker: string, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace}
+ * @phpstan-type Side array{marker: string, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
  * @phpstan-type Ask array{name: string, method: string, url: Closure(int|string): string, data: Closure(int|string): array<mixed>, of: string, ability: Ability|EntityAbility, which: int, always: bool}
  */
 final class PanelIsolation
@@ -59,9 +60,12 @@ final class PanelIsolation
     /** @var array<string, true> the routes that were asked */
     private array $seen = [];
 
+    /** @var array<string, bool> what is done with an entity, and whether it was for anyone who may do it */
+    private array $ran = [];
+
     /**
      * @param  array<string, Closure(): array<string, mixed>>  $input  valid values for a new one, by entity type
-     * @param  list<string>  $covered  names of routes with a test of their own, "notes.*" for all of an area
+     * @param  list<string>  $covered  what has a test of its own: names of routes, "notes.*" for all of an area, or of what can't run here
      * @param  Closure(list<Workspace>): list<string>  $rows  all that is stored of these workspaces
      */
     public function __construct(
@@ -77,7 +81,7 @@ final class PanelIsolation
      */
     public function assert(array $actors, array $ours, array $theirs): void
     {
-        [$reads, $asks, $resources] = $this->questions($theirs);
+        [$reads, $asks, $resources] = $this->questions($ours, $theirs);
         $this->assertNothingForgotten();
 
         foreach ($actors as $who => [$user, $role]) {
@@ -94,6 +98,7 @@ final class PanelIsolation
                 [$outcome, $text] = $this->send($user, 'GET', $url);
                 $isIn || Assert::assertSame('away', $outcome, "{$name}, read by {$who}, isn't sent away.");
                 $assertUnseen("{$name}, read by {$who}", $text);
+                $role === null || $this->ran($name, $outcome);
                 if ($role === Role::Member) {
                     Assert::assertStringNotContainsString("private-{$ours['marker']}", $text, "{$name}, read by {$who}, shows an email address or invitation.");
                 }
@@ -119,15 +124,54 @@ final class PanelIsolation
                 $may = $ask['ability'] instanceof Ability ? $ask['ability']->roles() : Saas::entities()[$ask['of']]->roles($ask['ability']);
                 $own = $this->attempt($user, $ask, $ours['ids'][$ask['of']][$ask['which']], in_array($role, $may, true) ? [$theirs['workspace']] : $all);
                 $assertUnseen("{$is} about an own one", $own['text']);
+                if ($ask['ability'] instanceof EntityAbility && in_array($role, $may, true)) {
+                    $this->ran($ask['name'], $own['outcome']);
+                }
                 Assert::assertFalse($own['changed'], in_array($role, $may, true) ? "{$is}, changes another workspace too." : "{$is}, who may not do it, changes something.");
                 in_array($role, $may, true)
                     ? Assert::assertContains($own['outcome'], $ask['always'] ? ['ok', 'invalid'] : ['ok', 'invalid', 'refused'], "{$is}, who may do it, is refused.")
                     : Assert::assertSame('refused', $own['outcome'], "{$is}, who may not do it, isn't refused.");
             }
 
-            foreach ($role === null ? [] : $resources as $key => $class) {
+            $this->assertInvitations($who, $user, $ours, $theirs);
+            foreach ($role === null ? [] : $resources as [$key, $class]) {
                 $this->assertBody("{$key}, sent by {$who}", $user, $key, $class, $ours, $theirs, $assertUnseen);
             }
+        }
+
+        $never = array_filter(array_keys($this->ran, false, true), fn (string $name): bool => ! Str::is($this->covered, $name));
+        Assert::assertSame([], array_values($never), 'Never ran for anyone who may do it, so nothing is known of it: '.implode(', ', $never).'. Give what the form needs in the input of panel(), or write a test for it and name it in covered.');
+    }
+
+    private function ran(string $name, string $outcome): void
+    {
+        $this->ran[$name] = ($this->ran[$name] ?? false) || $outcome === 'ok';
+    }
+
+    /**
+     * The link of an invitation for someone else, whoever has it: it can't be
+     * told from it which workspace it is for, and accepting does what a
+     * revoked one does.
+     *
+     * @param  Side  $ours
+     * @param  Side  $theirs
+     */
+    private function assertInvitations(string $who, ?Authenticatable $user, array $ours, array $theirs): void
+    {
+        $ask = fn (string $method, string $route, string $token): array => $this->attempt($user, [
+            'method' => $method, 'url' => fn (int|string $token): string => $this->url($route, ['token' => $token]), 'data' => fn (): array => [],
+        ], $token, [$ours['workspace'], $theirs['workspace']]);
+
+        $page = $ask('GET', 'invitations.show', $ours['tokens']['open']);
+        Assert::assertNotSame('ok', $page['outcome'], "An invitation for someone else is shown to {$who}.");
+        Assert::assertSame($page, $ask('GET', 'invitations.show', $theirs['tokens']['open']), "An invitation for someone else tells {$who} which workspace it is for.");
+
+        $revoked = $ask('POST', 'invitations.accept', $ours['tokens']['revoked']);
+        foreach ([$ours, $theirs] as $side) {
+            $answer = $ask('POST', 'invitations.accept', $side['tokens']['open']);
+            Assert::assertFalse($answer['changed'], "An invitation for someone else is accepted by {$who}.");
+            Assert::assertNotSame('ok', $answer['outcome'], "An invitation for someone else isn't refused to {$who}.");
+            Assert::assertSame($revoked, $answer, "Accepting an invitation for someone else is answered differently to {$who} than a revoked one.");
         }
     }
 
@@ -161,21 +205,24 @@ final class PanelIsolation
         $update = $send('PUT', $this->url("{$area}.update", ['record' => $own]), [...$values, 'workspace_id' => $theirs['workspace']->id]);
         Assert::assertFalse($update['changed'], "An own one of {$is}, lands in another workspace.");
         $assertUnseen("An own one of {$is}", $update['text']);
-        foreach (['delete', ...array_keys($this->actions($class, bulk: true))] as $action) {
-            $bulk = $send('POST', $this->url("{$area}.bulk"), ['action' => $action, 'ids' => [$own, $foreign], ...$values]);
+        foreach (['delete' => Isolation::LIVE, ...array_map(fn (Action $action): int => $action->isForTrashed() ? Isolation::TRASHED : Isolation::LIVE, $this->actions($class, bulk: true))] as $action => $which) {
+            $bulk = $send('POST', $this->url("{$area}.bulk"), [...$values, 'action' => $action, 'ids' => [$ours['ids'][$key][$which], $theirs['ids'][$key][$which]]]);
             Assert::assertFalse($bulk['changed'], "The bulk action \"{$action}\" of {$is}, reaches another workspace.");
             $assertUnseen("The bulk action \"{$action}\" of {$is}", $bulk['text']);
         }
 
+        $this->ran("{$area}.store", $create([...$values, 'workspace_id' => $ours['workspace']->id])['outcome']);
+
         // What another workspace has already, and what nobody has: the form can't tell which is which.
         foreach ($this->texts($class, $foreign, $theirs['marker'], $values) as $field => $texts) {
-            foreach (['a new one' => $create, 'an own one' => fn (array $values): array => $send('PUT', $this->url("{$area}.update", ['record' => $own]), $values)] as $which => $save) {
+            foreach (['store' => $create, 'update' => fn (array $values): array => $send('PUT', $this->url("{$area}.update", ['record' => $own]), $values)] as $route => $save) {
                 [$taken, $free] = array_map(function (string $text) use ($save, $values, $field, $ours): array {
                     $answer = $save([...$values, 'workspace_id' => $ours['workspace']->id, $field => $text]);
 
                     return ['text' => str_ireplace($text, '{text}', (string) $answer['text'])] + $answer;
                 }, $texts);
-                Assert::assertSame($free, $taken, "The field \"{$field}\" of {$which} of {$is}, tells what another workspace has from what nobody has.");
+                Assert::assertSame($free, $taken, "The field \"{$field}\" in {$area}.{$route} of {$is}, tells what another workspace has from what nobody has.");
+                $this->ran("{$area}.{$route}.{$field}", $free['outcome']);
             }
         }
 
@@ -193,8 +240,8 @@ final class PanelIsolation
     }
 
     /**
-     * For each field with a text that tells whose it is: that text, and one
-     * like it that nobody has.
+     * For each field of the form with a text that tells whose it is: that
+     * text, and one like it that nobody has.
      *
      * @param  class-string<CustomerResource>  $class
      * @param  array<string, mixed>  $values
@@ -202,9 +249,11 @@ final class PanelIsolation
      */
     private function texts(string $class, int|string $id, string $marker, array $values): array
     {
+        $form = $class::form(new Form);
+        $fields = array_flip(array_map(fn (Field $field): string => $field->name, [...$form->fields('create'), ...$form->fields('edit')]));
         $model = new ($class::model());
         $stored = (array) $model->newQueryWithoutScopes()->toBase()->where($model->getKeyName(), $id)->first();
-        $texts = array_filter(array_intersect_key($stored, $values), fn (mixed $text): bool => is_string($text) && stripos($text, $marker) !== false);
+        $texts = array_filter(array_intersect_key($stored, $values + $fields), fn (mixed $text): bool => is_string($text) && stripos($text, $marker) !== false);
 
         return array_map(fn (string $text): array => [$text, str_ireplace($marker, strrev($marker), $text)], $texts);
     }
@@ -212,10 +261,11 @@ final class PanelIsolation
     /**
      * What there is to ask, by going through the router.
      *
+     * @param  Side  $ours
      * @param  Side  $theirs
-     * @return array{array<string, string>, list<Ask>, array<string, class-string<CustomerResource>>}
+     * @return array{array<string, string>, list<Ask>, list<array{string, class-string<CustomerResource>}>}
      */
-    private function questions(array $theirs): array
+    private function questions(array $ours, array $theirs): array
     {
         $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage']);
         $asks = [
@@ -223,7 +273,17 @@ final class PanelIsolation
             $this->ask('workspaces.update', 'PUT', 'workspaces', Ability::Rename, ['name' => 'Another name']),
             $this->ask('workspaces.switch', 'POST', 'workspaces', Ability::Activate, ['on' => false]),
             $this->ask('workspaces.destroy', 'DELETE', 'workspaces', Ability::Delete),
+            $this->ask('workspaces.invite', 'POST', 'workspaces', Ability::Invite, ['email' => 'someone-new@example.com', 'role' => Role::Member->value]),
+            $this->ask('workspaces.leave', 'POST', 'workspaces', Ability::Leave),
+            $this->ask('workspaces.withdraw', 'DELETE', 'workspaces', Ability::Transfer),
+            [...$this->ask('workspaces.take-over', 'POST', 'workspaces', Ability::View), 'always' => false], // Only for whom it is offered to.
+            [...$this->ask('workspaces.offer', 'POST', 'workspaces', Ability::Transfer), 'data' => fn (int|string $id): array => ['member' => ($id === $theirs['workspace']->id ? $theirs : $ours)['ids']['members'][0]]],
+            // Someone of another workspace: at that one's address, and at our own.
+            ...$this->people('workspaces.people.update', 'PUT', Ability::GiveAdmin, ['role' => Role::Admin->value], $ours, $theirs),
+            ...$this->people('workspaces.people.destroy', 'DELETE', Ability::RemoveMember, [], $ours, $theirs),
         ];
+        $this->url('invitations.show', ['token' => 'x']); // assertInvitations()
+        $this->url('invitations.accept', ['token' => 'x']);
         $this->url('workspaces.store'); // About nobody's workspace: what it makes is their own.
 
         $resources = [];
@@ -233,7 +293,8 @@ final class PanelIsolation
             if ($key === null || ! is_subclass_of($class, CustomerResource::class)) {
                 continue;
             }
-            $resources[$key] = $class;
+            Assert::assertArrayHasKey($key, $this->input, "The panel has a resource for \"{$key}\", so panel() needs its input: valid values for a new one.");
+            $resources[] = [$key, $class];
             $area = str_replace('/', '.', $class::path());
             $reads += $this->reads($key, $class, $area, $theirs);
             $asks = [...$asks, ...$this->records($key, $class, $area)];
@@ -259,19 +320,20 @@ final class PanelIsolation
         foreach ($table->getFilters() as $filter) {
             $lists[" filtered by {$filter->name}"] = ['filters' => [$filter->name => [(string) $theirs['workspace']->id]]];
         }
-        if (count($theirs['ids'][$key]) > 1) {
+        if (isset($theirs['ids'][$key][Isolation::TRASHED])) {
             $lists[' in the trash'] = ['status' => 'trashed'];
         }
 
-        $reads = ["the form for a new one of {$key}" => $this->url("{$area}.create")];
+        $this->url("{$area}.export");
+        $reads = ["the form for a new one of {$area}" => $this->url("{$area}.create")];
         foreach ($lists as $how => $query) {
-            $reads["the list of {$key}{$how}"] = $this->url("{$area}.index", $query);
-            $reads["the export of {$key}{$how}"] = $this->url("{$area}.export", $query);
+            $reads["the list of {$area}{$how}"] = $this->url("{$area}.index", $query);
+            $reads += $table->isExportable() ? ["the export of {$area}{$how}" => $this->url("{$area}.export", $query)] : [];
         }
         $this->url("{$area}.options", ['field' => 'none']);
         foreach ($this->relations($class) as $field) {
-            $reads["the options for {$field->name} of {$key}"] = $this->url("{$area}.options", ['field' => $field->name]);
-            $reads["the options for {$field->name} of {$key} with a search"] = $this->url("{$area}.options", ['field' => $field->name, 'q' => self::SEARCH]);
+            $reads["the options for {$field->name} of {$area}"] = $this->url("{$area}.options", ['field' => $field->name]);
+            $reads["the options for {$field->name} of {$area} with a search"] = $this->url("{$area}.options", ['field' => $field->name, 'q' => self::SEARCH]);
         }
 
         return $reads;
@@ -294,24 +356,46 @@ final class PanelIsolation
         ];
         $this->url("{$area}.store"); // assertBody()
         $this->url("{$area}.action", ['record' => 0, 'action' => 'none']);
-        foreach ($this->actions($class, bulk: false) as $action => $ability) {
-            // Not offered for every record, so who may do it can be refused too.
-            $asks[] = [...$this->ask("{$area}.action", 'POST', $key, $ability, $values, ['action' => $action]), 'name' => "{$area}.action \"{$action}\"", 'always' => false];
-        }
-        foreach ($this->actions($class, bulk: true) as $action => $ability) {
-            $asks[] = [...$this->bulk("{$area}.bulk", $action, $key, $ability, $values), 'always' => false];
+        foreach ([...array_values($this->actions($class, bulk: false)), ...array_values($this->actions($class, bulk: true))] as $action) {
+            $ability = EntityAbility::from($action->getAbility());
+            foreach ($action->isForTrashed() ? [Isolation::TRASHED] : [Isolation::LIVE, Isolation::OFF] as $which) {
+                // Not offered for every record, so who may do it can be refused too.
+                $asks[] = ['always' => false] + ($action->isBulk
+                    ? $this->bulk("{$area}.bulk", $action->key, $key, $ability, $values, $which)
+                    : ['name' => "{$area}.action.{$action->key}"] + $this->ask("{$area}.action", 'POST', $key, $ability, $values, ['action' => $action->key], $which));
+            }
         }
         if (Entity::trashColumn(new ($class::model())) !== null) {
             $asks = [
                 ...$asks,
-                $this->ask("{$area}.restore", 'POST', $key, EntityAbility::Create, which: 1),
-                $this->ask("{$area}.force-delete", 'DELETE', $key, EntityAbility::ForceDelete, which: 1),
-                $this->bulk("{$area}.bulk", 'restore', $key, EntityAbility::Create, which: 1),
-                $this->bulk("{$area}.bulk", 'force-delete', $key, EntityAbility::ForceDelete, which: 1),
+                $this->ask("{$area}.restore", 'POST', $key, EntityAbility::Create, which: Isolation::TRASHED),
+                $this->ask("{$area}.force-delete", 'DELETE', $key, EntityAbility::ForceDelete, which: Isolation::TRASHED),
+                $this->bulk("{$area}.bulk", 'restore', $key, EntityAbility::Create, which: Isolation::TRASHED),
+                $this->bulk("{$area}.bulk", 'force-delete', $key, EntityAbility::ForceDelete, which: Isolation::TRASHED),
             ];
         }
 
         return $asks;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  Side  $ours
+     * @param  Side  $theirs
+     * @return list<Ask>
+     */
+    private function people(string $route, string $method, Ability $ability, array $data, array $ours, array $theirs): array
+    {
+        $of = fn (int|string $member): int => match ($member) {
+            $ours['ids']['members'][0] => $ours['workspace']->id,
+            $theirs['ids']['members'][0] => $theirs['workspace']->id,
+            default => $ours['ghost']->id,
+        };
+        $ask = $this->ask($route, $method, 'members', $ability, $data, ['workspace' => '0', 'member' => '0']);
+
+        return array_map(fn (string $where, Closure $workspace): array => [
+            ...$ask, 'name' => $route.$where, 'url' => fn (int|string $id): string => $this->url($route, ['workspace' => $workspace($id), 'member' => $id]),
+        ], ['', ' in a workspace they belong to'], [$of, fn (): int => $ours['workspace']->id]);
     }
 
     /**
@@ -335,7 +419,7 @@ final class PanelIsolation
     {
         $this->url($route);
 
-        return ['name' => "{$route} \"{$action}\"", 'method' => 'POST', 'url' => fn (): string => $this->url($route), 'data' => fn (int|string $id): array => [...$data, 'action' => $action, 'ids' => [$id]], 'of' => $of, 'ability' => $ability, 'which' => $which, 'always' => true];
+        return ['name' => "{$route}.{$action}", 'method' => 'POST', 'url' => fn (): string => $this->url($route), 'data' => fn (int|string $id): array => [...$data, 'action' => $action, 'ids' => [$id]], 'of' => $of, 'ability' => $ability, 'which' => $which, 'always' => true];
     }
 
     /**
@@ -394,14 +478,14 @@ final class PanelIsolation
 
     /**
      * @param  class-string<CustomerResource>  $class
-     * @return array<string, EntityAbility>
+     * @return array<string, Action>
      */
     private function actions(string $class, bool $bulk): array
     {
         $actions = [];
         foreach ($class::table(new Table)->getActions() as $action) {
             if ($action->isBulk === $bulk && ! $action->isUrl()) {
-                $actions[$action->key] = EntityAbility::from($action->getAbility());
+                $actions[$action->key] = $action;
             }
         }
 
@@ -420,9 +504,10 @@ final class PanelIsolation
         DB::beginTransaction();
         try {
             $before = ($this->rows)($watched);
-            [$outcome, $text] = $this->send($user, $ask['method'], $ask['url']($id), $ask['data']($id));
+            [$outcome, $text] = $this->send($user, $ask['method'], $url = $ask['url']($id), $ask['data']($id));
+            preg_match_all('#(?<=/)\d+\b#', $url, $ids); // What was asked for can be in the answer.
 
-            return ['outcome' => $outcome, 'text' => (string) preg_replace('#(?<=/)'.preg_quote((string) $id, '#').'\b#', '{id}', $text), 'changed' => ($this->rows)($watched) !== $before];
+            return ['outcome' => $outcome, 'text' => (string) preg_replace('#(?<=/)('.implode('|', array_map(preg_quote(...), [(string) $id, ...$ids[0]])).')\b#', '{id}', $text), 'changed' => ($this->rows)($watched) !== $before];
         } finally {
             DB::rollBack();
         }

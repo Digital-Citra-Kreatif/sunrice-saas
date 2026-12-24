@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Mail;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Sunrice\Admin\Panel;
+use Sunrice\Saas\CustomerPanelProvider;
+use Sunrice\Saas\Facades\Saas;
+
+/**
+ * A mail about somebody's workspace. It is sent after the commit, and only if
+ * the app is still multi-tenant and it is still true by then. A queued one is
+ * encrypted, since the table of the queue would show the link of an invitation.
+ *
+ * @internal
+ */
+abstract class CustomerMail extends Notification implements ShouldBeEncrypted, ShouldQueue
+{
+    use Queueable;
+
+    /** Characters of a name in a mail. */
+    private const LONGEST = 60;
+
+    /** Not private: what a subclass inherits privately is lost in the queue. */
+    protected readonly string $brand;
+
+    public function __construct()
+    {
+        $this->brand = app(Panel::class)->mailBrand()->name; // A job has the staff's panel.
+        $this->afterCommit();
+        $this->locale = app()->getLocale();
+    }
+
+    /** @return list<string> */
+    final public function via(): array
+    {
+        return ['mail'];
+    }
+
+    final public function shouldSend(object $person): bool
+    {
+        return Saas::multiTenant() && $this->isTrue($person);
+    }
+
+    /** @param  object  $person  who gets it: an account, or only an address */
+    protected function isTrue(object $person): bool
+    {
+        return true;
+    }
+
+    final protected function message(string $subject): MailMessage
+    {
+        return (new MailMessage)->subject($subject)->greeting(__('Hello,'))->salutation(__('Regards,')."  \n".$this->brand);
+    }
+
+    /** The name of a workspace, as its owner typed it. */
+    final protected static function workspace(string $name): string
+    {
+        return self::plain($name) ?? __('a workspace');
+    }
+
+    final protected static function person(string $name): string
+    {
+        return self::plain($name) ?? __('Someone without a name');
+    }
+
+    /**
+     * One line, and not a story. Null for one that a mail program could make
+     * a link of, or that has something in it nobody sees. "J. Jansen" and
+     * "Jansen B.V." are names: after the dot of an address come two letters.
+     */
+    private static function plain(string $name): ?string
+    {
+        $address = '~[\p{L}\p{M}\p{N}-][.\x{2024}\x{3002}\x{FF0E}\x{FF61}]\p{L}[\p{L}\p{M}\p{N}-]|[/\\\\@\x{2044}\x{2215}\x{FF0F}\x{FF20}\x{FE6B}]~u';
+        $unseen = '/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\x{034F}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]/u';
+
+        return preg_match($address, $name) === 0 && preg_match($unseen, $name) === 0 ? Str::limit(Str::squish($name), self::LONGEST, '…') : null;
+    }
+
+    /**
+     * Names for in a sentence: new HtmlString(__($text, self::coded($names))).
+     * The text of a mail is Markdown, and as entities they are what was typed
+     * and nothing else.
+     *
+     * @param  array<string, string>  $names
+     * @return array<string, string>
+     */
+    final protected static function coded(array $names): array
+    {
+        return array_map(fn (string $name): string => (string) preg_replace_callback('/[^\p{L}\p{N} ]/u', fn (array $sign): string => '&#'.mb_ord($sign[0]).';', $name), $names);
+    }
+
+    /**
+     * On the app's own address: a request can claim to be for any other.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    final protected function url(string $route, array $parameters): string
+    {
+        $name = 'sunrice.'.CustomerPanelProvider::ID.'.'.$route;
+        $app = config('app.url');
+
+        return rtrim(is_string($app) ? $app : '', '/').(Route::has($name) ? route($name, $parameters, absolute: false) : '');
+    }
+}

@@ -190,7 +190,7 @@ it('shows a page only with its own permission', function (string $permission, st
     $this->get($url)->assertRedirect('/admin/login');
     $this->actingAs($this->olga)->get($url)->assertForbidden();
     $others = array_diff(array_column(StaffPermission::cases(), 'value'), [$permission]);
-    expect($this->actingAs(staff('Rina', ...$others))->get($url)->assertForbidden()->getContent())->not->toContain('Bakery', 'olga@example.com');
+    expect($this->actingAs(staff('Rina', ...$others))->get($url)->assertForbidden()->getContent())->not->toContain('Bakery')->not->toContain('olga@example.com');
 
     $this->actingAs(staff('Nina', $permission))->get($url)->assertOk()->assertInertia(fn ($inertia) => $inertia->component($page));
 })->with([
