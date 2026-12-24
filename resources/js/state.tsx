@@ -6,15 +6,15 @@ export function State({ active, state }: { active: boolean; state: string }) {
 }
 
 /** What a plan says about one thing. */
-export interface Included { label: string; feature: boolean; value: number | null }
+export interface Included { label: string; feature: boolean; value: number | null; monthly?: boolean }
 
 /** "Sites: 10, Custom domain: on" */
 export function included(includes: Included[]): string {
-    return includes.length === 0 ? t('The same as everyone') : includes.map(({ label, feature, value }) => `${label}: ${feature ? onOff(value === 1) : amount(value)}`).join(', ');
+    return includes.length === 0 ? t('The same as everyone') : includes.map(({ label, feature, value, monthly }) => `${label}: ${feature ? onOff(value === 1) : amount(value, monthly)}`).join(', ');
 }
 
 export const money = (price: number, currency: string) => new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(price);
-export const amount = (limit: number | null) => (limit === null ? t('Unlimited') : String(limit));
+export const amount = (limit: number | null, monthly = false) => (limit === null ? t('Unlimited') : monthly ? t(':count per month', { count: limit }) : String(limit));
 export const onOff = (on: boolean) => (on ? t('On') : t('Off'));
 
 export interface Counts { total: number; inUse: number }

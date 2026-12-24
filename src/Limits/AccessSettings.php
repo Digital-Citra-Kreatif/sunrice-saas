@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Limits;
 
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Settings\Settings;
+use Sunrice\Saas\Facades\Saas;
 
 /**
  * What staff decide for everyone, on Settings → Access.
@@ -14,7 +15,7 @@ use Sunrice\Admin\Settings\Settings;
  */
 final class AccessSettings extends Settings
 {
-    /** @var array<string, int|null> by capacity key, null is unlimited. A key that isn't here is 1. */
+    /** @var array<string, int|null> by capacity key, null is unlimited. See limit(). */
     public array $freeLimits = [];
 
     /** @var list<string> the features everyone has */
@@ -34,6 +35,12 @@ final class AccessSettings extends Settings
 
     /** Whether owners can offer a workspace to a member. Off also stops the offers that are open. */
     public bool $transfer = true;
+
+    /** What everyone may have. Until staff say so it is one of each thing, and nothing of an amount: that can cost money. */
+    public function limit(string $key): ?int
+    {
+        return array_key_exists($key, $this->freeLimits) ? Allowance::whole($this->freeLimits[$key]) : (int) ! isset(Saas::amounts()[$key]);
+    }
 
     public static function key(): string
     {

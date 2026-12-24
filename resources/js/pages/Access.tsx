@@ -7,11 +7,13 @@ import { Head, useForm } from '@inertiajs/react';
 import type { ChangeEvent } from 'react';
 import { Choice, Problem, Reason, useImpact, Warning, whole } from '../form';
 
+interface Limit { key: string; label: string; value: number | null; open: boolean | null; monthly?: boolean }
+
 interface Props {
     /** What the settings were when this page was loaded: nobody saves over a change they haven't seen. */
     version: string;
-    /** `value` null is unlimited; `open` is null for workspaces, which can't be closed here. */
-    limits: { key: string; label: string; value: number | null; open: boolean | null }[];
+    /** `value` null is unlimited; `open` is null for what can't be closed here; `monthly`: an amount a month. */
+    limits: Limit[];
     features: { key: string; label: string; state: string }[];
     /** What customers can do themselves. */
     customers: Record<string, boolean>;
@@ -65,6 +67,34 @@ function AccessForm(props: Props) {
     useUnsavedChanges(form.isDirty, save);
     const setLimit = (key: string, change: Partial<Answers['limits'][string]>) => form.setData('limits', { ...form.data.limits, [key]: { to: 'number', value: '', ...form.data.limits[key], ...change } });
     const people = (key: string) => impact?.[key] ?? 0;
+    const amounts = limits.filter(({ monthly }) => monthly);
+    const row = ({ key, label, open, monthly }: Limit) => (
+        <div key={key} className="saas:grid saas:gap-3 saas:py-5 saas:first:pt-0 saas:last:pb-0">
+            <div className="saas:grid saas:gap-2">
+                <Label htmlFor={`limit-${key}`}>{label}</Label>
+                <div className="saas:flex saas:flex-wrap saas:gap-2">
+                    <Select value={form.data.limits[key]?.to} onValueChange={(to: string) => setLimit(key, { to })}>
+                        <SelectTrigger id={`limit-${key}`} className="saas:w-40"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="number">{t('A number')}</SelectItem>
+                            <SelectItem value="unlimited">{t('Unlimited')}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {form.data.limits[key]?.to === 'number' && (
+                        <Input type="number" min={0} step={1} inputMode="numeric" required className="saas:w-28" aria-label={t('How many :things', { things: label })} value={form.data.limits[key]?.value ?? ''}
+                            aria-invalid={errors[`limits.${key}.value`] !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => setLimit(key, { value: e.target.value })} />
+                    )}
+                    {monthly && form.data.limits[key]?.to === 'number' && <span className="saas:self-center saas:text-sm saas:text-muted-foreground">{t('per month')}</span>}
+                </div>
+                <Problem message={errors[`limits.${key}.to`] ?? errors[`limits.${key}.value`]} />
+            </div>
+            {people(key) > 0 && <Warning>{monthly ? (people(key) === 1 ? t('1 person has less per month from now on.') : t(':count people have less per month from now on.', { count: people(key) })) : people(key) === 1 ? t('1 person has more in use. The newest go out of use for them, and nothing is deleted.') : t(':count people have more in use. The newest go out of use for them, and nothing is deleted.', { count: people(key) })}</Warning>}
+            {open !== null && (
+                <Choice id={`open-${key}`} label={t('New ones can be added')} help={t('Off closes this for everyone. What is there already stays in use.')}
+                    checked={form.data.open[key] === true} onChange={(checked) => form.setData('open', { ...form.data.open, [key]: checked })} />
+            )}
+        </div>
+    );
 
     return (
         <SettingsLayout items={settingsNav} current="access">
@@ -78,34 +108,19 @@ function AccessForm(props: Props) {
                         <CardDescription>{t('How much one person may have in all the workspaces they own.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:divide-y saas:divide-border/60">
-                        {limits.map(({ key, label, open }) => (
-                            <div key={key} className="saas:grid saas:gap-3 saas:py-5 saas:first:pt-0 saas:last:pb-0">
-                                <div className="saas:grid saas:gap-2">
-                                    <Label htmlFor={`limit-${key}`}>{label}</Label>
-                                    <div className="saas:flex saas:flex-wrap saas:gap-2">
-                                        <Select value={form.data.limits[key]?.to} onValueChange={(to: string) => setLimit(key, { to })}>
-                                            <SelectTrigger id={`limit-${key}`} className="saas:w-40"><SelectValue /></SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="number">{t('A number')}</SelectItem>
-                                                <SelectItem value="unlimited">{t('Unlimited')}</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        {form.data.limits[key]?.to === 'number' && (
-                                            <Input type="number" min={0} step={1} inputMode="numeric" required className="saas:w-28" aria-label={t('How many :things', { things: label })} value={form.data.limits[key]?.value ?? ''}
-                                                aria-invalid={errors[`limits.${key}.value`] !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => setLimit(key, { value: e.target.value })} />
-                                        )}
-                                    </div>
-                                    <Problem message={errors[`limits.${key}.to`] ?? errors[`limits.${key}.value`]} />
-                                </div>
-                                {people(key) > 0 && <Warning>{people(key) === 1 ? t('1 person has more in use. The newest go out of use for them, and nothing is deleted.') : t(':count people have more in use. The newest go out of use for them, and nothing is deleted.', { count: people(key) })}</Warning>}
-                                {open !== null && (
-                                    <Choice id={`open-${key}`} label={t('New ones can be added')} help={t('Off closes this for everyone. What is there already stays in use.')}
-                                        checked={form.data.open[key] === true} onChange={(checked) => form.setData('open', { ...form.data.open, [key]: checked })} />
-                                )}
-                            </div>
-                        ))}
+                        {limits.filter(({ monthly }) => !monthly).map(row)}
                     </CardContent>
                 </Card>
+
+                {amounts.length > 0 && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{t('Per month, for everyone')}</CardTitle>
+                            <CardDescription>{t('How much one person may use in a calendar month, in all the workspaces they own. At 0 only who gets it from a plan or from staff has any.')}</CardDescription>
+                        </CardHeader>
+                        <CardContent className="saas:divide-y saas:divide-border/60">{amounts.map(row)}</CardContent>
+                    </Card>
+                )}
 
                 <Card>
                     <CardHeader>

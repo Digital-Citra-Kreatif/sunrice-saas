@@ -12,6 +12,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Facades\Saas;
 
@@ -22,8 +23,8 @@ use Sunrice\Saas\Facades\Saas;
  *
  * Another package can extend it: answer in isTrue() whether they may still
  * have it, and make the text in toMail() with message(), and with coded() for
- * every name. It is in the language of who causes it, unless you give another
- * with locale().
+ * every name. A mail to the people who sell says so in isForStaff(). It is in
+ * the language of who causes it, unless you give another with locale().
  *
  * @api
  */
@@ -39,7 +40,7 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
 
     public function __construct()
     {
-        $this->brand = app(Panel::class)->mailBrand()->name; // A job has the staff's panel.
+        $this->brand = $this->panel()->mailBrand()->name;
         $this->afterCommit();
         $this->locale = app()->getLocale();
     }
@@ -59,6 +60,20 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
     protected function isForSeller(): bool
     {
         return false;
+    }
+
+    /** Whether it is to the people who sell. It is then signed with the name of their panel, and else with that of the customer panel. */
+    protected function isForStaff(): bool
+    {
+        return $this->isForSeller();
+    }
+
+    /** Of who gets it. Not the panel of now: a job always has that of staff, and a customer can cause a mail to staff. */
+    private function panel(): Panel
+    {
+        $customers = array_find(Panels::all(), fn (Panel $panel): bool => $panel->getId() === CustomerPanelProvider::ID);
+
+        return $this->isForStaff() ? Panels::default() : $customers ?? Panels::default();
     }
 
     /** @param  object  $person  who gets it: an account, or only an address */

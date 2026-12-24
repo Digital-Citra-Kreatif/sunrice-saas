@@ -28,6 +28,9 @@ use Sunrice\Saas\Workspaces\Workspace;
  */
 final readonly class Allowance
 {
+    /** @internal in place of a number that there isn't: the highest that a browser can hold */
+    public const int UNLIMITED = 2 ** 53 - 1;
+
     /**
      * @internal use Saas::for()
      *
@@ -37,7 +40,7 @@ final readonly class Allowance
      */
     public function __construct(private mixed $owner, private bool $locked = false) {}
 
-    /** How many "workspaces", or of an entity type, they may have. Null is unlimited. */
+    /** How many "workspaces" or of an entity type they may have, or how much of an amount each month. Null is unlimited. */
     public function limit(string $key): ?int
     {
         return Saas::multiTenant() ? $this->limitOnceOn($key) : null;
@@ -46,7 +49,7 @@ final readonly class Allowance
     /** @internal their limit in multi-tenant, also while it is off */
     public function limitOnceOn(string $key): ?int
     {
-        if ($this->owner === null || ($key !== 'workspaces' && ! isset(Saas::entities()[$key]))) {
+        if ($this->owner === null || ($key !== 'workspaces' && ! isset(Saas::entities()[$key]) && ! isset(Saas::amounts()[$key]))) {
             return 0;
         }
 
@@ -101,7 +104,53 @@ final readonly class Allowance
      */
     public static function keys(): array
     {
-        return ['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::features())];
+        return [...self::limits(), ...array_keys(Saas::features())];
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<string> what is a number or unlimited
+     */
+    public static function limits(): array
+    {
+        return ['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::amounts())];
+    }
+
+    /**
+     * @internal
+     *
+     * @return array<string, int|null> what they have of each amount a month
+     */
+    public function amounts(): array
+    {
+        $has = [];
+        foreach (array_keys(Saas::amounts()) as $key) {
+            $has[$key] = $this->limitOnceOn($key);
+        }
+
+        return $has;
+    }
+
+    /**
+     * @internal how much less of each amount a month somebody has after a change
+     *
+     * @param  array<string, int|null>  $now
+     * @param  array<string, int|null>  $then  what isn't in it stays as it is
+     * @return array<string, int> only what gets less; UNLIMITED for what was
+     */
+    public static function less(array $now, array $then): array
+    {
+        $less = [];
+        foreach (array_intersect_key($then, $now) as $key => $limit) {
+            $less[$key] = match (true) {
+                $limit === null => 0,
+                $now[$key] === null => self::UNLIMITED,
+                default => max(0, $now[$key] - $limit),
+            };
+        }
+
+        return array_filter($less);
     }
 
     /** @param  array<string, mixed>  $includes */
@@ -118,23 +167,23 @@ final readonly class Allowance
             return (int) in_array($key, $settings->freeFeatures, true);
         }
 
-        return self::whole(array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1);
+        return $settings->limit($key);
     }
 
-    /** How many they have in all the workspaces they own: active or not, but not in the trash. */
+    /** How many they have in all the workspaces they own: active or not, but not in the trash. Of an amount, how much they used this month. */
     public function used(string $key): int
     {
         if ($this->owner === null) {
             return 0;
         }
         if ($key !== 'workspaces' && ! isset(Saas::entities()[$key])) {
-            return 0;
+            return (Saas::amounts()[$key] ?? null)?->used($this->owner) ?? 0;
         }
 
         return $this->owned($key)->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->count();
     }
 
-    /** How many more they can add now. Null is unlimited. */
+    /** How many more they can add, or use this month. Null is unlimited. */
     public function remaining(string $key): ?int
     {
         $limit = $this->limit($key);

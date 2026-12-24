@@ -20,6 +20,7 @@ use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\ProofFiles;
 use Sunrice\Saas\Billing\Refund;
 use Sunrice\Saas\Calendar;
+use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Plans\Product;
@@ -99,6 +100,7 @@ final class PaymentsController
             'shorter' => $payment->status === PaymentStatus::Review ? $plan?->owes($invoice->interval) ?? 0 : 0,
             'customer' => ['id' => $invoice->user_id, ...Words::person($person)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
+            'amounts' => array_keys(Saas::amounts()),
             // It is replaced when this is approved, so staff have to know of it.
             'has' => ! $has ? null : ['name' => Product::query()->find($plan->product_id)?->name, 'status' => $plan->status->value, 'held' => $plan->isHeldByProof(), 'end' => $plan->end() === null ? null : Calendar::day($plan->end())],
             'may' => ['review' => StaffPermission::ReviewPayments->isFor($staff), 'refund' => StaffPermission::Refund->isFor($staff) && Access::id($staff) !== $invoice->user_id, 'invoices' => StaffPermission::ViewInvoices->isFor($staff), 'customers' => StaffPermission::ViewCustomers->isFor($staff)],

@@ -91,11 +91,24 @@ export function useImpact(url: string, form: Record<string, unknown>, errors: ob
     return useAnswer<Impact>(url, form, errors) as Impact | null;
 }
 
+/** What there is less of each month, of what a change takes away: "Exports (−800)". Null when there is none. */
+export function less(impact: Impact, labels: Record<string, string>, amounts: string[]): string | null {
+    const things = amounts.filter((key) => impact[key] !== undefined).map((key) => `${labels[key]} (${impact[key] === Number.MAX_SAFE_INTEGER ? t('no longer unlimited') : `−${impact[key]}`})`);
+
+    return things.length === 0 ? null : things.join(', ');
+}
+
 /** Said before saving, once it is known. */
-export function Lost({ impact, labels }: { impact: Impact | null; labels: Record<string, string> }) {
-    const lost = Object.entries(impact ?? {});
-    if (lost.length > 0) {
-        return <Warning>{t('This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, count]) => `${labels[key] ?? key}: ${count}`).join(', ') })}</Warning>;
+export function Lost({ impact, labels, amounts }: { impact: Impact | null; labels: Record<string, string>; amounts: string[] }) {
+    const lost = Object.entries(impact ?? {}).filter(([key]) => !amounts.includes(key));
+    const monthly = less(impact ?? {}, labels, amounts);
+    if (lost.length > 0 || monthly !== null) {
+        return (
+            <Warning>
+                {lost.length > 0 && <p>{t('This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, count]) => `${labels[key] ?? key}: ${count}`).join(', ') })}</p>}
+                {monthly !== null && <p>{t('Less per month: :things. That counts at once, and what was used this month stays used.', { things: monthly })}</p>}
+            </Warning>
+        );
     }
 
     return impact === null ? null : <p className="saas:text-sm saas:text-muted-foreground">{t('Nothing goes out of use.')}</p>;

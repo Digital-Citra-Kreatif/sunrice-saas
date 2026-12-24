@@ -120,6 +120,7 @@ The owner releases 0.4.0 without a try in the sandbox. The README tells each sho
 | PR | Contents | Accepted when |
 |---|---|---|
 | 4b.1 | `Saas::only()`: a call held to one workspace, or to chosen things in it (SPEC 8.10) | It only narrows. Without it every answer and the number of queries are the same. Every row of SPEC 8.10 has a test, and each rule taken out makes one fail |
+| 4b.2 | `Saas::amount()`: so much of something a month, in plans, for everyone and for one customer (SPEC 5.4) | Not set is 0, for existing plans too. Every place that shows it has a test and says "per month". It never takes anything out of use. A smaller plan says what is lost. Without an amount every screen is the same |
 
 ## Phase 5: tickets
 

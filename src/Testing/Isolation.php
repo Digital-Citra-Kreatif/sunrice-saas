@@ -32,6 +32,7 @@ use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
@@ -334,7 +335,7 @@ final class Isolation
         // Past what anything else counts to, a moment too. Ends in nines, so that what is left of it begins the same.
         $limit = random_int(2_000_000_000, 9_999_999_999) * 1000 + 999;
         DB::table('saas_overrides')->where('user_id', $people['owner']->getKey())->update(['value' => $limit]);
-        $plan = (new Product)->forceFill(['name' => "plan-{$marker}", 'includes' => array_fill_keys(['workspaces', ...array_keys(Saas::entities())], $limit)]);
+        $plan = (new Product)->forceFill(['name' => "plan-{$marker}", 'includes' => array_fill_keys(Allowance::limits(), $limit)]);
         $plan->save();
         Subscriptions::start($people['owner']->getKey(), $plan, Interval::Month);
         $invoice = Readiness::hasInvoices() ? $this->invoice($people['owner'], $plan, $marker, $limit) : null;
@@ -681,7 +682,7 @@ final class Isolation
             'name' => $name, 'email' => $email ?? Str::lower(Str::random(16)).'@example.com', 'password' => $this->password ??= Hash::make(Str::random(20)), 'email_verified_at' => now(),
         ]);
         Assert::assertInstanceOf(Authenticatable::class, $user);
-        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
+        foreach (Allowance::limits() as $key) {
             DB::table('saas_overrides')->insert(['user_id' => $user->getKey(), 'key' => $key, 'value' => null, 'reason' => 'Isolation test']);
         }
 

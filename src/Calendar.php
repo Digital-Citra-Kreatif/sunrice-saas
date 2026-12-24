@@ -31,6 +31,12 @@ final class Calendar
         return $moment->toImmutable()->setTimezone(self::zone())->toDateString();
     }
 
+    /** When this month began, or one so many months later. */
+    public static function month(int $later = 0): CarbonImmutable
+    {
+        return now(self::zone())->toImmutable()->startOfMonth()->addMonths($later)->setTimezone(now()->getTimezone());
+    }
+
     /** The last second of a day like that, in the time zone of the app. */
     public static function endOf(string $day): CarbonImmutable
     {

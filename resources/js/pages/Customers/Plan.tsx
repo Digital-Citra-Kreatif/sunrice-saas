@@ -116,8 +116,8 @@ function then({ then, chosen }: Plan): string | null {
 /** Of the grace that is running, else of the period. */
 const lastDay = (plan: Plan | null) => (plan?.status === 'grace' ? plan.graceEnd : plan?.end ?? null);
 
-export function PlanDialog({ what, customer, plan, version, products, suggested, labels, onClose }: {
-    what: What; customer: { id: number; name: string }; plan: Plan | null; version: string; products: Product[]; suggested: string; labels: Record<string, string>; onClose: () => void;
+export function PlanDialog({ what, customer, plan, version, products, suggested, labels, amounts, onClose }: {
+    what: What; customer: { id: number; name: string }; plan: Plan | null; version: string; products: Product[]; suggested: string; labels: Record<string, string>; amounts: string[]; onClose: () => void;
 }) {
     const sold = products.filter((product) => product.active);
     const first = sold.find((product) => product.id === plan?.next) ?? sold[0];
@@ -184,7 +184,7 @@ export function PlanDialog({ what, customer, plan, version, products, suggested,
                             {plan?.status === 'active' && <NoEnd checked={data.until === null} onChange={(checked) => form.setData('until', checked ? null : plan.end ?? suggested)} />}
                         </Field>
                     )}
-                    <Lost impact={impact} labels={labels} />
+                    <Lost impact={impact} labels={labels} amounts={amounts} />
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
                     <Problem message={errors.confirmed ?? (what === 'status' ? undefined : errors.to)} />
                     <DialogFooter>

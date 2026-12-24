@@ -56,6 +56,7 @@ Existing code was read at these commits and is cited as `repo:path`.
 | Member | A user invited into a workspace, with the role `admin` or `member`. |
 | Entity | Something the app keeps in a workspace and wants counted: a site. |
 | Capacity key | A quantity limit: `workspaces`, or an entity type such as `sites`. |
+| Amount | So much of something each month, such as exports. An app or package declares it and keeps count (5.4). |
 | Feature key | A yes/no capability, such as `custom_domain`. |
 | Product | A plan for sale: prices, limits, features. |
 | Subscription | What one user has now. One row per user, kept for life. |
@@ -387,7 +388,7 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 
 | Column | Notes |
 |---|---|
-| `user_id`, `key` | unique together. A capacity key, a feature key or `grace_days` |
+| `user_id`, `key` | unique together. A capacity key, a feature key, an amount or `grace_days` |
 | `value` | null = unlimited, and only when it is written: left out, it is 0. Features use 0 and 1: anything else is off |
 | `expires_at` | null = until removed |
 | `reason`, `created_by` | for staff only. A reason is required |
@@ -401,7 +402,7 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 | `currency` | from the config when it is made, and kept: another currency there later does not change what a price means |
 | `monthly_price`, `yearly_price` | whole, null = not offered |
 | `trial_days` | 0 = no trial |
-| `includes` | JSON: limits and features by key, as in `saas_overrides`. null = unlimited, features are 0 or 1. A missing key means the free default |
+| `includes` | JSON: limits, features and amounts by key, as in `saas_overrides`. null = unlimited, features are 0 or 1. A missing key means the free default |
 | `active` | false = no longer sold. Existing customers keep it |
 | `used_at` | when somebody first got it, or chose it for their next period |
 
@@ -494,6 +495,7 @@ Limits are never added together. `null` is unlimited. A key nobody declared is 0
 // Once, in a service provider
 Saas::entity('sites', Site::class, 'Sites', member: ['view', 'update']);   // section 8.3
 Saas::feature('custom_domain', 'Custom domain');
+Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => ...);   // section 5.4
 
 // Anywhere
 $plan = Saas::for($workspace->owner);
@@ -551,6 +553,20 @@ Counting and then inserting lets two requests both take the last place. So creat
 - A new, restored or moved entity needs a workspace that is active. If the workspace changed hands since the transaction began, the write is refused and can be tried again.
 
 **What counts.** Creating counts everything that exists, active or not, but not what is in the trash. Otherwise someone could switch items off and keep adding. Activating counts active items only.
+
+### 5.4 Amounts each month
+
+A limit is about what there is at one moment. An **amount** is about what is used in a month: so many exports, or messages. The app or a package declares it with `Saas::amount()` and says how much an owner used. This package keeps no count of its own. It keeps what somebody may have, and shows both.
+
+- **The order of 5.1 holds**: override, plan, what everyone has. `limit()`, `used()` and `remaining()` answer for it.
+- **Until staff say so it is 0**, not 1 as for a type, because an amount can cost money for each use. A plan from before says nothing about it, so it gives what everyone has. "Unlimited" has to be chosen.
+- **A month is a calendar month** where the business is (`Calendar::zone()`), not a period of the plan. `used` gets the moment it began, so everybody counts the same month.
+- **It belongs to who owns the workspaces.** After a transfer, what was used stays with who used it, and the new owner pays for new use. The app sees to that by writing down the owner with each use.
+- **A change counts at once**: what was used stays used, and a smaller plan can leave less than was used already. Then `remaining()` is 0.
+- **Nothing goes out of use by it**, ever: `Reconcile` and `Excess` don't look at amounts, and a change on the Access page applies no limits. Whoever declared it refuses what is too much, with a lock of its own when two requests at once matter.
+- **A plan with more of it is a bigger plan**, so it is bought, and one with less waits for the end of the period.
+- **What somebody loses is shown first**, as with limits: how much less each month. The server refuses more than was seen.
+- The Plans and Access pages, the page of a customer, the activity log, Usage and the customer's own plan say "per month" with it. An app without amounts sees what it saw before. `Isolation::panel()` looks for the amount of an owner in answers to others, not for how much was used: that number is the app's.
 
 ## 6. Subscriptions and invoices
 
@@ -883,6 +899,8 @@ A link that worked without signing in would be a key that can be forwarded, so t
 
 **Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
 
+A mail is signed with the name of the panel of who gets it, whoever or whatever sends it: the customer panel's `brand()`, or for a mail to staff that of their panel. Without a customer panel it is that of staff.
+
 | Mail | To | Contains |
 |---|---|---|
 | Invitation | The invited address | Workspace name, inviter's name |
@@ -1023,7 +1041,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 | "You already have one with this name" | Only among what is reached, so a name can be used twice | The same |
 | No room for more | Refused as always, and the owner reads no numbers: they count what is outside it | |
 
-**Limits count everything the owner has**, inside it too. Otherwise it would give room that isn't there. A place that comes free is for whatever waits longest, also in another workspace, and the app is told of it as always.
+**Limits count everything the owner has**, inside it too. Otherwise it would give room that isn't there. The same goes for an amount each month (5.4): what the owner may use and used is all of it. A place that comes free is for whatever waits longest, also in another workspace, and the app is told of it as always.
 
 **Where an entity is created, restored or moved** it is checked on every panel, in jobs and commands, and for quiet saves, not only in the customer panel.
 
@@ -1110,6 +1128,7 @@ Staff can't give or change a plan while plans are off, because it would then not
 | Setting | Default | Applies to |
 |---|---|---|
 | Free limits, for each capacity key | 1 workspace, 1 of each type | Everyone without a plan or override: at once for something new, by a job for what is in use. The page shows how many people would go over |
+| Free amounts, each month | 0 | The same, at once. The page shows how many people get less |
 | Free features | none | The same |
 | Grace days | 7 | Grace that starts after the change. One user's own grace days win |
 | Renewal invoice, days before the end | 7, 1 to 60 | From the next run. Issued invoices stay |
@@ -1270,7 +1289,7 @@ Added by the package's customer panel provider. The app adds its entity resource
 | Workspaces | everyone | List, create, and by role: rename, switch active, transfer, delete |
 | Members | everyone, by role | People, leave. For admins and the owner: open invitations, invite, remove |
 | Plan | own, while plans are on | Plan, status, until when and what that end means, what would go out of use, and what they can do (section 6.4) |
-| Usage | own | Used of each limit, and features |
+| Usage | own | Used of each limit, and of each amount this month |
 | Invoices | own, while billing is on or they have one | List, printable page, pay, proof, payment history |
 
 **The page Plan** is about a person and never about a workspace. Everyone who may open the panel has it, whichever workspaces they are in: a member of somebody else's workspace sees their own plan there, or that they have none, and nothing of the owner's. A guest is sent to sign in, somebody without a verified address to verify it, and a locked account is signed out, as on every page. An app moves it with `$planPage` in its panel provider, or leaves it out with null, and styles it with the theme and layout of its panel.

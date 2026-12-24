@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use InvalidArgumentException;
 use LogicException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Limits\Amount;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Scope;
@@ -25,6 +27,9 @@ final class Saas
 
     /** @var array<string, string> */
     private array $features = [];
+
+    /** @var array<string, Amount> */
+    private array $amounts = [];
 
     /**
      * Whether customers exist in this app. The only place that reads the
@@ -85,6 +90,26 @@ final class Saas
         $this->features[$key] = $label ?? Str::headline($key);
     }
 
+    /**
+     * So much of something a month that a plan can include, declared in a
+     * service provider by the app or the package that keeps count:
+     *
+     *     Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => Export::query()
+     *         ->where('owner_id', $owner)->where('created_at', '>=', $since)->count());
+     *
+     * It is shown wherever plans, limits and usage are, and limit(), used()
+     * and remaining() of Saas::for($owner) answer for it. Nobody has any
+     * until staff say so, and nothing goes out of use when it is used up: who
+     * declared it refuses what is too much.
+     *
+     * @param  Closure(int, CarbonImmutable): int  $used  how much this owner used since the month began
+     */
+    public function amount(string $key, ?string $label, Closure $used): void
+    {
+        $this->reserve($key);
+        $this->amounts[$key] = new Amount($label ?? Str::headline($key), $used);
+    }
+
     /** @return array<string, Entity> by key */
     public function entities(): array
     {
@@ -95,6 +120,16 @@ final class Saas
     public function features(): array
     {
         return $this->features;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array<string, Amount> by key
+     */
+    public function amounts(): array
+    {
+        return $this->amounts;
     }
 
     /** @internal the type of this entity, also for a class that extends the declared one */
@@ -156,13 +191,13 @@ final class Saas
         return new Allowance($owner instanceof $user && $owner->exists ? $owner->getKey() : null);
     }
 
-    /** Limits, features and overrides share their keys, and the database doesn't tell "Sites" from "sites". */
+    /** Limits, features, amounts and overrides share their keys, and the database doesn't tell "Sites" from "sites". */
     private function reserve(string $key): void
     {
         if (preg_match('/^[a-z0-9_-]{1,64}$/D', $key) !== 1) {
             throw new InvalidArgumentException("The key \"{$key}\" may have lowercase letters, digits, _ and -, and 64 of them.");
         }
-        if (in_array($key, ['workspaces', 'grace_days'], true) || isset($this->entities[$key]) || isset($this->features[$key])) {
+        if (in_array($key, ['workspaces', 'grace_days'], true) || isset($this->entities[$key]) || isset($this->features[$key]) || isset($this->amounts[$key])) {
             throw new InvalidArgumentException("The key \"{$key}\" is taken.");
         }
     }

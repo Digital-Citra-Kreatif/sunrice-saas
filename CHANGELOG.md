@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 (2026-12-25)
+
+- **`Saas::amount()`** declares so much of something a month, such as exports: `Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => …)`.
+  Your app or package says how much is used. Staff put it in plans, in Settings → Access or on the page of a customer, and customers see it in their plan and under Usage.
+  Nobody has any until staff say so, and nothing goes out of use when it is used up. See "In your own code" in the README.
+  Nothing changes for apps that don't use it, and there is nothing to migrate.
+- **Mails to customers are signed with the name of the customer panel**, also when a job, a command or staff send them. They had the name of the staff panel then.
+  Mails to staff have that of theirs. With one name for both you see no difference. Mails that wait in the queue while you update keep the name they had.
+  Does your package extend `CustomerMail` for a mail to staff? Then answer true in `isForStaff()`.
+
 ## 0.4.2 (2026-12-25)
 
 - **`Saas::only()`** holds a piece of code to one workspace, or to chosen things in it: `Saas::only($workspace, ['sites' => [12, 15]], fn () => …)`.

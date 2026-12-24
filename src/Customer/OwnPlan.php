@@ -94,6 +94,7 @@ final class OwnPlan
             'may' => ['cancel' => self::mayCancel($plan), 'keep' => self::mayKeep($plan)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             'features' => array_keys(Saas::features()),
+            'amounts' => array_keys(Saas::amounts()),
             'invoice' => OwnInvoices::due($user),
             // Whom it is made out to: as the last time, else as the account.
             'billTo' => $sells ? self::billTo($user) : null,
@@ -135,14 +136,16 @@ final class OwnPlan
             if ($what === 'buy') {
                 return self::invoice($id, $now, $input, $customer);
             }
-            $had = self::features(new Allowance($id));
-            $change(function (Subscription $was, Subscription $plan) use ($person, $id, $what, $input, $had): void {
+            $before = new Allowance($id);
+            [$had, $amounts] = [self::features($before), $before->amounts()];
+            $change(function (Subscription $was, Subscription $plan) use ($person, $id, $what, $input, $had, $amounts): void {
                 if (in_array($what, ['trial', 'start'], true)) {
                     // Staff can have changed it since we looked. Now it is locked, last as always, and nobody can.
                     $product = Product::query()->lockForUpdate()->findOrFail($plan->product_id);
                     in_array([$what, $plan->interval], self::options($was->exists ? $was : null, $product, false), true) || self::refuse();
                     // The others begin when this period ends, and what is in use by then nobody knows now.
-                    Excess::confirm(Excess::of($id) + array_fill_keys(array_diff($had, self::features(new Allowance($id))), 1), $input);
+                    $now = new Allowance($id);
+                    Excess::confirm(Excess::of($id) + Allowance::less($amounts, $now->amounts()) + array_fill_keys(array_diff($had, self::features($now)), 1), $input);
                 }
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($person)['name'], 'By the customer.', ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)));
             });
@@ -201,7 +204,7 @@ final class OwnPlan
      *
      * @param  value-of<self::ACTIONS>  $what
      * @param  array<mixed>  $input
-     * @return array<string, int> how many, by key; a feature is 1
+     * @return array<string, int> how many, by key; a feature is 1, and of an amount how much less they have a month
      */
     public function impact(?Authenticatable $user, string $what, array $input): array
     {
@@ -359,7 +362,7 @@ final class OwnPlan
         $then = $allowance->with($includes);
         $features = array_filter(self::features($allowance), fn (string $key): bool => $then[$key] !== 1);
 
-        return Excess::of($id, instead: $then) + array_fill_keys($features, 1);
+        return Excess::of($id, instead: $then) + Allowance::less($allowance->amounts(), $then) + array_fill_keys($features, 1);
     }
 
     /** @return list<string> the keys of what is on for them */
@@ -372,13 +375,13 @@ final class OwnPlan
      * For people. A feature that is off for everyone isn't mentioned.
      *
      * @param  array<string, int|null>  $may
-     * @return list<array{label: string, feature: bool, value: int|null}>
+     * @return list<array{label: string, feature: bool, value: int|null, monthly?: true}>
      */
     private static function said(array $may): array
     {
         $may = array_diff_key($may, array_flip(app(AccessSettings::class)->disabledFeatures));
 
-        return array_map(fn (string $key): array => ['label' => Words::key($key), 'feature' => isset(Saas::features()[$key]), 'value' => $may[$key]], array_keys($may));
+        return array_map(Words::included(...), array_keys($may), $may);
     }
 
     /** @return list<Interval> with a price. A plan without one is only given by staff, and customers don't see it */

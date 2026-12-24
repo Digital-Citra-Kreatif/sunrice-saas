@@ -191,8 +191,8 @@ final class CustomersController
 
         return array_map(fn (string $key): array => [
             'key' => $key, 'label' => Words::key($key), 'limit' => $allowance->limit($key), 'free' => $allowance->withoutOverride($key),
-            ...$usage[$key], 'own' => $own[$key] ?? null, 'plan' => $by[$key] ?? null,
-        ], ['workspaces', ...array_keys(Saas::entities())]);
+            ...$usage[$key] ?? ['total' => $used = $allowance->used($key), 'inUse' => $used], 'own' => $own[$key] ?? null, 'plan' => $by[$key] ?? null, ...Words::monthly($key),
+        ], Allowance::limits());
     }
 
     /**

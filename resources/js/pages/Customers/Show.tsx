@@ -13,7 +13,8 @@ import { amount, counted, onOff, role, State } from '../../state';
 import { Invoices } from './Invoices';
 import { ChangeButton, Decision, PlanCard, PlanDialog, Row, type Own, type Plan, type Product, type What } from './Plan';
 
-interface Limit { key: string; label: string; limit: number | null; free: number | null; total: number; inUse: number; own: Own | null; plan: string | null }
+/** `monthly`: an amount a month, and then `total` is what they used this month. */
+interface Limit { key: string; label: string; limit: number | null; free: number | null; total: number; inUse: number; own: Own | null; plan: string | null; monthly?: boolean }
 /** `free` is what it is without a decision of staff; `off` is off for everyone. */
 interface Feature { key: string; label: string; on: boolean; free: boolean; off: boolean; own: Own | null; plan: string | null }
 /** Of a plan: how long they keep it after a period. */
@@ -46,6 +47,8 @@ export default function CustomersShow({ customer, plan, version, products, grace
     const [planning, setPlanning] = useState<What | null>(null);
     const labels = Object.fromEntries(limits.map((limit) => [limit.key, limit.label]));
     const change = (item: Limit | Feature) => <ChangeButton shown={may.override && !self} name={t('Change :name', { name: item.label })} onClick={() => setChanging(item)} />;
+    const amounts = limits.filter(({ monthly }) => monthly);
+    const keys = amounts.map(({ key }) => key);
     const days: Days = { key: 'grace_days', label: t('Days of grace'), ...grace };
 
     return (
@@ -65,7 +68,7 @@ export default function CustomersShow({ customer, plan, version, products, grace
                     <CardDescription>{t('How much they may have in all the workspaces they own. What is over it is not in use, and comes back when there is room.')}</CardDescription>
                 </CardHeader>
                 <CardContent className="saas:divide-y saas:divide-border/60">
-                    {limits.map((limit) => (
+                    {limits.filter(({ monthly }) => !monthly).map((limit) => (
                         <Row key={limit.key} label={limit.label} action={change(limit)}
                             value={<>{t('May have: :limit', { limit: amount(limit.limit) })}<span className="saas:text-muted-foreground"> · {t('Has: :count', { count: counted(limit) })}</span></>}>
                             {limit.own ? <Decision own={limit.own} said={amount(limit.own.value)} /> : asWhom(limit.plan)}
@@ -73,6 +76,23 @@ export default function CustomersShow({ customer, plan, version, products, grace
                     ))}
                 </CardContent>
             </Card>
+
+            {amounts.length > 0 && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t('Per month')}</CardTitle>
+                        <CardDescription>{t('How much they may use in a calendar month, in all the workspaces they own. Nothing goes out of use when it is used up.')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="saas:divide-y saas:divide-border/60">
+                        {amounts.map((limit) => (
+                            <Row key={limit.key} label={limit.label} action={change(limit)}
+                                value={<>{t('May have: :limit', { limit: amount(limit.limit, true) })}<span className="saas:text-muted-foreground"> · {t('Used this month: :count', { count: limit.total })}</span></>}>
+                                {limit.own ? <Decision own={limit.own} said={amount(limit.own.value, true)} /> : asWhom(limit.plan)}
+                            </Row>
+                        ))}
+                    </CardContent>
+                </Card>
+            )}
 
             {features.length > 0 && (
                 <Card>
@@ -102,8 +122,8 @@ export default function CustomersShow({ customer, plan, version, products, grace
                 </Card>
             )}
 
-            {changing && <Change key={changing.key} customer={customer} item={changing} suggested={suggested} labels={labels} onClose={() => setChanging(null)} />}
-            {planning && <PlanDialog what={planning} customer={customer} plan={plan} version={version} products={products} suggested={suggested} labels={labels} onClose={() => setPlanning(null)} />}
+            {changing && <Change key={changing.key} customer={customer} item={changing} suggested={suggested} labels={labels} amounts={keys} onClose={() => setChanging(null)} />}
+            {planning && <PlanDialog what={planning} customer={customer} plan={plan} version={version} products={products} suggested={suggested} labels={labels} amounts={keys} onClose={() => setPlanning(null)} />}
         </div>
     );
 }
@@ -111,11 +131,11 @@ export default function CustomersShow({ customer, plan, version, products, grace
 /** Whose word counts when staff decided nothing for them. */
 const asWhom = (plan: string | null) => (plan === null ? t('Same as everyone') : t('By their plan, :plan', { plan }));
 
-function Change({ customer, item, suggested, labels, onClose }: { customer: Props['customer']; item: Limit | Feature | Days; suggested: string; labels: Record<string, string>; onClose: () => void }) {
+function Change({ customer, item, suggested, labels, amounts, onClose }: { customer: Props['customer']; item: Limit | Feature | Days; suggested: string; labels: Record<string, string>; amounts: string[]; onClose: () => void }) {
     const limit = 'limit' in item ? item : null;
     const days = 'days' in item ? item : null;
     const feature = 'on' in item ? item : null;
-    const free = limit ? amount(limit.free) : days ? String(days.everyone) : onOff(feature?.free === true);
+    const free = limit ? amount(limit.free, limit.monthly) : days ? String(days.everyone) : onOff(feature?.free === true);
     const plan = 'plan' in item ? item.plan : null;
     const url = adminUrl(`saas/customers/${customer.id}/limits`);
     const form = useForm({
@@ -141,7 +161,8 @@ function Change({ customer, item, suggested, labels, onClose }: { customer: Prop
                 <DialogHeader>
                     <DialogTitle>{t('Change :name', { name: item.label })}</DialogTitle>
                     <DialogDescription>
-                        {limit ? t('For :customer. May have now: :limit. Has: :count.', { customer: customer.name, limit: amount(limit.limit), count: counted(limit) })
+                        {limit?.monthly ? t('For :customer. May have now: :limit. Used this month: :count.', { customer: customer.name, limit: amount(limit.limit, true), count: limit.total })
+                            : limit ? t('For :customer. May have now: :limit. Has: :count.', { customer: customer.name, limit: amount(limit.limit), count: counted(limit) })
                             : t('For :customer. Now: :state.', { customer: customer.name, state: days ? days.days : onOff(feature?.on === true) })}
                     </DialogDescription>
                 </DialogHeader>
@@ -162,7 +183,7 @@ function Change({ customer, item, suggested, labels, onClose }: { customer: Prop
                         </Select>
                     </Field>
                     {form.data.to === 'number' && (
-                        <Field id="value" label={days ? t('How many days') : t('How many')} error={errors.value}>
+                        <Field id="value" label={days ? t('How many days') : limit?.monthly ? t('How many per month') : t('How many')} error={errors.value}>
                             <Input id="value" type="number" min={0} step={1} inputMode="numeric" required value={form.data.value} aria-invalid={errors.value !== undefined}
                                 onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('value', e.target.value)} />
                         </Field>
@@ -177,7 +198,7 @@ function Change({ customer, item, suggested, labels, onClose }: { customer: Prop
                             </div>
                         </Field>
                     )}
-                    {limit && <Lost impact={impact} labels={labels} />}
+                    {limit && <Lost impact={impact} labels={labels} amounts={amounts} />}
                     <Reason value={form.data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
                     <Problem message={errors.confirmed} />
                     <DialogFooter>

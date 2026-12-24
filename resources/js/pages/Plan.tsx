@@ -3,7 +3,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardFooter, CardHead
 import { Head, Link, router } from '@inertiajs/react';
 import { useState, type ChangeEvent } from 'react';
 import { Confirm } from '../confirm';
-import { day, Field, useImpact, Warning, type Impact } from '../form';
+import { day, Field, less, useImpact, Warning, type Impact } from '../form';
 import { amount, money, onOff, type Included } from '../state';
 
 interface Mine {
@@ -47,6 +47,8 @@ interface Props {
     labels: Record<string, string>;
     /** Which of those are features. */
     features: string[];
+    /** And which are an amount a month. */
+    amounts: string[];
     /** What they have to pay. `waits`: they sent a proof or their money came, and we look at it. */
     invoice: { number: string; total: number; currency: string; due: string; waits: boolean; url: string } | null;
     /** Whom an invoice is made out to. Null when nothing can be bought. */
@@ -58,7 +60,7 @@ interface Props {
 
 const WITHOUT = () => t('Then you have what comes without a plan.');
 
-export default function Plan({ url, version, plan, renews, has, lost, products, may, labels, features, invoice, billTo, contact, impersonating }: Props) {
+export default function Plan({ url, version, plan, renews, has, lost, products, may, labels, features, amounts, invoice, billTo, contact, impersonating }: Props) {
     useBreadcrumbs([{ label: t('Plan') }]);
     const [choice, setChoice] = useState<Choice | null>(null);
     // What can't be bought here now, they can ask for.
@@ -95,7 +97,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
                 </CardHeader>
                 <CardContent className="saas:grid saas:gap-5">
                     <Includes items={has} />
-                    {later && <Lost lost={lost} labels={labels} features={features} later />}
+                    {later && <Lost lost={lost} labels={labels} features={features} amounts={amounts} later />}
                 </CardContent>
                 {!impersonating && (may.keep || may.cancel) && (
                     <CardFooter className="saas:gap-2">
@@ -116,7 +118,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
                     </div>
                 </section>
             )}
-            {choice && <ChoiceDialog choice={choice} url={url} version={version} plan={plan} labels={labels} features={features} billTo={billTo} renews={renews} open={invoice?.number} onClose={() => setChoice(null)} />}
+            {choice && <ChoiceDialog choice={choice} url={url} version={version} plan={plan} labels={labels} features={features} amounts={amounts} billTo={billTo} renews={renews} open={invoice?.number} onClose={() => setChoice(null)} />}
         </div>
     );
 }
@@ -148,10 +150,10 @@ function what({ then, next, graceDays, paidUntil, cancelled }: Mine, renews: boo
 function Includes({ items }: { items: Included[] }) {
     return (
         <dl className="saas:grid saas:gap-2 saas:text-sm">
-            {items.map(({ label, feature, value }) => (
+            {items.map(({ label, feature, value, monthly }) => (
                 <div key={label} className="saas:flex saas:justify-between saas:gap-4">
                     <dt className="saas:text-muted-foreground">{label}</dt>
-                    <dd className="saas:font-medium saas:tabular-nums">{feature ? onOff(value === 1) : amount(value)}</dd>
+                    <dd className="saas:font-medium saas:tabular-nums">{feature ? onOff(value === 1) : amount(value, monthly)}</dd>
                 </div>
             ))}
         </dl>
@@ -199,20 +201,23 @@ function Offer({ product, mine, readOnly, onChoose }: { product: Product; mine: 
 }
 
 /** What goes out of use, now or at the end of the period, in the words of the app. */
-function Lost({ lost, labels, features, later = false }: { lost: Impact; labels: Record<string, string>; features: string[]; later?: boolean }) {
-    const things = Object.entries(lost).map(([key, count]) => (features.includes(key) ? labels[key] : `${labels[key]}: ${count}`)).join(', ');
-    const items = Object.keys(lost).some((key) => !features.includes(key));
+function Lost({ lost, labels, features, amounts, later = false }: { lost: Impact; labels: Record<string, string>; features: string[]; amounts: string[]; later?: boolean }) {
+    const gone = Object.entries(lost).filter(([key]) => !amounts.includes(key));
+    const monthly = less(lost, labels, amounts);
+    const things = gone.map(([key, count]) => (features.includes(key) ? labels[key] : `${labels[key]}: ${count}`)).join(', ');
+    const items = gone.some(([key]) => !features.includes(key));
 
     return (
         <Warning>
-            <p>{later ? t('As things are now, this goes out of use then: :things.', { things }) : t('This goes out of use: :things.', { things })} {t('Nothing is deleted.')}</p>
+            {gone.length > 0 && <p>{later ? t('As things are now, this goes out of use then: :things.', { things }) : t('This goes out of use: :things.', { things })} {t('Nothing is deleted.')}</p>}
+            {monthly !== null && <p>{later ? t('As things are now, you have less per month then: :things.', { things: monthly }) : t('You have less per month: :things.', { things: monthly })}</p>}
             {items && <p>{later ? t('The newest go first. To choose yourself, switch off what you can miss before that day.') : t('The newest go first. To choose yourself, switch off what you can miss first.')}</p>}
         </Warning>
     );
 }
 
-function ChoiceDialog({ choice: { what, product, interval }, url, version, plan, labels, features, billTo, renews, open, onClose }: {
-    choice: Choice; url: string; version: string; plan: Mine | null; labels: Record<string, string>; features: string[]; billTo: BillTo | null; renews: boolean;
+function ChoiceDialog({ choice: { what, product, interval }, url, version, plan, labels, features, amounts, billTo, renews, open, onClose }: {
+    choice: Choice; url: string; version: string; plan: Mine | null; labels: Record<string, string>; features: string[]; amounts: string[]; billTo: BillTo | null; renews: boolean;
     /** The number of the invoice they have to pay now. */
     open?: string; onClose: () => void;
 }) {
@@ -246,7 +251,7 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
         <Confirm title={said.title} action={said.action} back={t('Back')} destructive={what === 'cancel'} ready={impact !== null} onClose={onClose}
             more={(
                 <>
-                    {impact !== null && Object.keys(impact).length > 0 && <Lost lost={impact} labels={labels} features={features} later={what === 'next' || what === 'cancel' || what === 'buy'} />}
+                    {impact !== null && Object.keys(impact).length > 0 && <Lost lost={impact} labels={labels} features={features} amounts={amounts} later={what === 'next' || what === 'cancel' || what === 'buy'} />}
                     {what === 'buy' && <Recipient to={to} onChange={setTo} />}
                 </>
             )}
