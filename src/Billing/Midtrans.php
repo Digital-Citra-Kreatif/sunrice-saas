@@ -240,12 +240,13 @@ final class Midtrans
             $came = $isMoney && in_array($fraud, [null, 'accept'], true);
             $isDoubted = $isMoney && $fraud === 'challenge';
             $isGone = in_array($status, ['expire', 'cancel'], true) || ($isMoney && $fraud === 'deny');
+            $isRefused = in_array($status, ['deny', 'failure'], true);
             $wentBack = in_array($status, ['refund', 'partial_refund', 'chargeback', 'partial_chargeback'], true);
 
-            // It came, and it was settled or waits for staff. An answer that was slow says nothing new, and what went back they should see.
+            // It came, and it was settled or waits for staff: with `check_at` settling it went wrong, and that is tried again. An answer that was slow says nothing new, and what went back they should see.
             $isSettled = in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true);
-            if ($isSettled || ($payment->status === PaymentStatus::Review && self::came($payment))) {
-                ($wentBack || $isGone || $status === 'deny') && self::write($payment, [...$now, 'came' => $isSettled || $wentBack], $isSettled || $wentBack ? [] : ['status' => PaymentStatus::Failed]);
+            if ($isSettled || ($payment->status === PaymentStatus::Review && self::came($payment) && $payment->check_at === null)) {
+                ($wentBack || $isGone || $isRefused) && self::write($payment, [...$now, 'came' => $isSettled || $wentBack], $isSettled || $wentBack ? [] : ['status' => PaymentStatus::Failed]);
 
                 return false;
             }
@@ -263,7 +264,7 @@ final class Midtrans
                 self::write($payment, $now, ['status' => PaymentStatus::Failed, 'check_at' => null]);
             } elseif ($payment->status === PaymentStatus::Review) {
                 // Refused after the doubt. They could try something else on the page, so that has to be closed.
-                self::write($payment, $now, $status === 'deny' ? ['status' => PaymentStatus::Failed, 'check_at' => $isClosed ? null : now()] : ['check_at' => now()->addHour()]);
+                self::write($payment, $now, $isRefused ? ['status' => PaymentStatus::Failed, 'check_at' => $isClosed ? null : now()] : ['check_at' => now()->addHour()]);
             } else {
                 // Refused, or nothing chosen: they can still pay on the page, for as long as it is there.
                 $isOver = $status !== 'pending' && ($isClosed || $until->isPast());

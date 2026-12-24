@@ -174,6 +174,26 @@ it('lets them try again on the page after a card that was refused', function () 
     expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true]);
 });
 
+it('tries again when settling a doubted card went wrong after Midtrans accepted it', function () {
+    ($this->says)('capture', ['fraud_status' => 'challenge'])->assertOk();
+    $break = true;
+    Subscription::saving(function () use (&$break): void {
+        $break && throw new RuntimeException('The server stopped here.');
+    });
+    ($this->says)('capture', ['fraud_status' => 'accept'])->assertStatus(500);
+    expect(($this->is)())->toBe([PaymentStatus::Review, InvoiceStatus::Open, false])->and($this->payment->check_at)->not->toBeNull();
+    $break = false;
+    ($this->says)('capture', ['fraud_status' => 'accept'])->assertOk();
+    expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true])->and($this->payment->check_at)->toBeNull();
+});
+
+it('lets them pay in another way when a doubted card is refused', function (string $status) {
+    ($this->says)('capture', ['fraud_status' => 'challenge'])->assertOk();
+    expect(Transfers::takesProof($this->invoice, Transfers::last($this->invoice)))->toBeFalse();
+    ($this->says)($status)->assertOk();
+    expect(($this->is)()[0])->toBe(PaymentStatus::Failed)->and(Transfers::takesProof($this->invoice, Transfers::last($this->invoice)))->toBeTrue()->and(Midtrans::state($this->invoice)['offered'])->toBeTrue();
+})->with(['deny', 'failure']);
+
 it('gives a renewal to a person when there is no next period to pay', function () {
     ($this->says)('settlement');
     $plan = Subscription::query()->sole();
