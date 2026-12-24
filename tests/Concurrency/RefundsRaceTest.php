@@ -12,6 +12,7 @@ use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
+use Sunrice\Saas\Billing\Refund;
 use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Plans\Interval;
@@ -64,6 +65,23 @@ it('gives nothing back and as credit too', function (int $round) {
         // What they have cost what they paid and did not get back.
         ->and($upgrade->invoice->refresh()->worth)->toBe(300_000 + $payment->invoice->credited);
 })->with([1, 2]);
+
+it('gives the credit of a plan that ends back once, also when they buy another at that moment', function (string $first) {
+    SettlePayment::run(($one = payment($this->olga))->id);
+    $buy = fn (int $price): Payment => Transfers::begin(Invoices::issue($this->olga->id, product(['sites' => intdiv($price, 10_000)], ['name' => "For {$price}", 'monthly_price' => $price])->id, Interval::Month));
+    SettlePayment::run(($two = $buy(400_000))->id);
+    $three = $buy(900_000);
+    $refunds = array_map(fn ($staff) => ($this->refund)($staff, $two, 300_000, ['end' => true]), $this->staff);
+    $pay = fn () => SettlePayment::run($three->id);
+    // Who comes first is done while the others wait for it.
+    $results = $this->raceAfter('users', $this->olga->id, $first === 'refund' ? array_shift($refunds) : $pay, [$refunds[0], $pay, $refunds[1], $pay]);
+
+    ($this->isClean)($results);
+    $two->refresh();
+    expect($three->refresh()->status)->toBe(PaymentStatus::Paid)->and($two->refunded_amount)->toBe($first === 'refund' ? 300_000 : 0)->and(Refund::left($one->fresh()))->toBe($first === 'refund' ? 100_000 : 0)
+        // What they paid went back, can go back, or is in the plan they have now.
+        ->and($two->refunded_amount + Refund::left($two) + Refund::left($one->fresh()) + $three->invoice()->sole()->worth)->toBe(100_000 + 300_000 + $three->amount);
+})->with(['refund', 'purchase']);
 
 it('approves or sends back, and never both', function () {
     $payment = payment($this->olga, proof: picture());

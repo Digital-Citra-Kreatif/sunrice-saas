@@ -190,6 +190,7 @@ final class Subscriptions
         self::change($user, function (Subscription $plan): bool {
             Invoices::withdraw($plan->user_id);
             $plan->status = SubscriptionStatus::Ended;
+            $plan->invoice_id === null || Credit::undo($plan->invoice_id); // Their money went back before, and they kept it until now.
 
             return $plan->exists;
         }, $changed);
