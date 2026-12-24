@@ -186,5 +186,5 @@ it('says in the mail what came of it, in the language of the panel and as text',
     expect($mail->shouldSend($this->ana))->toBeFalse();
 })->with([
     ['en', 'approve', ['We received', 'INV/2027/0001', '10 February 2027']], ['en', 'reject', ['We could not accept your payment', 'Open the invoice to send another proof.']],
-    ['id', 'approve', ['Kami sudah menerima', '10 Februari 2027']], ['id', 'reject', ['Kami tidak bisa menerima pembayaran Anda', 'Buka invoice untuk mengirim bukti lain.']],
+    ['id', 'approve', ['sudah kami terima. Terima kasih', '10 Februari 2027']], ['id', 'reject', ['belum bisa kami terima', 'Buka invoice untuk mengirim bukti baru.']],
 ]);

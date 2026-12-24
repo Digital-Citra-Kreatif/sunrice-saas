@@ -38,6 +38,27 @@ This repository is public. Never name clients, private repositories or live site
 - When behaviour changes, change SPEC.md in the same PR.
 - Do not push, publish or create repositories unless the owner asks.
 
+## Indonesian
+
+Write what a good Indonesian bank app or hosting panel would say on that screen, not a translation: read what the text does, put the English away, and change the order or drop what the screen says already. Friendly, professional and short. The result comes first, "Anda" only where it is needed, a button is one to three words with the verb first. No slang, no official language. Money, dates, access and what can't be undone stay exact.
+
+One word per thing:
+
+| English | Indonesian |
+|---|---|
+| workspace, member, owner, workspace admin | workspace, anggota, pemilik, admin workspace |
+| staff | tim kami (a customer reads it), admin or tim admin (staff read it) |
+| plan, trial, grace period, renewal | paket, masa uji coba, masa tenggang, perpanjangan |
+| limit, room within it, same as everyone | batas, kuota, standar |
+| in use or on, not in use or off | aktif, nonaktif |
+| billing, due date | penagihan, jatuh tempo |
+| unpaid, overdue, in review, paid, void | belum dibayar, lewat jatuh tempo, sedang diperiksa, lunas, dibatalkan |
+| way to pay, proof, money that came in | metode pembayaran, bukti transfer, dana |
+| refund, credit for unused days | pengembalian dana, sisa nilai paket sebelumnya |
+| tax, tax number | pajak, NPWP |
+| withdraw (an invitation, an offer) | tarik |
+| invoice, file, upgrade, server key | the same |
+
 ## Commands
 
 ```bash

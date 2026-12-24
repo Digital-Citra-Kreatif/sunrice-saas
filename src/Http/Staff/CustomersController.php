@@ -110,7 +110,7 @@ final class CustomersController
             'grace' => ['days' => (new Allowance($customer))->graceDays(), 'everyone' => app(PlanSettings::class)->graceDays, 'own' => $own['grace_days'] ?? null],
             'limits' => $this->limits($customer, $own, $by),
             'features' => $this->features($customer, $own, $by),
-            'invoices' => ! Readiness::hasInvoices() || ! $may(StaffPermission::ViewInvoices) ? null : array_values(Invoice::query()->where('user_id', $customer)->latest('id')->limit(5)->get()->map(Paper::row(...))->all()),
+            'invoices' => ! Readiness::hasInvoices() || ! $may(StaffPermission::ViewInvoices) ? null : Paper::rows(Invoice::query()->where('user_id', $customer)->latest('id')->limit(5)->get()),
             'suggested' => now(Calendar::zone())->addMonth()->toDateString(),
             // Their names are for who may see workspaces.
             'workspaces' => $may(StaffPermission::ViewWorkspaces) ? Listing::of($theirs->orderBy('name')->orderBy('id'), fn (Collection $page): array => $page->map(fn (Model $workspace): array => [

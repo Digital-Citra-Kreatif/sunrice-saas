@@ -347,7 +347,8 @@ it('asks nobody to pay again while money that came waits', function (Closure $co
     expect($payment->refresh()->status->value)->toBe($status)->and(Midtrans::came($payment))->toBeTrue();
     $props = ($this->props)();
     expect($props['midtrans'])->toBe(['offered' => false, 'state' => 'review'])->and($props['takesProof'])->toBeFalse()->and($props['history'][0]['status'])->toBe('review')
-        ->and(OwnInvoices::due($this->olga)['waits'])->toBeTrue();
+        ->and(OwnInvoices::due($this->olga)['waits'])->toBeTrue()->and($props['invoice']['state'])->toBe('review');
+    $this->get("{$this->url}/print")->assertSee('In review')->assertSee('Do not pay it again.')->assertDontSee('Amount due')->assertDontSee('Due date')->assertDontSee('How to pay');
     $asked = count($this->midtrans->asked);
     $this->post("{$this->url}/midtrans")->assertSessionHasErrors('midtrans');
     $this->post("{$this->url}/proof", ['proof' => picture()])->assertSessionHasErrors('proof');

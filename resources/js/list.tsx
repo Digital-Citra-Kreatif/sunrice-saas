@@ -19,6 +19,8 @@ export interface Column<T> {
     cell: (row: T) => ReactNode;
     /** Beside the first column on a phone, instead of a line of its own. */
     action?: boolean;
+    /** Set to the right, so that amounts line up. */
+    number?: boolean;
 }
 
 /** The panel's list: a table, and below 1024px compact rows with a "Label  value" line for each column. */
@@ -28,7 +30,7 @@ export function List<T extends { id: number | string }>({ list, columns, empty }
             <Table>
                 <TableHeader className="saas:bg-muted/60 saas:max-lg:hidden">
                     <TableRow>
-                        {columns.map((column) => <TableHead key={column.label} className="saas:first:pl-6 saas:last:pr-6">{column.action ? <span className="saas:sr-only">{column.label}</span> : column.label}</TableHead>)}
+                        {columns.map((column) => <TableHead key={column.label} className={`saas:first:pl-6 saas:last:pr-6 ${column.number ? 'saas:text-right' : ''}`}>{column.action ? <span className="saas:sr-only">{column.label}</span> : column.label}</TableHead>)}
                     </TableRow>
                 </TableHeader>
                 <TableBody className="saas:max-lg:block">
@@ -38,7 +40,7 @@ export function List<T extends { id: number | string }>({ list, columns, empty }
                                 const line = index > 0 && !column.action;
                                 return (
                                     <TableCell key={column.label} className={line
-                                        ? 'saas:lg:last:pr-6 saas:max-lg:col-span-2 saas:max-lg:row-auto saas:max-lg:flex saas:max-lg:items-baseline saas:max-lg:justify-between saas:max-lg:gap-3 saas:max-lg:p-0! saas:max-lg:text-right saas:max-lg:text-[0.8125rem] saas:max-lg:whitespace-normal'
+                                        ? `${column.number ? 'saas:text-right saas:tabular-nums' : ''} saas:lg:last:pr-6 saas:max-lg:col-span-2 saas:max-lg:row-auto saas:max-lg:flex saas:max-lg:items-baseline saas:max-lg:justify-between saas:max-lg:gap-3 saas:max-lg:p-0! saas:max-lg:text-right saas:max-lg:text-[0.8125rem] saas:max-lg:whitespace-normal`
                                         : `saas:max-lg:row-start-1 saas:max-lg:block saas:max-lg:p-0! saas:lg:first:pl-6 saas:lg:last:pr-6 saas:max-lg:whitespace-normal ${column.action ? 'saas:text-right' : 'saas:max-lg:col-start-1'}`}>
                                         {line && <span className="saas:shrink-0 saas:text-muted-foreground saas:lg:hidden">{column.label}</span>}
                                         <div className="saas:min-w-0 saas:[overflow-wrap:anywhere]">{column.cell(row)}</div>

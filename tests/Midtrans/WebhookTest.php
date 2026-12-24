@@ -12,6 +12,7 @@ use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Midtrans;
+use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\Refund;
@@ -243,7 +244,7 @@ it('waits for a person while Midtrans has doubts about a card', function (Closur
     ($this->says)('capture', ['fraud_status' => 'challenge', 'payment_type' => 'credit_card'])->assertOk();
     // Nobody has the money yet: there is nothing to give back, and nobody pays in another way meanwhile.
     expect(($this->is)())->toBe([PaymentStatus::Review, InvoiceStatus::Open, false])->and(Refund::left($this->payment))->toBe(0)->and($this->payment->check_at)->not->toBeNull()
-        ->and(Midtrans::state($this->invoice))->toBe(['offered' => false, 'state' => 'review'])->and(Transfers::takesProof($this->invoice, Transfers::last($this->invoice)))->toBeFalse()
+        ->and(Midtrans::state($this->invoice))->toBe(['offered' => false, 'state' => 'review'])->and(Transfers::takesProof($this->invoice, Transfers::last($this->invoice)))->toBeFalse()->and(Paper::row($this->invoice)['state'])->toBe('review')
         ->and(DB::transaction(fn () => Invoices::void($this->invoice)))->toBeFalse();
     ($this->says)('pending')->assertOk(); // Late.
     expect(($this->is)()[0])->toBe(PaymentStatus::Review);

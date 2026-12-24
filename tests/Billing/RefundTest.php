@@ -91,7 +91,7 @@ it('says in the mail how much went back', function (string $locale, string $says
     $mail = Notification::sent($this->ana, PaymentMail::class)->sole();
     expect(html_entity_decode((string) $mail->toMail()->render()))->toContain($says, Paper::money(12_345, 'IDR'), $payment->invoice->number, "/app/invoices/{$payment->invoice_id}")->not->toContain('As agreed')
         ->and($mail->shouldSend($this->ana))->toBeTrue();
-})->with([['en', 'We sent you back'], ['id', 'Kami mengembalikan']]);
+})->with([['en', 'We sent you back'], ['id', 'Kami sudah mengembalikan']]);
 
 it('ends the plan when staff say so, after they saw what goes out of use', function () {
     $bakery = workspaces()->create($this->ana, 'Bakery');

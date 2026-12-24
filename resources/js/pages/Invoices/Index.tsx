@@ -26,12 +26,12 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
                 <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
-                    <SelectTrigger className="saas:w-48" aria-label={t('State')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="saas:w-48" aria-label={t('Status')}><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">{t('All invoices')}</SelectItem>
-                        <SelectItem value="open">{t('To be paid')}</SelectItem>
+                        <SelectItem value="open">{t('Unpaid')}</SelectItem>
                         <SelectItem value="paid">{t('Paid')}</SelectItem>
-                        <SelectItem value="void">{t('No longer valid')}</SelectItem>
+                        <SelectItem value="void">{t('Void')}</SelectItem>
                     </SelectContent>
                 </Select>
             </div>
@@ -41,7 +41,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
                         label: t('Number'), cell: (row) => (
                             <>
                                 <Link href={adminUrl(`saas/invoices/${row.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link>
-                                <div className="saas:text-xs saas:whitespace-normal saas:text-muted-foreground"><Whose customer={row.customer} link={may.customers} /></div>
+                                <div className="saas:text-xs saas:whitespace-normal saas:lg:min-w-40 saas:text-muted-foreground"><Whose customer={row.customer} link={may.customers} /></div>
                             </>
                         ),
                     },

@@ -97,7 +97,7 @@ it('really sends that mail, in Indonesian where the app is', function () {
     $this->midtrans->is($this->payment->reference, 'settlement');
     $this->postJson('/saas/midtrans', $this->midtrans->message($this->payment->reference))->assertOk();
     $mail = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
-    expect($mail->getTo()[0]->getAddress())->toBe('billing@example.com')->and($mail->getSubject())->toContain($this->invoice->number)->and($mail->getHtmlBody())->toContain('Ada uang masuk lewat Midtrans')->toContain('tidak punya area pelanggan');
+    expect($mail->getTo()[0]->getAddress())->toBe('billing@example.com')->and($mail->getSubject())->toContain($this->invoice->number)->and($mail->getHtmlBody())->toContain('Ada dana masuk lewat Midtrans')->toContain('Area pelanggan di aplikasi Anda sedang tidak ada');
 });
 
 it('says before the switch what is under way, and doesn\'t stop for that', function () {

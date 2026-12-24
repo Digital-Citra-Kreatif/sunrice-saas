@@ -28,14 +28,14 @@ export default function PaymentsIndex({ query, payments }: Props) {
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
                 <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
-                    <SelectTrigger className="saas:w-60" aria-label={t('State')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="saas:w-60" aria-label={t('Status')}><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">{t('All payments')}</SelectItem>
                         <SelectItem value="review">{t('To review')}</SelectItem>
                         <SelectItem value="pending">{t('Not paid yet')}</SelectItem>
                         <SelectItem value="paid">{t('Paid')}</SelectItem>
                         {query.status === 'back' && <SelectItem value="back">{t('Went back at Midtrans')}</SelectItem>}
-                        <SelectItem value="refunded">{t('Paid back, or a part')}</SelectItem>
+                        <SelectItem value="refunded">{t('Refunded, all or a part')}</SelectItem>
                         <SelectItem value="failed">{t('Rejected, replaced or not paid')}</SelectItem>
                     </SelectContent>
                 </Select>
@@ -50,10 +50,10 @@ export default function PaymentsIndex({ query, payments }: Props) {
                             </>
                         ),
                     },
-                    { label: t('What it is for'), cell: forWhat },
+                    { label: t('Description'), cell: forWhat },
                     { label: t('Amount'), cell: (row) => <><span className="saas:tabular-nums">{money(row.amount, row.currency)}</span><div className="saas:text-xs saas:text-muted-foreground">{wayToPay(row.method)}</div></> },
                     { label: t('Changed'), cell: (row) => day(row.day) },
-                    { label: t('State'), cell: (row) => <><PaymentState method={row.method} status={row.status} />{row.refunded > 0 && row.status === 'paid' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('Paid back: :amount', { amount: money(row.refunded, row.currency) })}</div>}</> },
+                    { label: t('Status'), cell: (row) => <><PaymentState method={row.method} status={row.status} />{row.refunded > 0 && row.status === 'paid' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('Refunded: :amount', { amount: money(row.refunded, row.currency) })}</div>}</> },
                 ]} />
             </Card>
         </div>

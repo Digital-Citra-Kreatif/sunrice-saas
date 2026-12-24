@@ -47,7 +47,7 @@ interface Props {
     labels: Record<string, string>;
     /** Which of those are features. */
     features: string[];
-    /** What they have to pay. `waits`: they sent a proof, and somebody looks at it. */
+    /** What they have to pay. `waits`: they sent a proof or their money came, and we look at it. */
     invoice: { number: string; total: number; currency: string; due: string; waits: boolean; url: string } | null;
     /** Whom an invoice is made out to. Null when nothing can be bought. */
     billTo: BillTo | null;
@@ -76,7 +76,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
                     <CardHeader>
                         <CardTitle>{invoice.waits ? t('We are looking at your payment') : t('You have an invoice to pay')}</CardTitle>
                         <CardDescription>
-                            {invoice.waits ? t('You sent a proof for :number. You get a mail when we have looked at it.', { number: invoice.number }) : t(':number: :total, by :day.', { number: invoice.number, total: money(invoice.total, invoice.currency), day: day(invoice.due) })}
+                            {invoice.waits ? t('You get an email about :number when we have checked it.', { number: invoice.number }) : t(':number: :total, by :day.', { number: invoice.number, total: money(invoice.total, invoice.currency), day: day(invoice.due) })}
                         </CardDescription>
                     </CardHeader>
                     <CardFooter><Button variant={invoice.waits ? 'outline' : 'default'} asChild><Link href={invoice.url}>{invoice.waits ? t('Open the invoice') : t('Pay')}</Link></Button></CardFooter>

@@ -305,7 +305,7 @@ It has the colours and the layout of your panel, as the other pages do.
 
 ### Their invoices
 
-The page is at `invoices`: there while billing is on, and it stays for who has an invoice. Each is a page to print, or to save as a PDF from the browser. An invoice belongs to a person: nobody else in their workspaces finds it. Move the page in the same way, or leave it out with `null`. Then nothing can be bought:
+The page is at `invoices`: there while billing is on, and it stays for who has an invoice. Each is a page to print, or to save as a PDF from the browser, with the logo of Settings → Branding, or your name when there is none. The logo is the one of today, also on an old invoice; the names, addresses and amounts stay as they were issued. A logo on another host, such as a CDN, is left out. An invoice belongs to a person: nobody else in their workspaces finds it. Move the page in the same way, or leave it out with `null`. Then nothing can be bought:
 
 ```php
     protected ?string $invoicesPage = 'billing/invoices';

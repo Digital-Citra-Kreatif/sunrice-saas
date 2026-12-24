@@ -1,15 +1,21 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Badge, Button } from '@imajiner/admin-sdk/ui';
 import { Link } from '@inertiajs/react';
-import type { ReactNode } from 'react';
 import { Printer } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
 import { day } from './form';
 import type { Column } from './list';
 import { money } from './state';
 
-/** One line of a list (PHP: Billing\Paper). */
+/** One line of a list (PHP: Billing\Paper). `state` is the status, and of an open one also "overdue", or "review" while its payment waits for us. */
 export interface Invoice {
-    id: number; number: string; status: string; plan: string; interval: string; total: number; currency: string; issued: string; due: string;
+    id: number; number: string; status: string; state: string; plan: string; interval: string; total: number; currency: string; issued: string; due: string;
+}
+
+/** What it is made of. `start` and `end` are of the period, once that is known. `percent` is null without tax. */
+export interface Parts {
+    start: string | null; end: string | null; renews: boolean; credit: number;
+    lines: { name: string; interval: string; amount: number }[]; subtotal: number; tax: number; percent: string | null; taxIncluded: boolean;
 }
 
 /** The name of the account, and `on` the invoice when that is another one (PHP: Staff\Words). */
@@ -19,11 +25,13 @@ export function Whose({ customer, link }: { customer: Customer; link: boolean })
     return <>{link ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name}{customer.on && ` (${t('on the invoice: :name', { name: customer.on })})`}</>;
 }
 
-export function InvoiceState({ status }: { status: string }) {
-    switch (status) {
+export function InvoiceState({ state }: { state: string }) {
+    switch (state) {
         case 'paid': return <Badge variant="success">{t('Paid')}</Badge>;
-        case 'void': return <Badge variant="secondary">{t('No longer valid')}</Badge>;
-        default: return <Badge variant="warning">{t('To be paid')}</Badge>;
+        case 'void': return <Badge variant="secondary">{t('Void')}</Badge>;
+        case 'overdue': return <Badge variant="destructive">{t('Overdue')}</Badge>;
+        case 'review': return <Badge variant="outline">{t('In review')}</Badge>;
+        default: return <Badge variant="warning">{t('Unpaid')}</Badge>;
     }
 }
 
@@ -33,17 +41,17 @@ export interface Account { bank: string; number: string; holder: string; instruc
 /** One attempt to pay (PHP: Billing\Paper). */
 export interface Attempt { id: number; method: string; day: string; amount: number; currency: string; status: string; refunded: number }
 
-/** `mine`: said to who paid, not to who looks at it. Nobody approves or sends a proof of what Midtrans tells us. */
-export function PaymentState({ method, status, mine = false }: { method: string; status: string; mine?: boolean }) {
+/** For staff. Nobody approves or sends a proof of what Midtrans tells us. */
+export function PaymentState({ method, status }: { method: string; status: string }) {
     switch (method === 'midtrans' ? `online ${status}` : status) {
         case 'online paid': return <Badge variant="success">{t('Paid')}</Badge>;
         case 'online failed': return <Badge variant="secondary">{t('Not paid')}</Badge>;
         case 'online pending': return <Badge variant="outline">{t('Not paid yet')}</Badge>;
         case 'paid': return <Badge variant="success">{t('Approved')}</Badge>;
         case 'online review':
-        case 'review': return <Badge variant="warning">{mine ? t('We look at it') : t('To review')}</Badge>;
+        case 'review': return <Badge variant="warning">{t('To review')}</Badge>;
         case 'online refunded':
-        case 'refunded': return <Badge variant="secondary">{t('Paid back')}</Badge>;
+        case 'refunded': return <Badge variant="secondary">{t('Refunded')}</Badge>;
         case 'failed': return <Badge variant="secondary">{t('Rejected or replaced')}</Badge>;
         default: return <Badge variant="outline">{t('No proof yet')}</Badge>;
     }
@@ -52,7 +60,7 @@ export function PaymentState({ method, status, mine = false }: { method: string;
 export const wayToPay = (method: string) => (method === 'midtrans' ? 'Midtrans' : t('Bank transfer'));
 
 /** What came of each, the last one first. */
-export function Attempts({ list, mine, link }: { list: Attempt[]; mine?: boolean; link?: (id: number) => string }) {
+export function Attempts({ list, link }: { list: Attempt[]; link?: (id: number) => string }) {
     return (
         <ul className="saas:divide-y saas:divide-border/60 saas:text-sm">
             {list.map((one) => (
@@ -60,9 +68,9 @@ export function Attempts({ list, mine, link }: { list: Attempt[]; mine?: boolean
                     <div>
                         {link ? <Link href={link(one.id)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{money(one.amount, one.currency)}</Link> : <span className="saas:font-medium">{money(one.amount, one.currency)}</span>}
                         <span className="saas:text-muted-foreground"> · {day(one.day)} · {wayToPay(one.method)}</span>
-                        {one.refunded > 0 && <div className="saas:text-muted-foreground">{t('Paid back: :amount', { amount: money(one.refunded, one.currency) })}</div>}
+                        {one.refunded > 0 && <div className="saas:text-muted-foreground">{t('Refunded: :amount', { amount: money(one.refunded, one.currency) })}</div>}
                     </div>
-                    <PaymentState method={one.method} status={one.status} mine={mine} />
+                    <PaymentState method={one.method} status={one.status} />
                 </li>
             ))}
         </ul>
@@ -83,20 +91,50 @@ export function Facts({ facts }: { facts: [string, ReactNode][] }) {
     );
 }
 
-export const forWhat = ({ plan, interval }: { plan: string; interval: string }) => (interval === 'year' ? t(':plan, for a year', { plan }) : t(':plan, for a month', { plan }));
+export const forWhat = ({ plan, interval }: { plan: string; interval: string }) => `${plan}, ${lasts(interval)}`;
+const lasts = (interval: string) => (interval === 'year' ? t('1 year') : t('1 month'));
 
-/** Opens beside the panel: it is a page of its own. */
-export function PrintButton({ href, number }: { href: string; number: string }) {
-    return <Button variant="ghost" size="icon" className="saas:size-8" asChild><a href={href} target="_blank" rel="noopener" aria-label={t('Open :number to read or print', { number })}><Printer /></a></Button>;
+/** The lines and sums, as on the paper. */
+export function Sums({ invoice }: { invoice: Invoice & Parts }) {
+    const { lines, currency, percent, taxIncluded, start, end } = invoice;
+    const sum = (label: ReactNode, amount: number, className = '') => (
+        <div className={`saas:flex saas:justify-between saas:gap-4 ${className}`}><dt className="saas:min-w-0 saas:[overflow-wrap:anywhere]">{label}</dt><dd className="saas:shrink-0 saas:tabular-nums">{money(amount, currency)}</dd></div>
+    );
+    const under = (what: string) => <span className="saas:block saas:text-[13px] saas:font-normal saas:text-muted-foreground">{what}</span>;
+
+    return (
+        <dl className="saas:grid saas:gap-3 saas:text-sm">
+            {lines.map((line, index) => (
+                <Fragment key={index}>
+                    {line.interval === 'credit'
+                        ? sum(<>{t('Credit for unused days')}{under(t('From invoice :number', { number: line.name }))}</>, line.amount)
+                        : sum(<><span className="saas:font-medium">{line.name}</span>{under(lasts(line.interval))}{start && end && under(`${day(start)} – ${day(end)}`)}</>, line.amount)}
+                </Fragment>
+            ))}
+            {percent && (
+                <>
+                    {sum(taxIncluded ? t('Subtotal before tax') : t('Subtotal'), invoice.subtotal, 'saas:border-t saas:border-border saas:pt-3 saas:text-muted-foreground')}
+                    {sum(taxIncluded ? t('Tax :percent (included)', { percent }) : t('Tax :percent', { percent }), invoice.tax, 'saas:text-muted-foreground')}
+                </>
+            )}
+            {sum(t('Total'), invoice.total, 'saas:border-t saas:border-border saas:pt-3 saas:font-semibold')}
+        </dl>
+    );
+}
+
+/** Opens beside the panel: it is a page of its own, that the browser prints or saves as a PDF. */
+export function PrintButton({ href, number, small = false }: { href: string; number: string; small?: boolean }) {
+    return <Button variant={small ? 'ghost' : 'outline'} size={small ? 'icon' : 'default'} className={small ? 'saas:size-8' : undefined} asChild><a href={href} target="_blank" rel="noopener"><Printer aria-hidden="true" /><span className={small ? 'saas:sr-only' : undefined}>{t('Print or PDF')}</span> <span className="saas:sr-only">{number}</span></a></Button>;
 }
 
 /** What both lists show, after the number. */
 export function columns<T extends Invoice>(print: (row: T) => string): Column<T>[] {
     return [
-        { label: t('What it is for'), cell: forWhat },
-        { label: t('Total'), cell: (row) => <span className="saas:tabular-nums">{money(row.total, row.currency)}</span> },
-        { label: t('Date'), cell: (row) => day(row.issued) },
-        { label: t('State'), cell: (row) => <><InvoiceState status={row.status} />{row.status === 'open' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('By :day', { day: day(row.due) })}</div>}</> },
-        { label: t('Print'), action: true, cell: (row) => <PrintButton href={print(row)} number={row.number} /> },
+        { label: t('Description'), cell: (row) => <>{row.plan}<div className="saas:text-xs saas:text-muted-foreground">{lasts(row.interval)}</div></> },
+        { label: t('Invoice date'), cell: (row) => day(row.issued) },
+        { label: t('Due date'), cell: (row) => <span className={row.state === 'overdue' ? 'saas:font-medium saas:text-destructive' : row.state === 'open' ? '' : 'saas:text-muted-foreground'}>{day(row.due)}</span> },
+        { label: t('Status'), cell: (row) => <InvoiceState state={row.state} /> },
+        { label: t('Total'), number: true, cell: (row) => <span className="saas:font-medium">{money(row.total, row.currency)}</span> },
+        { label: t('Print or PDF'), action: true, cell: (row) => <PrintButton small href={print(row)} number={row.number} /> },
     ];
 }

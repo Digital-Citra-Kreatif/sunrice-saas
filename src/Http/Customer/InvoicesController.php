@@ -7,7 +7,6 @@ namespace Sunrice\Saas\Http\Customer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as Page;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -42,7 +41,7 @@ final class InvoicesController
 
         return Inertia::render('Saas/MyInvoices/Index', [
             'url' => $request->url(),
-            'invoices' => Listing::of(OwnInvoices::of($request->user())->orderByDesc('id'), fn (Collection $page): array => $page->map(fn (Invoice $invoice): array => Paper::row($invoice))->values()->all()),
+            'invoices' => Listing::of(OwnInvoices::of($request->user())->orderByDesc('id'), Paper::rows(...)),
         ]);
     }
 
@@ -54,7 +53,7 @@ final class InvoicesController
         $last = Transfers::last($invoice);
 
         return Inertia::render('Saas/MyInvoices/Show', [
-            'invoice' => [...Paper::row($invoice), 'start' => $invoice->period_start === null ? null : Calendar::day($invoice->period_start), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end), 'renews' => $invoice->renews, 'credit' => $invoice->credit],
+            'invoice' => [...Paper::row($invoice), ...Paper::parts($invoice)],
             'shorter' => $invoice->status === InvoiceStatus::Open ? Subscription::of($invoice->user_id)?->owes($invoice->interval) ?? 0 : 0,
             'list' => dirname($request->url()),
             'payment' => $last === null ? null : [
@@ -116,7 +115,10 @@ final class InvoicesController
 
     public function print(Request $request, int $invoice): Page
     {
-        return Paper::of($this->own($request, $invoice));
+        $invoice = $this->own($request, $invoice);
+        Transfers::offer($invoice);
+
+        return Paper::of($invoice);
     }
 
     private function own(Request $request, int $invoice): Invoice

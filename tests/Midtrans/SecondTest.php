@@ -11,6 +11,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Midtrans;
+use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Mail\MidtransMail;
@@ -61,7 +62,8 @@ it('lets staff approve the second in the place of the first, once all of that is
     Notification::assertSentToTimes($this->olga, PaymentMail::class, 1);
 
     // From now on it is the payment of this invoice.
-    expect(fn () => ($this->approve)($second))->toThrow(ValidationException::class);
+    expect(Paper::of($this->invoice)->getContent())->toContain('Payment method')->not->toContain('Refunded')
+        ->and(fn () => ($this->approve)($second))->toThrow(ValidationException::class);
     ($this->record)($second, 100_000, end: true);
     expect($second->refresh()->status)->toBe(PaymentStatus::Refunded)->and($this->invoice->refresh()->worth)->toBe(0)->and(($this->plan)()->status)->toBe(SubscriptionStatus::Ended);
 })->with([

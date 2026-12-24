@@ -60,11 +60,11 @@ final class InvoiceMail extends CustomerMail
 
         $mail = match ($this->isMade ? null : $this->about) {
             null => $this->message(__('Invoice :number', $words))
-                ->line($say('We made an invoice for you: :number of :amount, for :plan. You can pay it until :due.'))
+                ->line($say('We made an invoice for you: :number of :amount, for :plan. The due date is :due.'))
                 ->line(__($invoice->renews ? 'It is for your next period, which follows on the one you have.' : 'The plan starts when we have your payment.')),
             Renewals::ISSUED => $this->message(__('Invoice :number', $words))
                 ->line($say($isTrial ? 'Your trial of :plan ends on :end. To keep it after that, pay invoice :number of :amount.' : 'Your period of :plan ends on :end. The next one costs :amount: that is invoice :number.'))
-                ->line($say('You can pay it until :due. Paying early costs you no days: the new period starts when this one ends.')),
+                ->line($say('The due date is :due. Paying early costs you no days: the new period starts when this one ends.')),
             Renewals::ENDS => $this->message(__('Your plan ends on :end', $words))
                 ->line($say($isTrial ? 'Your trial of :plan ends on :end.' : 'Your period of :plan ends on :end.'))
                 ->line($say('Invoice :number of :amount is not paid yet. Pay it to keep what you have.')),
