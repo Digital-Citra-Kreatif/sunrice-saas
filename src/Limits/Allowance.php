@@ -244,7 +244,8 @@ final readonly class Allowance
 
     private function overrides(): Query
     {
-        return DB::table('saas_overrides')->where('user_id', $this->owner)->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now())->orWhereNotNull('paused_at'));
+        return DB::table('saas_overrides')->where('user_id', $this->owner)->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now())
+            ->when(Readiness::hasPlans(), fn (Query $query) => $query->orWhereNotNull('paused_at')));
     }
 
     /** @internal whatever can't be read as a limit is none at all, never unlimited */

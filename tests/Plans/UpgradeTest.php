@@ -59,7 +59,7 @@ it('leaves everybody what they had', function () {
     DB::table('saas_overrides')->insert(['user_id' => User::query()->firstWhere('name', 'More')->id, 'key' => 'custom_domain', 'value' => 1, 'reason' => 'Before']);
     $rows = fn (): array => array_map(fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => array_diff_key((array) $row, ['paused_at' => 1]))->all(), ['users', 'saas_workspaces', 'saas_members', 'saas_overrides', 'sites', 'sunrice_settings']);
     $before = $rows();
-    expect(Readiness::missing())->toBe(['saas_products', 'saas_subscriptions']);
+    expect(Readiness::missing())->toBe(['saas_products', 'saas_subscriptions', 'saas_overrides.paused_at']);
 
     // The code is there before the tables are. Asked by hand: SQLite takes a name it doesn't know for a text.
     $asked = [];
@@ -78,8 +78,8 @@ it('leaves everybody what they had', function () {
     expect(site('One more', $place('More'))->refresh()->isActive())->toBeTrue()
         ->and(fn () => site('One too many', $place('Until last year')))->toThrow(LimitReached::class);
     DB::rollBack();
-    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions)"/', $sql) === 1);
-    $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'sqlite_master'));
+    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions)"|"paused_at"/', $sql) === 1);
+    $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'pragma_table'));
     expect($new)->toBe([])->and($looked)->toHaveCount(1)->and($rows())->toBe($before);
 
     $this->artisan('migrate')->assertSuccessful();

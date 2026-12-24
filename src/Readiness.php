@@ -19,7 +19,7 @@ final class Readiness
     /** Bound for as long as one request or job, so a worker sees that `migrate` has run. */
     public const PLANS = 'sunrice-saas.has-plans';
 
-    /** Whether anybody can have a plan yet. Until `migrate` has run after an update, limits and features answer without. */
+    /** Whether anybody can have a plan yet, or a limit that is paused. Until `migrate` has run after an update, limits and features answer without. */
     public static function hasPlans(): bool
     {
         return app(self::PLANS) === true;
@@ -34,10 +34,13 @@ final class Readiness
         ));
     }
 
-    /** @return list<string> the tables, and the columns of entities, that `migrate` has yet to make */
+    /** @return list<string> the tables and columns that `migrate` has yet to make */
     public static function missing(): array
     {
         $missing = array_filter(['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions'], fn (string $table): bool => ! Schema::hasTable($table));
+        if (! in_array('saas_overrides', $missing, true) && ! Schema::hasColumn('saas_overrides', 'paused_at')) {
+            $missing[] = 'saas_overrides.paused_at';
+        }
         foreach (Saas::entities() as $entity) {
             $model = new $entity->model;
             $columns = $model->getConnection()->getSchemaBuilder()->getColumnListing($model->getTable());
