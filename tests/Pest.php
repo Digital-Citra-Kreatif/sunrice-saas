@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -26,10 +28,12 @@ pest()->extend(MultiTenantTestCase::class)->in('Staff');
 pest()->extend(MultiTenantTestCase::class)->in('Customer');
 pest()->extend(ConcurrencyTestCase::class)->in('Concurrency');
 
-/** Someone with a verified address: ana@example.com for "Ana". */
+/** Someone with a verified address, and "secret-pass": ana@example.com for "Ana". */
 function user(string $name, array $attributes = []): User
 {
-    return User::query()->create(['name' => $name, 'email' => Str::slug($name).'@example.com', 'password' => 'secret-pass', 'email_verified_at' => now(), ...$attributes]);
+    static $password = null; // Made once: that is slow on purpose.
+
+    return User::query()->create(['name' => $name, 'email' => Str::slug($name).'@example.com', 'password' => $password ??= Hash::make('secret-pass'), 'email_verified_at' => now(), ...$attributes]);
 }
 
 function workspaces(): Workspaces
@@ -37,11 +41,14 @@ function workspaces(): Workspaces
     return app(Workspaces::class);
 }
 
-/** Lets someone in the way they get in: invited by the owner, and accepted. Gives the id of their row. */
+/** Lets someone in the way they get in: invited by the owner, and accepted. Gives the id of their row. Without the mail, which takes longer than all of a small test. */
 function admit(User $user, Workspace $workspace, Role $role = Role::Member): int
 {
+    $notifications = Notification::getFacadeRoot();
+    Notification::fake();
     $invitation = workspaces()->invite($workspace->owner, $workspace, $user->email, $role);
     workspaces()->accept($user, $invitation->plainToken);
+    Notification::swap($notifications);
 
     return $invitation->id;
 }

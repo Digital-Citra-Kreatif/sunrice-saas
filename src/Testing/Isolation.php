@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use JsonSerializable;
@@ -77,6 +79,15 @@ final class Isolation
     private array $actions = [];
 
     private ?PanelIsolation $panel = null;
+
+    /** @var array{list<string>, list<string>}|null the parts of the panel, and the people, of only() */
+    private ?array $only = null;
+
+    /** @var array<string, list<string>> what was stored of the workspaces with these ids */
+    private array $stored = [];
+
+    /** Of all the people it makes up, who never sign in with it: making one is slow on purpose. */
+    private ?string $password = null;
 
     private function __construct()
     {
@@ -193,7 +204,24 @@ final class Isolation
      */
     public function panel(array $input = [], array $covered = []): self
     {
-        $this->panel = new PanelIsolation($input, $covered, $this->rows(...));
+        $this->panel = new PanelIsolation($input, $covered, $this->watch(...));
+
+        return $this;
+    }
+
+    /**
+     * Looks at these parts of the panel alone, as these people, and at nothing
+     * outside the panel. For the tests of this test: an example of one leak
+     * doesn't have to walk past everything else. It proves nothing of an app.
+     *
+     * @internal
+     *
+     * @param  list<string>  $parts  by the names in the messages, such as "sites.edit" or "tools.*"
+     * @param  list<string>  $who  such as "the owner"
+     */
+    public function only(array $parts, array $who = ['the owner']): self
+    {
+        $this->only = [$parts, $who];
 
         return $this;
     }
@@ -211,22 +239,42 @@ final class Isolation
         Date::setTestNow($clock ?? Date::now()); // An answer with the time in it is the same when it is asked again.
         DB::beginTransaction();
         try {
-            $ours = $this->workspace('ours');
-            $actors = $this->actors($ours);
-            $before = array_map(fn (array $actor): array => $this->readAll($actor[0]), $actors);
+            $ours = $this->quietly(fn (): array => $this->workspace('ours'));
+            $actors = $this->quietly(fn (): array => $this->actors($ours));
+            $before = $this->only === null ? array_map(fn (array $actor): array => $this->readAll($actor[0]), $actors) : [];
 
-            $theirs = $this->workspace('theirs');
+            $theirs = $this->quietly(fn (): array => $this->workspace('theirs'));
             $actors['the owner of another workspace'] = [$theirs['people']['owner'], null];
 
-            foreach ($actors as $who => [$user, $role]) {
+            foreach ($this->only === null ? $actors : [] as $who => [$user, $role]) {
                 $this->assertReads($who, $user, $role, $before[$who] ?? null, $ours, $theirs);
                 $this->assertFinds($who, $user, $role, $ours, $theirs);
                 $this->assertActions($who, $user, $role, $ours, $theirs);
             }
-            $this->panel?->assert($actors, $ours, $theirs, fn (): array => $this->workspace('more'));
+            $this->panel?->assert($actors, $ours, $theirs, fn (): array => $this->quietly(fn (): array => $this->workspace('more')), $this->only);
         } finally {
             DB::rollBack();
+            $this->stored = [];
             Date::setTestNow($clock);
+        }
+    }
+
+    /**
+     * Without the mails to the people it makes up: nobody asked for those.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $make
+     * @return T
+     */
+    private function quietly(Closure $make): mixed
+    {
+        $notifications = Notification::getFacadeRoot();
+        Notification::fake();
+        try {
+            return $make();
+        } finally {
+            Notification::swap($notifications);
         }
     }
 
@@ -459,13 +507,27 @@ final class Isolation
     {
         DB::beginTransaction();
         try {
-            $before = $this->rows($watched);
+            $changed = $this->watch($watched);
             $answer = $this->ask(fn (): mixed => $action($user, is_object($target) ? clone $target : $target), is_object($target) ? $target->id : $target);
 
-            return [$answer, $this->rows($watched) !== $before];
+            return [$answer, $changed()];
         } finally {
             DB::rollBack();
         }
+    }
+
+    /**
+     * To ask afterwards whether anything of these workspaces is not as it was.
+     * What is tried is always undone, so how it was is read once.
+     *
+     * @param  list<Workspace>  $workspaces
+     * @return Closure(): bool
+     */
+    private function watch(array $workspaces): Closure
+    {
+        $before = $this->stored[implode(',', array_map(fn (Workspace $workspace): int => $workspace->id, $workspaces))] ??= $this->rows($workspaces);
+
+        return fn (): bool => $this->rows($workspaces) !== $before;
     }
 
     /**
@@ -534,7 +596,7 @@ final class Isolation
     private function user(string $name, ?string $email = null): Model&Authenticatable
     {
         $user = app(Panel::class)->getUserModel()::query()->forceCreate([
-            'name' => $name, 'email' => $email ?? Str::lower(Str::random(16)).'@example.com', 'password' => Str::random(20), 'email_verified_at' => now(),
+            'name' => $name, 'email' => $email ?? Str::lower(Str::random(16)).'@example.com', 'password' => $this->password ??= Hash::make(Str::random(20)), 'email_verified_at' => now(),
         ]);
         Assert::assertInstanceOf(Authenticatable::class, $user);
         foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {

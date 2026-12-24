@@ -45,7 +45,8 @@
         }
     },
     "scripts": {
-        "test": "pest",
+        "test": "pest --parallel --processes=3",
+        "test:quick": "pest --parallel --processes=3 --exclude-group=isolation",
         "lint": "pint --test",
         "format": "pint",
         "analyse": "phpstan analyse --memory-limit=1G"

@@ -77,12 +77,12 @@ final class PanelIsolation
     /**
      * @param  array<string, (Closure(): array<string, mixed>)|(Closure(int|string): array<string, mixed>)|(Closure(int|string, Closure(string): (int|string)): array<string, mixed>)>  $input  valid values for a new one, by entity type, and what a tool or link gets
      * @param  list<string>  $covered  what has a test of its own: names of routes, "notes.*" for all of an area, or of what can't run here
-     * @param  Closure(list<Workspace>): list<string>  $rows  all that is stored of these workspaces
+     * @param  Closure(list<Workspace>): (Closure(): bool)  $watch  to ask afterwards whether these workspaces changed
      */
     public function __construct(
         private readonly array $input,
         private readonly array $covered,
-        private readonly Closure $rows,
+        private readonly Closure $watch,
     ) {}
 
     /**
@@ -90,12 +90,24 @@ final class PanelIsolation
      * @param  Side  $ours
      * @param  Side  $theirs
      * @param  Closure(): mixed  $addOne  makes one more workspace, of people nobody here knows
+     * @param  array{list<string>, list<string>}|null  $only  Isolation::only()
      */
-    public function assert(array $actors, array $ours, array $theirs, Closure $addOne): void
+    public function assert(array $actors, array $ours, array $theirs, Closure $addOne, ?array $only = null): void
     {
         Assert::assertTrue(Router::has(self::NAME.'dashboard'), 'There is no customer panel: is its provider registered, and is SUNRICE_MULTI_TENANT "true" in phpunit.xml?');
         [$reads, $asks, $resources] = $this->questions($ours, $theirs);
         $this->assertNothingForgotten();
+        if ($only !== null) {
+            [$parts, $who] = $only;
+            $isAsked = fn (string $name): bool => Str::is($parts, $name);
+            $names = [...array_keys($reads), ...array_column($asks, 'name'), ...array_map(fn (array $resource): string => $this->formOf($resource[1]), $resources), 'tools', 'invitations'];
+            Assert::assertSame([], array_values(array_filter($parts, fn (string $part): bool => ! array_any($names, fn (string $name): bool => Str::is($part, $name)))), 'The panel has no such parts.');
+            Assert::assertSame([], array_values(array_diff($who, array_keys($actors))), 'There are no such people.');
+            $actors = array_intersect_key($actors, array_flip($who));
+            $reads = array_filter($reads, $isAsked, ARRAY_FILTER_USE_KEY);
+            $asks = array_values(array_filter($asks, fn (array $ask): bool => $isAsked($ask['name'])));
+            $resources = array_values(array_filter($resources, fn (array $resource): bool => $isAsked($this->formOf($resource[1]))));
+        }
         config(['sunrice-admin.ai.requests_per_minute' => PHP_INT_MAX, 'sunrice-admin.ai.preauth_requests_per_minute' => PHP_INT_MAX]);
         $again = [];
 
@@ -133,10 +145,12 @@ final class PanelIsolation
             $assertUnseen("The list of tools, read by {$who}", $listed);
             $listed === '' || $keep('tools', "The list of tools, read by {$who}", $listed, fn (): string => $this->listed($user));
 
+            $gone = [];
             foreach ($asks as $ask) {
                 $is = "{$ask['name']}, asked by {$who}";
                 $all = [$ours['workspace'], $theirs['workspace']];
-                $missing = $this->attempt($user, $ask, $ours['gone'][$ask['of']], $all);
+                // The same for one in use and one switched off: neither is there.
+                $missing = $gone[$ask['name']] ??= $this->attempt($user, $ask, $ours['gone'][$ask['of']], $all);
                 $assertUnseen($is, $missing['text']); // And so whatever is answered the same.
                 foreach ($strangers as $side) {
                     foreach ($ask['always'] ? $side['ids'][$ask['of']] : [$side['ids'][$ask['of']][$ask['which']]] as $id) {
@@ -171,7 +185,9 @@ final class PanelIsolation
                 }
             }
 
-            $this->assertInvitations($who, $user, $ours, $theirs);
+            if ($only === null || Str::is($only[0], 'invitations')) {
+                $this->assertInvitations($who, $user, $ours, $theirs);
+            }
             foreach ($role === null ? [] : $resources as [$key, $class]) {
                 $this->assertBody("{$key}, sent by {$who}", $user, $key, $class, $ours, $theirs, $assertUnseen);
             }
@@ -187,11 +203,21 @@ final class PanelIsolation
     }
 
     /**
+     * What assertBody() is called for a resource.
+     *
+     * @param  class-string<CustomerResource>  $class
+     */
+    private function formOf(string $class): string
+    {
+        return str_replace('/', '.', $class::path()).'.store';
+    }
+
+    /**
      * Without regard to the order of rows: a database gives equal ones in any.
      */
     private function assertSameAnswer(mixed $expected, mixed $answer, string $message): void
     {
-        Assert::assertSame($this->sorted($expected), $this->sorted($answer), $message);
+        $expected === $answer || Assert::assertSame($this->sorted($expected), $this->sorted($answer), $message);
     }
 
     /** Lists by what is in them, also in JSON in a text, and any other text by its lines and by what is between commas. */
@@ -808,11 +834,11 @@ final class PanelIsolation
     {
         DB::beginTransaction();
         try {
-            $before = ($this->rows)($watched);
+            $changed = $watched === [] ? fn (): bool => false : ($this->watch)($watched);
             [$outcome, $text] = $this->send($user, $ask['method'], $url = $ask['url']($id, $user), $ask['data']($id));
             preg_match_all('#(?<=/)\d+\b#', $url, $ids); // What was asked for can be in the answer.
 
-            return ['outcome' => $outcome, 'text' => (string) preg_replace('#(?<=/)('.implode('|', array_map(preg_quote(...), [(string) $id, ...$ids[0]])).')\b#', '{id}', $text), 'changed' => ($this->rows)($watched) !== $before];
+            return ['outcome' => $outcome, 'text' => (string) preg_replace('#(?<=/)('.implode('|', array_map(preg_quote(...), [(string) $id, ...$ids[0]])).')\b#', '{id}', $text), 'changed' => $changed()];
         } finally {
             DB::rollBack();
         }

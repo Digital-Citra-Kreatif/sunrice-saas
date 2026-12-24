@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `Isolation` sends no mail to the people it makes up, and reads and asks nothing twice, so your own test is faster. It
+  looks at as much as before.
+
 ## 0.1.1 (2026-12-24)
 
 - `Isolation::panel()` works in an app without AI access. It stopped with "Route [sunrice.customer.ai.mcp] not defined",

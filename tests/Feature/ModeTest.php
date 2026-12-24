@@ -60,7 +60,7 @@ it('changes nothing in an app in single tenant', function () {
 
     // The three empty tables, and the two commands that turn it on and off, are the only difference.
     expect(array_values(array_diff($with['migrations'], $without['migrations'])))->toHaveCount(1)
-        ->and(array_values(array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_overrides', 'saas_workspaces'])
+        ->and(array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_overrides', 'saas_workspaces'])
         ->and(Workspace::query()->count() + Member::query()->count() + DB::table('saas_overrides')->count())->toBe(0);
     expect(array_values(array_diff($with['commands'], $without['commands'])))->toBe(['saas:on', 'saas:off']);
     unset($with['migrations'], $without['migrations'], $with['commands'], $without['commands']);

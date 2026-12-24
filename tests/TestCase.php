@@ -7,10 +7,12 @@ namespace Sunrice\Saas\Tests;
 use Illuminate\Console\Application as Artisan;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
+use PDO;
 use Spatie\Honeypot\HoneypotServiceProvider;
 use Sunrice\Account\AccountServiceProvider;
 use Sunrice\Admin\AdminServiceProvider;
@@ -23,7 +25,8 @@ use Workbench\App\Providers\PlainPanelProvider;
 
 /**
  * The tables are made once per process and every test rolls back its own
- * transaction. That is all a test gets: commands that drop tables are
+ * transaction. Processes side by side (--parallel) each have a database: in
+ * memory, or on MySQL one of their own, that is made once and stays. That is all a test gets: commands that drop tables are
  * refused, and a test that ends its transaction (a commit, or a schema
  * change on MySQL) fails, where Laravel would quietly migrate again.
  *
@@ -36,6 +39,8 @@ abstract class TestCase extends Orchestra
 
     /** How often this process made the tables. */
     protected static int $migrations = 0;
+
+    private static ?string $ownDatabase = null;
 
     protected bool $multiTenant = false;
 
@@ -94,6 +99,7 @@ abstract class TestCase extends Orchestra
 
     protected function defineEnvironment($app): void
     {
+        $this->useOwnDatabase($app);
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('inertia.testing.ensure_pages_exist', false);
         $app['config']->set('hashing.bcrypt.rounds', 4);
@@ -112,6 +118,20 @@ abstract class TestCase extends Orchestra
         $app['events']->listen(MigrationsStarted::class, function (): void {
             self::$migrations++;
         });
+    }
+
+    /** "saas_2" for the second of the processes side by side. */
+    private function useOwnDatabase(Application $app): void
+    {
+        $process = getenv('TEST_TOKEN');
+        $connection = $app['config']->get('database.default');
+        if ($process === false || ! in_array($connection, ['mysql', 'mariadb'], true)) {
+            return;
+        }
+        $settings = $app['config']->get("database.connections.{$connection}");
+        self::$ownDatabase ??= tap("{$settings['database']}_{$process}", fn (string $name) => (new PDO("mysql:host={$settings['host']};port={$settings['port']}", $settings['username'], $settings['password']))
+            ->exec("create database if not exists `{$name}` character set utf8mb4 collate utf8mb4_unicode_ci"));
+        $app['config']->set("database.connections.{$connection}.database", self::$ownDatabase);
     }
 
     /** Not loadMigrationsFrom(): it migrates and rolls back in every test. */

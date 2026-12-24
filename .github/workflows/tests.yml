@@ -61,11 +61,16 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
 
+      # The same on any database, so once for each PHP.
       - name: Lint
+        if: matrix.db == 'sqlite'
         run: composer lint
 
       - name: Analyse
+        if: matrix.db == 'sqlite'
         run: composer analyse
 
+      # The examples of leaks test the isolation test itself, on SQLite. All
+      # the rest runs on MySQL too, a full walk of the customer panel included.
       - name: Test
-        run: composer test
+        run: vendor/bin/pest --parallel --processes=4 ${{ matrix.db == 'mysql' && '--exclude-group=examples' || '' }}

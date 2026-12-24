@@ -106,13 +106,18 @@ final class AppWithDocuments extends ServiceProvider
     }
 }
 
+pest()->group('isolation', 'examples');
+
+/** Everybody else hears the same as in the workbench. */
+const FEW = ['the owner', 'a member', 'a guest', 'the owner of another workspace'];
+
 /** An app with this in its panel, that declares its entities like this. */
 function otherApp(Closure $configure, string $provider, array $config = []): Isolation
 {
     OtherPanel::$configure = $configure;
     test()->deployAnother(OtherPanel::class, $provider, $config);
 
-    return Isolation::make();
+    return Isolation::make()->only(['*'], FEW);
 }
 
 /** A resource for documents, and what else is in the panel. */
@@ -142,12 +147,13 @@ it('needs no screens for an entity, and no entity for a screen', function () {
 
 it('needs no trash, no numbers for ids and no AI access', fn () => appWithDocuments()->assertIsolated());
 
+// The screens are asked above: these two look at the rest.
 it('asks tools and links about what has no numbers for ids', function () {
     appWithDocuments(fn (Panel $panel) => $panel->aiAccess()->tools(ListDocuments::class, CreateDocument::class)->routes(fn () => CustomerLink::guard(
         Route::get('documents/{record}/file', fn (Document $record) => $record->name)->name('documents.file'), DocumentResource::class, EntityAbility::View,
-    )))->assertIsolated();
+    )))->only(['tools.*', 'documents.file*'], FEW)->assertIsolated();
 });
 
 it('asks no tools when the config turns AI access off', function () {
-    appWithDocuments(fn (Panel $panel) => $panel->aiAccess()->tools(ListDocuments::class), ['sunrice-admin.ai.enabled' => false])->assertIsolated();
+    appWithDocuments(fn (Panel $panel) => $panel->aiAccess()->tools(ListDocuments::class), ['sunrice-admin.ai.enabled' => false])->only(['documents.edit'], FEW)->assertIsolated();
 });
