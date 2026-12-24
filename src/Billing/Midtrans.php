@@ -41,6 +41,9 @@ final class Midtrans
     /** It takes no other. */
     public const CURRENCY = 'IDR';
 
+    /** What Midtrans says last about a transaction: all of the money is gone. */
+    private const FINAL = ['cancel', 'refund', 'chargeback'];
+
     /** The route that Midtrans sends its messages to. */
     public const ROUTE = 'sunrice-saas.midtrans';
 
@@ -340,8 +343,8 @@ final class Midtrans
 
                 return false;
             }
-            // Cancelled is the end of it at Midtrans. Money that came some other way has another number there.
-            if (($was['status'] ?? null) === 'cancel' && ! $isTaken && ! $isOther) {
+            // After these nothing follows at Midtrans, so what says less is from before. Money that came some other way has another number there.
+            if (in_array($was['status'] ?? null, self::FINAL, true) && ! in_array($status, self::FINAL, true) && ! $isOther) {
                 return false;
             }
             if (self::came($payment) && $isTaken) {

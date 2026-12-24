@@ -178,6 +178,15 @@ it('keeps money that came when an earlier transaction of the same order is cance
     expect($this->payment->refresh()->toArray())->toBe($before)->and($this->payment->status)->toBe($is)->and(Refund::left($this->payment))->toBeGreaterThan(0);
 })->with(['cancel', 'refund', 'chargeback'])->with(['for staff' => [['gross_amount' => '99000.00'], PaymentStatus::Review], 'settled' => [[], PaymentStatus::Paid]]);
 
+it('knows that all of it went back, also when an older answer says a part', function (string $all, string $part) {
+    ($this->says)($all)->assertOk();
+    $before = $this->payment->refresh()->toArray();
+    foreach ([$part, 'settlement', 'pending'] as $late) {
+        ($this->says)($late)->assertOk();
+    }
+    expect($this->payment->refresh()->toArray())->toBe($before)->and(Midtrans::wentBack($this->payment))->toBeTrue();
+})->with([['refund', 'partial_refund'], ['chargeback', 'partial_chargeback']]);
+
 it('lets staff only record money that went back already, and give no plan for it', function (string $status) {
     ($this->says)($status)->assertOk();
     $rina = staff('Rina', 'saas.payments.review', 'saas.payments.refund');
