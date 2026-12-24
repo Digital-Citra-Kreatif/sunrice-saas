@@ -192,7 +192,7 @@ final class OwnPlan
     /** Whether this person can buy something now. Not while somebody looks at their last payment. */
     private static function sells(mixed $id): bool
     {
-        return OwnInvoices::canPay() && Payment::query()->waiting($id ?? 0)->doesntExist();
+        return OwnInvoices::canPay() && Payment::query()->holding($id ?? 0)->doesntExist();
     }
 
     /**
@@ -255,7 +255,7 @@ final class OwnPlan
             }
             $isNext = $plan !== null && $plan->next_product_id === $product->id && $plan->next_interval === $interval;
             $isLess = $plan !== null && (self::isLess($product, $plan) || ($plan->product_id === $product->id && $interval === Interval::Month));
-            if ($mayChoose && ! $isNow && ! $isNext && ($isFree || ($status === SubscriptionStatus::Active && $isLess))) {
+            if ($mayChoose && ! $isNow && ! $isNext && ($isFree || ($status === SubscriptionStatus::Active && $isLess && OwnInvoices::canPay($product->currency)))) {
                 $options[] = ['next', $interval];
             }
         }

@@ -42,6 +42,9 @@ final class FakeMidtrans
     /** @var list<string> what the key may not do: "expire", "cancel" */
     public array $forbidden = [];
 
+    /** The one number about which it says that we may not ask. */
+    public ?string $refuses = null;
+
     /** What it answers with instead: 0 for nothing at all. */
     public ?int $down = null;
 
@@ -60,7 +63,7 @@ final class FakeMidtrans
     public function is(string $order, string $status, array $more = []): void
     {
         $this->orders[$order] = [
-            'transaction_id' => $this->orders[$order]['transaction_id'] ?? 'mt-'.count($this->orders), 'order_id' => $order, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'payment_type' => 'bank_transfer',
+            'transaction_id' => $this->orders[$order]['transaction_id'] ?? sprintf('mt-%06d', count($this->orders)), 'order_id' => $order, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'payment_type' => 'bank_transfer',
             'transaction_status' => $status, 'status_code' => $status === 'pending' ? '201' : '200', ...$more,
         ];
     }
@@ -94,6 +97,9 @@ final class FakeMidtrans
             return Http::response(['status_code' => (string) $this->down, 'error_messages' => ['Access denied for '.$this->key]], $this->down);
         }
 
+        if ($this->refuses !== null && str_contains($path, "/{$this->refuses}/")) {
+            return Http::response(['status_code' => '401', 'status_message' => 'Unknown Merchant server_key/id'], 401);
+        }
         if (in_array(basename($path), $this->forbidden, true)) {
             return Http::response(['status_code' => '403', 'status_message' => 'Access denied'], 403);
         }
@@ -102,7 +108,7 @@ final class FakeMidtrans
             if (isset($this->orders[$order])) {
                 return Http::response(['error_messages' => ['transaction_details.order_id sudah digunakan']], 400);
             }
-            $this->pages[$order] = $token = 'token-'.count($this->asked);
+            $this->pages[$order] = $token = sprintf('token-%04d', count($this->asked));
 
             return Http::response(['token' => $token, 'redirect_url' => "https://app.{$this->host}/snap/v4/redirection/{$token}"], 201);
         }

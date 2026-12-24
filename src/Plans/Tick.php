@@ -38,8 +38,8 @@ final class Tick
     public function run(): array
     {
         Pause::ticked();
+        [$last, $done, $failed] = [0, 0, $this->lapse()];
         app(PlanSettings::class)->plans && HeldSettings::note();
-        [$last, $done, $failed] = [0, 0, 0];
         do {
             $people = self::due(now(), after: $last)->orderBy('user_id')->limit(self::CHUNK)->pluck('user_id')->all();
             foreach ($people as $last) {
@@ -55,6 +55,25 @@ final class Tick
 
         // After that: what has just ended needs an invoice, and one mail and not two.
         return [$done, $failed + Renewals::run()];
+    }
+
+    /** Before anything is over: what they chose that nobody can pay. @return int for how many people it failed */
+    private function lapse(): int
+    {
+        $failed = 0;
+        foreach (app(PlanSettings::class)->plans ? Subscription::query()->lapses()->orderBy('user_id')->pluck('user_id') : [] as $id) {
+            try {
+                $name = Words::person((new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($id)->firstOrFail())['name'];
+                Subscriptions::lapse($id, fn (Subscription $was, Subscription $plan) => $this->log->record(
+                    'changed the plan of', 'customer', $id, $name, 'Nobody can pay for what they chose for the next period.', ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)),
+                ));
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+
+        return $failed;
     }
 
     /**

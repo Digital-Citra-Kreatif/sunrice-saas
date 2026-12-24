@@ -38,8 +38,9 @@ final class HeldSettings extends Settings
     /** Notes who waits now. Written only when there is somebody. */
     public static function note(): void
     {
-        $products = Subscription::holds() ? Customers::held()->selectRaw('coalesce(next_product_id, product_id)') : null;
-        $waiting = $products === null ? [] : Product::query()->whereIn('id', $products)->get()->unique('currency');
+        // Of what they have too: what they chose can lapse.
+        $products = Subscription::holds() ? Customers::held()->get(['product_id', 'next_product_id'])->flatMap(fn (Subscription $plan): array => [$plan->product_id, $plan->next_product_id])->filter()->unique()->all() : [];
+        $waiting = $products === [] ? [] : Product::query()->whereKey($products)->get()->unique('currency');
         $settings = new self;
         foreach ($waiting as $product) {
             $settings->until[$product->currency] = now()->getTimestamp();

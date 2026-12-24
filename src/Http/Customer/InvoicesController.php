@@ -99,13 +99,11 @@ final class InvoicesController
     public function back(Request $request, Impersonation $impersonation, int $invoice): RedirectResponse
     {
         $invoice = $this->own($request, $invoice);
-        $last = Payment::query()->where('invoice_id', $invoice->id)->where('method', Midtrans::METHOD)->latest('id')->first();
-        if ($last?->status === PaymentStatus::Pending && ! $impersonation->active()) {
-            RateLimiter::attempt("saas-midtrans-back:{$invoice->user_id}", 30, fn () => rescue(fn () => Midtrans::returned($last, $request->query())), 3600);
-        }
+        $payment = $impersonation->active() ? null : Midtrans::returned($invoice, $request->query());
+        $payment === null || RateLimiter::attempt("saas-midtrans-back:{$invoice->user_id}", 30, fn () => rescue(fn () => Midtrans::check($payment)), 3600);
         $to = redirect()->to(dirname($request->url()));
 
-        return $last?->refresh()->status === PaymentStatus::Paid ? $to->with('success', __('We have your payment. Thank you.')) : $to;
+        return Payment::query()->where('invoice_id', $invoice->id)->where('method', Midtrans::METHOD)->latest('id')->first()?->status === PaymentStatus::Paid ? $to->with('success', __('We have your payment. Thank you.')) : $to;
     }
 
     public function proof(Request $request, int $invoice): StreamedResponse

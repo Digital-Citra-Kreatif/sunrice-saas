@@ -54,12 +54,13 @@ final class SaasServiceProvider extends ServiceProvider
             Route::post('saas/midtrans', MidtransController::class)->name(Midtrans::ROUTE);
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:midtrans')->everyFiveMinutes()->withoutOverlapping(60));
         }
+        // In both modes: that right doesn't wait for a switch, and what is kept from before is about them too.
+        Event::listen(Anonymized::class, OwnerStays::anonymized(...));
         if (Mode::multiTenant() || MidtransApi::hasKey()) {
             $this->loadJsonTranslationsFrom(__DIR__.'/../lang'); // The mail about that money needs them too.
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
-            Event::listen(Anonymized::class, OwnerStays::anonymized(...));
             // Two at once do no harm, so a run that was killed needn't hold up the next for a day, as Laravel's lock would.
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:tick')->everyFiveMinutes()->withoutOverlapping(60));
         }

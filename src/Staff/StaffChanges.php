@@ -408,7 +408,7 @@ final class StaffChanges
             // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
             $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
             if ($approve) {
-                SettlePayment::run($seen->id, $decide, $if) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
+                ($if !== null && Midtrans::replaced($seen) !== null ? SettlePayment::replace($seen->id, $decide, $if) : SettlePayment::run($seen->id, $decide, $if)) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
             } else {
                 Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
                 $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
@@ -492,7 +492,7 @@ final class StaffChanges
     {
         StaffPermission::Refund->require($staff);
 
-        return ($input['end'] ?? false) === true && Refund::has($payment) === 'now' ? Excess::of($payment->invoice->user_id, instead: (new Allowance($payment->invoice->user_id))->with([])) : [];
+        return ($input['end'] ?? false) === true && in_array(Refund::has($payment), ['now', 'credit'], true) ? Excess::of($payment->invoice->user_id, instead: (new Allowance($payment->invoice->user_id))->with([])) : [];
     }
 
     /**

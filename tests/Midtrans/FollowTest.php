@@ -111,7 +111,7 @@ it('stops when Midtrans is down, and goes on with the others next time', functio
     [$first, $second] = [($this->opened)('Olga'), ($this->opened)('Ben')];
     Exceptions::fake();
     $this->midtrans->down = $code;
-    expect(($this->follow)(6))->toBeFalse()->and($this->midtrans->asked)->toHaveCount(1);
+    expect(($this->follow)(6))->toBeFalse()->and($this->midtrans->asked)->toHaveCount($code === 401 ? 2 : 1); // Then once more about nothing: is it the key?
     Exceptions::assertReportedCount(1);
     Exceptions::assertReported(fn (MidtransException $e): bool => ! str_contains((string) $e, FakeMidtrans::KEY));
 
@@ -123,7 +123,7 @@ it('stops when Midtrans is down, and goes on with the others next time', functio
 it('asks about the others when one of them goes wrong', function () {
     [$first, $second] = [($this->opened)('Olga'), ($this->opened)('Ben')];
     Exceptions::fake();
-    $this->midtrans->orders[$first->reference] = ['transaction_id' => 'mt-9', 'order_id' => 'of-somebody-else', 'transaction_status' => 'settlement', 'status_code' => '200', 'gross_amount' => '100000.00', 'currency' => 'IDR'];
+    $this->midtrans->orders[$first->reference] = ['transaction_id' => 'mt-000009', 'order_id' => 'of-somebody-else', 'transaction_status' => 'settlement', 'status_code' => '200', 'gross_amount' => '100000.00', 'currency' => 'IDR'];
     $this->midtrans->is($second->reference, 'settlement');
     expect(($this->follow)(6))->toBeFalse()->and($second->refresh()->status)->toBe(PaymentStatus::Paid)->and($first->refresh()->status)->toBe(PaymentStatus::Pending)
         ->and($first->check_at->equalTo(now()->addHour()))->toBeTrue();

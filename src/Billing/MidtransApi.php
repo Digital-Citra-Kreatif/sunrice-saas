@@ -27,6 +27,15 @@ final class MidtransApi
 {
     private const REFUSED = 'saas-midtrans-refused';
 
+    /** What an order, a transaction or a page is called. It becomes a part of an address, and can come from anywhere. */
+    private const ID = '/\A[A-Za-z0-9][A-Za-z0-9-]{7,63}\z/';
+
+    /** What Midtrans can have called something, or null for anything else. */
+    public static function id(mixed $said): ?string
+    {
+        return is_string($said) && preg_match(self::ID, $said) === 1 ? $said : null;
+    }
+
     /** Without a key there is no Midtrans in this app at all. */
     public static function hasKey(): bool
     {
@@ -105,8 +114,8 @@ final class MidtransApi
             // For the page and for what they choose on it, such as a virtual account.
             'expiry' => ['start_time' => $now->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s O'), 'unit' => 'minute', 'duration' => (int) $now->diffInMinutes($until)],
         ])));
-        [$token, $url] = [$made['token'] ?? null, $made['redirect_url'] ?? null];
-        if (! is_string($token) || $token === '' || ! is_string($url) || ! str_starts_with($url, self::snap().'/')) { // People are sent there.
+        [$token, $url] = [self::id($made['token'] ?? null), $made['redirect_url'] ?? null];
+        if ($token === null || ! is_string($url) || ! str_starts_with($url, self::snap().'/')) { // People are sent there.
             throw new MidtransException('Midtrans gave no page to pay on.', 502);
         }
 
@@ -116,18 +125,19 @@ final class MidtransApi
     /**
      * How a payment is now.
      *
-     * @param  string|null  $transaction  Midtrans's own id of it: some ways to pay are only known by that
      * @return array<mixed>|null null as long as the customer chose no way to pay
      */
-    public static function status(string $reference, ?string $transaction = null): ?array
+    public static function status(string $reference): ?array
     {
-        return self::about($reference, $reference) ?? ($transaction === null ? null : self::about($reference, $transaction));
+        return self::about($reference, $reference);
     }
 
     /**
-     * How one transaction of an order is: there can be more.
+     * How one transaction of an order is: there can be more, and some ways to
+     * pay are only known by that.
      *
-     * @return array<mixed>|null null when Midtrans doesn't know it
+     * @param  string  $transaction  Midtrans's own id of it
+     * @return array<mixed>|null null when Midtrans doesn't know it, or not for this order
      */
     public static function transaction(string $reference, string $transaction): ?array
     {
@@ -137,14 +147,16 @@ final class MidtransApi
     /** Asks about a payment that nobody made: who may ask hears that it isn't there. */
     public static function try(): void
     {
-        self::status(Midtrans::prefix().'-test-'.Str::lower((string) Str::ulid()));
+        $nobodys = Midtrans::prefix().'-test-'.Str::lower((string) Str::ulid());
+        self::about($nobodys, $nobodys, isTry: true);
     }
 
     /** @return array<mixed>|null */
-    private static function about(string $reference, string $id): ?array
+    private static function about(string $reference, string $id, bool $isTry = false): ?array
     {
-        $answer = self::read(self::send(fn (PendingRequest $http): Response => $http->get(self::core().'/v2/'.rawurlencode($id).'/status')), [404, 407]); // 407 is one that is over
-        if (! isset($answer['transaction_status'])) {
+        self::id($id) !== null || throw new MidtransException('This is no number of a payment.', 409);
+        $answer = self::read(self::send(fn (PendingRequest $http): Response => $http->get(self::core()."/v2/{$id}/status"), $isTry), [404, 407]); // 407 is one that is over
+        if (! isset($answer['transaction_status']) || ($id !== $reference && ($answer['order_id'] ?? null) !== $reference)) {
             return null;
         }
         ($answer['order_id'] ?? null) === $reference || throw new MidtransException('Midtrans answered about another payment.', 409);
@@ -161,8 +173,9 @@ final class MidtransApi
      */
     public static function close(string $reference, string $token): bool
     {
+        self::id($reference) !== null && self::id($token) !== null || throw new MidtransException('This is no number of a payment.', 409);
         [$response, $mayNot] = [null, false];
-        foreach ([self::core().'/v2/'.rawurlencode($reference).'/expire', self::snap().'/snap/v1/transactions/'.rawurlencode($token).'/cancel'] as $url) {
+        foreach ([self::core()."/v2/{$reference}/expire", self::snap()."/snap/v1/transactions/{$token}/cancel"] as $url) {
             try {
                 $response = self::send(fn (PendingRequest $http): Response => $http->post($url));
             } catch (MidtransException $e) {
@@ -203,8 +216,11 @@ final class MidtransApi
         return is_string($key) ? trim($key) : '';
     }
 
-    /** @param  callable(PendingRequest): Response  $ask */
-    private static function send(callable $ask): Response
+    /**
+     * @param  callable(PendingRequest): Response  $ask
+     * @param  bool  $isTry  whether it asks about nothing of anybody's. Only then a no is about the key
+     */
+    private static function send(callable $ask, bool $isTry = false): Response
     {
         self::problem() === null || throw new MidtransException('The key of Midtrans does not fit its mode.', 401);
         try {
@@ -213,6 +229,11 @@ final class MidtransApi
             throw new MidtransException('Midtrans did not answer.', 0); // Without the one before, which names the address.
         }
         $code = self::code($response);
+        if ($code === 401 && ! $isTry) {
+            // A customer can have a part in what was asked, and this would stop Midtrans for everybody.
+            self::try();
+            throw new MidtransException('Midtrans answered with 401 about this payment, and it knows the server key.', 409);
+        }
         if ($code === 401) {
             Cache::forever(self::REFUSED, self::print());
             throw new MidtransException('Midtrans answered with 401: it does not know the server key. It can be of the other mode, or no longer in use.', 401);

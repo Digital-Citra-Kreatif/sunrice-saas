@@ -19,7 +19,7 @@ use Sunrice\Saas\Plans\Utc;
  * One attempt to pay an invoice. Only SettlePayment makes it paid.
  *
  * @phpstan-type Account array{bank: string, number: string, holder: string, instructions: string}
- * @phpstan-type Gateway array{sandbox: bool, until: string, token?: string, url?: string, status?: string, type?: string, transaction?: string, amount?: string, currency?: string, came?: bool, order?: string, refunded?: string, doubt?: 'card'|'lost'|'unknown', unrecorded?: string, claimed?: bool, heard?: string}
+ * @phpstan-type Gateway array{sandbox: bool, until: string, token?: string, url?: string, status?: string, type?: string, transaction?: string, amount?: string, currency?: string, came?: bool, order?: string, refunded?: string, doubt?: 'card'|'lost'|'unknown', unrecorded?: string, claimed?: 'pending'|'paid', said?: string, heard?: string, took?: int}
  * @phpstan-type Details array{account?: Account, message?: string, midtrans?: Gateway}
  *
  * @property int $id
@@ -86,6 +86,19 @@ final class Payment extends Model
     }
 
     /**
+     * Those of them that hold what somebody has: they have done their part.
+     * Money that came a second time is no part of that.
+     *
+     * @param  Builder<self>  $query
+     * @param  mixed  $user  only of this one, by their key
+     * @return Builder<self>
+     */
+    public function scopeHolding(Builder $query, mixed $user = null): Builder
+    {
+        return $query->waiting($user)->whereNull('details->midtrans->order');
+    }
+
+    /**
      * Those that somebody looked at, here or at Midtrans, and that were not
      * what they said. One of which the money went back isn't.
      *
@@ -98,15 +111,16 @@ final class Payment extends Model
     }
 
     /**
-     * Those that something came of: a proof, money, or a decision. The ways
-     * to pay that they didn't take say nothing.
+     * Those that something came of: a proof, money, or a decision. Also
+     * money that could not be settled yet. The ways to pay that they didn't
+     * take say nothing.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
      */
     public function scopeHappened(Builder $query): Builder
     {
-        return $query->where(fn (Builder $any) => $any->whereIn('status', [PaymentStatus::Review, PaymentStatus::Paid, PaymentStatus::Refunded])->orWhereNotNull('reviewed_at'));
+        return $query->where(fn (Builder $any) => $any->whereIn('status', [PaymentStatus::Review, PaymentStatus::Paid, PaymentStatus::Refunded])->orWhereNotNull('reviewed_at')->orWhere('details->midtrans->came', true));
     }
 
     /**

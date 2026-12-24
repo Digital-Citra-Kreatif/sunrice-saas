@@ -125,7 +125,7 @@ final class Subscription extends Model
                     $theirs = Invoice::query()->whereColumn('saas_invoices.user_id', 'saas_subscriptions.user_id')->select('id');
                     $rejected = Payment::query()->rejected()->whereColumn('reviewed_at', '>=', 'saas_subscriptions.ends_at')->whereIn('invoice_id', $theirs)
                         ->select('status')->groupBy('status')->havingRaw('count(*) >= ?', [self::REJECTED])->toBase();
-                    $grace->where(fn (Builder $any) => $any->whereNotExists((clone $theirs)->whereIn('id', Payment::query()->waiting()->select('invoice_id'))->toBase())->orWhereExists($rejected));
+                    $grace->where(fn (Builder $any) => $any->whereNotExists((clone $theirs)->whereIn('id', Payment::query()->holding()->select('invoice_id'))->toBase())->orWhereExists($rejected));
                 })));
     }
 
@@ -152,7 +152,8 @@ final class Subscription extends Model
 
     /**
      * Those of them that wait now: nobody can pay in the currency of their
-     * next period.
+     * next period, and nobody could for the same again. Else what somebody
+     * chose would keep their plan for good (see lapses()).
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -161,9 +162,31 @@ final class Subscription extends Model
     {
         return match (true) {
             ! self::holds() => $query->whereRaw('1 = 0'),
-            OwnInvoices::canPay(Midtrans::CURRENCY) => $query->held()->whereExists(self::next()->where('saas_products.currency', '!=', Midtrans::CURRENCY)->toBase()),
+            OwnInvoices::canPay(Midtrans::CURRENCY) => $query->held()->whereExists(self::next()->where('saas_products.currency', '!=', Midtrans::CURRENCY)->toBase())
+                ->whereExists(self::same()->where('saas_products.currency', '!=', Midtrans::CURRENCY)->toBase()),
             default => $query->held(),
         };
+    }
+
+    /**
+     * Those that chose something for their next period that nobody can pay
+     * now, while the same again can be paid or is free: an invoice for the
+     * next period would be made soon. Then that is what comes.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeLapses(Builder $query): Builder
+    {
+        if (! Readiness::hasInvoices() || OwnInvoices::canPayAll() || ! OwnInvoices::canPay(Midtrans::CURRENCY)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->running()->whereNotNull('next_product_id')->whereNull('next_invoice_id')->whereNull('cancelled_at')->whereNull('paused_at')
+            ->where('ends_at', '<=', Calendar::endOf(Calendar::day(Calendar::later(now(), app(PlanSettings::class)->renewalDays)))->utc())
+            ->whereExists(self::nextFor(true)->where('saas_products.currency', '!=', Midtrans::CURRENCY))
+            ->whereExists(self::same()->where(fn (Builder $any) => $any->where('saas_products.currency', Midtrans::CURRENCY)
+                ->orWhereRaw("case when saas_subscriptions.interval = 'year' then saas_products.yearly_price else saas_products.monthly_price end = 0"))->toBase());
     }
 
     /** The same of this one, now. */
@@ -184,6 +207,12 @@ final class Subscription extends Model
         return Product::query()->whereRaw('saas_products.id = coalesce(saas_subscriptions.next_product_id, saas_subscriptions.product_id)');
     }
 
+    /** @return Builder<Product> what they have now, the same way */
+    private static function same(): Builder
+    {
+        return Product::query()->whereColumn('saas_products.id', 'saas_subscriptions.product_id');
+    }
+
     /** What their next period is of, when it has a price, or when it is free. For within a query of subscriptions. */
     public static function nextFor(bool $money): Query
     {
@@ -194,7 +223,7 @@ final class Subscription extends Model
     /** Whether a person looks at a payment of theirs. They have done their part. */
     public function isInReview(): bool
     {
-        return Readiness::hasInvoices() && Payment::query()->waiting($this->user_id)->exists();
+        return Readiness::hasInvoices() && Payment::query()->holding($this->user_id)->exists();
     }
 
     /** The same, and it counts: after two that were rejected since the end of the period another one holds nothing. */

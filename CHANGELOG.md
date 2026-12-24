@@ -9,9 +9,14 @@
   **It was built from the documents of Midtrans and tested with faked answers.** Pay once in the sandbox, and once for real with a small
   amount, before you turn it on for customers. The README has a short list of what to look at.
 - When money goes back at Midtrans after a payment was settled, staff get a mail and see it on the dashboard until they record it. Until then the
-  customer gets no credit for it, and the plan stays until staff decide.
+  customer gets no credit for it, and the plan stays until staff decide. What they bought with it as credit is worth so much less once staff record it.
+  When an invoice was paid twice and the first payment went back, staff can approve the second in its place.
 - **No paid plan ends because nobody can pay.** That was so while billing was off. Now it is also so while billing is on without a way to pay that works, such as
   with bank transfer turned off, or a wrong key. The dashboard says so, and the days of grace begin when they can pay again.
+  Customers can't choose a plan for their next period that nobody can pay for. If they chose one before, the plan they have comes again.
+- **Anonymizing an account works in single tenant too.** Until now what was kept from before the switch stayed: proofs of payment, open invoices and the plan.
+  An open invitation to their address goes as well now, in both modes. Was somebody anonymized while your app was single tenant? Then look whether
+  something of theirs is left in `saas_payments.proof_path`.
 - The staff's list of payments and the page of an invoice leave out the ways to pay that weren't taken. Choose "Not paid yet" or "Rejected, replaced or not paid"
   to see them.
 - `saas:midtrans` runs every five minutes when there is a key, and asks about payments that Midtrans told us nothing about. With `--keys` it says whether

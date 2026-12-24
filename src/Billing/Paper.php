@@ -40,7 +40,8 @@ final class Paper
     {
         return [
             'id' => $payment->id, 'method' => $payment->method, 'day' => Calendar::day($payment->paid_at ?? $payment->updated_at ?? now()), 'amount' => $payment->amount, 'currency' => $payment->currency,
-            'status' => $payment->status->value, 'refunded' => $payment->refunded_amount,
+            // Their money is there, also while it can't be settled.
+            'status' => ($payment->status === PaymentStatus::Pending && Midtrans::came($payment) ? PaymentStatus::Review : $payment->status)->value, 'refunded' => $payment->refunded_amount,
         ];
     }
 

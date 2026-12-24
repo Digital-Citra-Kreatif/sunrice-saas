@@ -191,11 +191,11 @@ it('keeps what went back of the first apart from the second', function () {
 
 it('finds the one that it knows when Midtrans answers about another of the same order', function () {
     ($this->says)('settlement');
-    $this->midtrans->orders = ['x' => ['transaction_id' => 'mt-0', 'transaction_status' => 'chargeback', 'order_id' => $this->payment->reference] + $this->midtrans->orders[$this->payment->reference]]
-        + [$this->payment->reference => ['transaction_id' => 'mt-1', 'transaction_status' => 'deny'] + $this->midtrans->orders[$this->payment->reference]];
+    $this->midtrans->orders = ['x' => ['transaction_id' => 'mt-000000', 'transaction_status' => 'chargeback', 'order_id' => $this->payment->reference] + $this->midtrans->orders[$this->payment->reference]]
+        + [$this->payment->reference => ['transaction_id' => 'mt-000001', 'transaction_status' => 'deny'] + $this->midtrans->orders[$this->payment->reference]];
     $this->midtrans->orders = array_reverse($this->midtrans->orders);
     $this->postJson('/saas/midtrans', $this->midtrans->message('x'))->assertOk();
-    expect(Midtrans::isUnrecorded($this->payment->refresh()))->toBeTrue()->and($this->payment->details['midtrans']['transaction'])->toBe('mt-0');
+    expect(Midtrans::isUnrecorded($this->payment->refresh()))->toBeTrue()->and($this->payment->details['midtrans']['transaction'])->toBe('mt-000000');
 });
 
 it('reads a status in capitals as the same', function () {
@@ -276,7 +276,7 @@ it('rejects nothing when the money comes at that very moment', function () {
 it('takes no answer about another try of the same order that brought no money', function () {
     ($this->says)('pending');
     ($this->saysOther)('deny');
-    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Pending)->and($this->payment->details['midtrans'])->toMatchArray(['transaction' => 'mt-0', 'status' => 'pending'])->and(Payment::query()->where('method', 'midtrans')->count())->toBe(1);
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Pending)->and($this->payment->details['midtrans'])->toMatchArray(['transaction' => 'mt-000000', 'status' => 'pending'])->and(Payment::query()->where('method', 'midtrans')->count())->toBe(1);
 });
 
 it('makes one payment of the second money, also when two messages about it are read at once', function () {
@@ -395,8 +395,8 @@ it('gives staff what a customer says they paid when Midtrans never knows it, and
 })->with([[['transaction_status' => 'settlement'], true], [['transaction_status' => 'PENDING'], true], [['transaction_status' => 'deny'], false], [['transaction_status' => ['settlement']], false], [[], false]]);
 
 it('finds what is only known by its own number when they come back with that', function () {
-    $this->midtrans->orders['hidden'] = ['transaction_id' => 'mt-9', 'order_id' => $this->payment->reference, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'transaction_status' => 'SETTLEMENT', 'status_code' => '200'];
-    $this->actingAs($this->olga, 'account')->get("/app/invoices/{$this->invoice->id}/midtrans?transaction_id=mt-9")->assertSessionHas('success');
+    $this->midtrans->orders['hidden'] = ['transaction_id' => 'mt-000009', 'order_id' => $this->payment->reference, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'transaction_status' => 'SETTLEMENT', 'status_code' => '200'];
+    $this->actingAs($this->olga, 'account')->get("/app/invoices/{$this->invoice->id}/midtrans?transaction_id=mt-000009")->assertSessionHas('success');
     expect($this->payment->refresh()->status)->toBe(PaymentStatus::Paid);
 });
 

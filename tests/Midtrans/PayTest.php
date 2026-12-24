@@ -45,7 +45,7 @@ it('sends them to a page of Midtrans with the exact amount, and tells it whom to
     $url = ($this->pay)();
     $payment = ($this->last)();
 
-    expect($url)->toBe('https://app.sandbox.midtrans.com/snap/v4/redirection/token-1')->and($payment->reference)->toMatch('/\Akelas-kita-[0-9a-z]{26}\z/')
+    expect($url)->toBe('https://app.sandbox.midtrans.com/snap/v4/redirection/token-0001')->and($payment->reference)->toMatch('/\Akelas-kita-[0-9a-z]{26}\z/')
         ->and([$payment->amount, $payment->currency, $payment->status])->toBe([100_000, 'IDR', PaymentStatus::Pending]);
     [$request] = $this->midtrans->asked;
     expect($request['transaction_details'])->toBe(['order_id' => $payment->reference, 'gross_amount' => 100_000])
@@ -69,7 +69,7 @@ it('says nothing to the page but whether they can pay, and keeps no key', functi
             expect($text)->not->toContain($secret);
         }
     }
-    expect($said)->not->toContain('token-1')->and($said)->not->toContain(($this->last)()->reference);
+    expect($said)->not->toContain('token-0001')->and($said)->not->toContain(($this->last)()->reference);
 });
 
 it('gives the same page again, however often they open it', function () {
@@ -103,7 +103,7 @@ it('asks first what came of a page that is over, and only then makes another', f
         expect($new)->toBeNull()->and($second)->toBeNull()->and($first->status)->toBe(PaymentStatus::Paid)->and($this->invoice->refresh()->status)->toBe(InvoiceStatus::Paid);
     } else {
         expect($new)->not->toBe($old)->and($new)->toContain('token-')->and([$first->status, $second->status])->toBe([PaymentStatus::Failed, PaymentStatus::Pending])
-            ->and($this->midtrans->closed)->toBe(['token-1'])->and($first->check_at)->toBeNull();
+            ->and($this->midtrans->closed)->toBe(['token-0001'])->and($first->check_at)->toBeNull();
     }
 })->with(['never used' => [null, false], 'a virtual account that nobody paid' => ['pending', false], 'a card that was refused' => ['deny', false], 'paid, and we never heard' => ['settlement', true]]);
 
@@ -146,7 +146,7 @@ it('closes the page when they send a proof, and opens none while somebody looks 
     $status === null || $this->midtrans->is(($this->last)()->reference, $status);
     $this->post("{$this->url}/proof", ['proof' => picture()])->assertSessionHasNoErrors();
 
-    expect(($this->last)()->status)->toBe(PaymentStatus::Failed)->and($this->midtrans->closed)->toBe(['token-1'])->and(array_slice($this->midtrans->asked(), 1))->toBe($asked)
+    expect(($this->last)()->status)->toBe(PaymentStatus::Failed)->and($this->midtrans->closed)->toBe(['token-0001'])->and(array_slice($this->midtrans->asked(), 1))->toBe($asked)
         ->and(($this->props)()['midtrans'])->toBe(['offered' => false, 'state' => null])->and(($this->pay)())->toBeNull()->and(($this->rows)())->toHaveCount(1);
 })->with([
     'nothing chosen' => [null, ['POST /v2/ID/expire', 'POST /snap/v1/transactions/TOKEN/cancel', 'GET /v2/ID/status']],
@@ -164,7 +164,7 @@ it('counts what was paid on the page a moment before the proof, and leaves the p
 it('closes the page of an invoice that is replaced, made void, or paid in another way', function (Closure $do, InvoiceStatus $is) {
     ($this->pay)();
     $do($this);
-    expect($this->invoice->refresh()->status)->toBe($is)->and(($this->last)()->status)->toBe(PaymentStatus::Failed)->and(($this->last)()->check_at)->toBeNull()->and($this->midtrans->closed)->toBe(['token-1'])
+    expect($this->invoice->refresh()->status)->toBe($is)->and(($this->last)()->status)->toBe(PaymentStatus::Failed)->and(($this->last)()->check_at)->toBeNull()->and($this->midtrans->closed)->toBe(['token-0001'])
         ->and(($this->pay)())->toBeNull()->and(($this->props)()['midtrans'])->toBe(['offered' => false, 'state' => null]);
 })->with([
     'replaced' => [fn ($test) => Invoices::issue($test->olga->id, $test->invoice->product_id, Interval::Month), InvoiceStatus::Void],
@@ -192,7 +192,7 @@ it('hands out no page that was made for an invoice that was replaced meanwhile',
         Invoices::issue($this->olga->id, $this->invoice->product_id, Interval::Month);
     };
     expect(fn () => Midtrans::open($this->invoice, 'https://x.test'))->toThrow(ValidationException::class, 'not possible now')
-        ->and($this->midtrans->closed)->toBe(['token-1'])->and(($this->last)()->status)->toBe(PaymentStatus::Failed)->and(($this->last)()->check_at)->toBeNull();
+        ->and($this->midtrans->closed)->toBe(['token-0001'])->and(($this->last)()->status)->toBe(PaymentStatus::Failed)->and(($this->last)()->check_at)->toBeNull();
 });
 
 it('asks how it went when they come back, and believes nothing that the address says', function () {
@@ -250,7 +250,7 @@ it('is not offered when staff turn it off, and who has a page keeps it', functio
     $other = payment(user('Ben'))->invoice;
     $off();
     app()->forgetScopedInstances();
-    expect(($this->props)()['midtrans'])->toBe(['offered' => true, 'state' => 'open'])->and(($this->pay)())->toContain('token-1')->and(Midtrans::state($other)['offered'])->toBeFalse()
+    expect(($this->props)()['midtrans'])->toBe(['offered' => true, 'state' => 'open'])->and(($this->pay)())->toContain('token-0001')->and(Midtrans::state($other)['offered'])->toBeFalse()
         ->and(fn () => Midtrans::open($other, 'https://x.test'))->toThrow(ValidationException::class);
 
     $this->midtrans->is(($this->last)()->reference, 'settlement');
@@ -324,7 +324,7 @@ it('counts each press, also when the page can\'t be closed or is there already',
 
 it('sends them nowhere but to Midtrans', function (string $url, bool $isFine) {
     Http::swap(new HttpFactory);
-    Http::fake(['*' => Http::response(['token' => 'a', 'redirect_url' => $url], 201)]);
+    Http::fake(['*' => Http::response(['token' => 'token-0001', 'redirect_url' => $url], 201)]);
     $this->post("{$this->url}/midtrans", [], ['X-Inertia' => 'true'])->{$isFine ? 'assertSessionHasNoErrors' : 'assertSessionHasErrors'}('midtrans');
 })->with([
     ['https://app.sandbox.midtrans.com/snap/v4/redirection/a', true], ['https://app.midtrans.com/snap/v4/redirection/a', false], ['https://app.sandbox.midtrans.com.example.com/a', false],
@@ -333,7 +333,7 @@ it('sends them nowhere but to Midtrans', function (string $url, bool $isFine) {
 
 it('follows Midtrans to no other address, so the key stays with it', function () {
     Http::swap(new HttpFactory);
-    Http::fake(fn (Request $request) => str_contains($request->url(), 'example.com') ? Http::response(['token' => 'a', 'redirect_url' => 'https://app.sandbox.midtrans.com/a'], 201) : Http::response('', 307, ['Location' => 'https://example.com/elsewhere']));
+    Http::fake(fn (Request $request) => str_contains($request->url(), 'example.com') ? Http::response(['token' => 'token-0001', 'redirect_url' => 'https://app.sandbox.midtrans.com/a'], 201) : Http::response('', 307, ['Location' => 'https://example.com/elsewhere']));
     $this->post("{$this->url}/midtrans")->assertSessionHasErrors('midtrans');
     Http::assertSentCount(1);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'example.com'));

@@ -87,10 +87,10 @@ it('shows staff what Midtrans said, and nowhere the page to pay on', function ()
     $page = $this->get("/admin/saas/payments/{$this->payment->id}")->assertOk();
     $gateway = $this->payment->details['midtrans'];
     expect($page->content())->not->toContain($gateway['token'])->not->toContain('redirection');
-    $page->assertInertia(fn (Page $page) => $page->where('payment.method', 'midtrans')->where('payment.proof', null)->where('payment.midtrans', ['order' => $this->payment->reference, 'came' => false, 'wentBack' => false, 'back' => 0, 'unrecorded' => false, 'stuck' => false, 'ownMode' => true, 'sandbox' => true]));
+    $page->assertInertia(fn (Page $page) => $page->where('payment.method', 'midtrans')->where('payment.proof', null)->where('payment.midtrans', ['order' => $this->payment->reference, 'came' => false, 'wentBack' => false, 'back' => 0, 'unrecorded' => false, 'stuck' => false, 'replaces' => false, 'ownMode' => true, 'sandbox' => true]));
 
     $shown = ($this->shown)('settlement', ['payment_type' => 'qris']);
-    expect($shown['payment']['midtrans'])->toEqual(['order' => $this->payment->reference, 'came' => true, 'wentBack' => false, 'back' => 0, 'unrecorded' => false, 'stuck' => false, 'ownMode' => true, 'sandbox' => true, 'status' => 'settlement', 'type' => 'qris', 'transaction' => 'mt-0', 'amount' => '100000.00', 'currency' => 'IDR'])
+    expect($shown['payment']['midtrans'])->toEqual(['order' => $this->payment->reference, 'came' => true, 'wentBack' => false, 'back' => 0, 'unrecorded' => false, 'stuck' => false, 'replaces' => false, 'ownMode' => true, 'sandbox' => true, 'status' => 'settlement', 'type' => 'qris', 'transaction' => 'mt-000000', 'amount' => '100000.00', 'currency' => 'IDR'])
         ->and($shown['payment']['status'])->toBe('paid')->and($shown['payment']['left'])->toBe(100_000);
     $this->get('/admin/saas/payments')->assertInertia(fn (Page $page) => $page->where('payments.total', 1)->where('payments.rows.0.method', 'midtrans'));
     $this->get("/admin/saas/invoices/{$this->payment->invoice_id}")->assertInertia(fn (Page $page) => $page->where('payments.0.method', 'midtrans'));

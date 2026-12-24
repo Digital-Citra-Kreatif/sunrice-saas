@@ -86,7 +86,7 @@ final class PaymentsController
                 // Never where its page is: that is for who pays.
                 'midtrans' => $payment->method !== Midtrans::METHOD ? null : [
                     'order' => Midtrans::order($payment), 'came' => Midtrans::came($payment), 'wentBack' => Midtrans::wentBack($payment),
-                    'back' => Midtrans::back($payment), 'unrecorded' => Midtrans::isUnrecorded($payment), 'stuck' => Midtrans::isStuck($payment), 'ownMode' => Midtrans::isOwnMode($payment),
+                    'back' => Midtrans::back($payment), 'unrecorded' => Midtrans::isUnrecorded($payment), 'stuck' => Midtrans::isStuck($payment), 'ownMode' => Midtrans::isOwnMode($payment), 'replaces' => Midtrans::replaced($payment) !== null,
                     ...array_intersect_key($payment->details['midtrans'] ?? [], ['sandbox' => 1, 'status' => 1, 'type' => 1, 'transaction' => 1, 'amount' => 1, 'currency' => 1]),
                 ],
                 'proof' => match (true) {

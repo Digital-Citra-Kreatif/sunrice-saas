@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Page;
+use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
@@ -15,7 +16,9 @@ use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 use Workbench\App\Models\User;
@@ -101,3 +104,75 @@ it('says so when Midtrans doesn\'t work beside bank transfer, and holds nothing 
     config(['sunrice-saas.midtrans.server_key' => '']);
     expect(($this->notices)())->toContain('money that comes through it isn\'t noticed')->toContain('no server key')->and(Subscription::holds())->toBeFalse();
 });
+
+/** Olga has a plan of 90.000 a month until 10 February, and takes this one after it. */
+function choosesNext(string $currency, int $price = 5): Product
+{
+    $small = product(['sites' => 1], ['name' => 'Small', 'monthly_price' => $price, 'currency' => $currency]);
+    Subscriptions::next(User::query()->firstWhere('email', 'olga@example.com')->id, $small, Interval::Month);
+
+    return $small;
+}
+
+it('keeps nobody on a paid plan because of what they chose themselves', function (Closure $choose) {
+    $choose();
+    ($this->tick)('2027-02-05 09:00');
+    // What they have comes again, with an invoice and the usual days.
+    expect(Subscription::query()->sole())->next_product_id->toBeNull()->next_interval->toBeNull()->and($open = Invoice::query()->where('status', InvoiceStatus::Open)->sole())->total->toBe(90_000)->currency->toBe('IDR')
+        ->and(Activity::query()->get()->pluck('properties.note'))->toContain('Nobody can pay for what they chose for the next period.')->and($open->renews)->toBeTrue();
+    ($this->tick)('2027-02-11 00:05');
+    expect(($this->is)())->toBe([SubscriptionStatus::Grace, '2027-02-18']);
+    ($this->tick)('2027-02-19 00:05');
+    expect(($this->is)()[0])->toBe(SubscriptionStatus::Ended)->and(($this->notices)())->toBe('');
+})->with([
+    'chosen before the switch' => [fn () => choosesNext('USD')],
+    'the plan got another currency later' => [fn () => choosesNext('IDR')->forceFill(['currency' => 'USD'])->save()],
+]);
+
+it('gives the usual days to who was kept for that reason until now', function () {
+    choosesNext('USD');
+    $this->travelTo(Carbon::parse('2028-01-07 09:00', 'Asia/Jakarta'));
+    ($this->tick)('2028-01-07 09:00');
+    expect(($this->is)()[0])->toBe(SubscriptionStatus::Grace)->and(Subscription::query()->sole()->next_product_id)->toBeNull();
+    ($this->tick)('2028-01-14 09:00', '2028-01-15 00:05');
+    expect(($this->is)()[0])->toBe(SubscriptionStatus::Ended);
+});
+
+it('leaves what they chose when it can be paid, is free, or when nobody can pay for what they have either', function (Closure $choose, array $is) {
+    $product = $choose();
+    ($this->tick)('2027-02-05 09:00');
+    expect(Subscription::query()->sole()->next_product_id)->toBe($product->id);
+    ($this->tick)('2027-02-11 00:05', '2027-02-19 00:05');
+    expect([($this->is)()[0], Subscription::query()->sole()->product_id === $product->id])->toBe($is);
+})->with([
+    'the same currency' => [fn () => choosesNext('IDR'), [SubscriptionStatus::Ended, true]],
+    'free' => [fn () => choosesNext('USD', 0), [SubscriptionStatus::Active, true]],
+    'both in another currency' => [function (): Product {
+        $small = choosesNext('USD');
+        Product::query()->update(['currency' => 'USD']);
+
+        return $small;
+    }, [SubscriptionStatus::Active, false]],
+]);
+
+it('waits with that for as long as nobody can pay at all', function () {
+    choosesNext('USD');
+    config(['sunrice-saas.midtrans.server_key' => '']);
+    ($this->tick)('2027-02-05 09:00', '2027-02-11 00:05', '2027-03-11 00:05');
+    expect(($this->is)())->toBe([SubscriptionStatus::Active, '2027-02-10'])->and(Subscription::query()->sole()->next_product_id)->not->toBeNull();
+    config(['sunrice-saas.midtrans.server_key' => FakeMidtrans::KEY]);
+    ($this->tick)('2027-03-11 00:10');
+    expect(($this->is)())->toBe([SubscriptionStatus::Grace, '2027-03-18']);
+});
+
+it('offers nothing for the next period that nobody can pay', function (string $currency, bool $isOffered) {
+    app()->forgetScopedInstances();
+    Subscription::query()->sole()->forceFill(['includes' => ['sites' => 9]])->save();
+    $small = product(['sites' => 5], ['name' => 'Small', 'monthly_price' => 5, 'currency' => $currency]);
+    $free = product([], ['name' => 'Basic', 'monthly_price' => 0, 'currency' => $currency]);
+    $this->actingAs($olga = User::query()->firstWhere('email', 'olga@example.com'), 'account');
+    $options = collect($this->get('/app/plan')->viewData('page')['props']['products'])->mapWithKeys(fn (array $one): array => [$one['id'] => array_column($one['options'], 'what')]);
+    expect(in_array('next', $options[$small->id], true))->toBe($isOffered)->and($options[$free->id])->toContain('next');
+    $this->post('/app/plan/next', ['version' => Subscription::version(Subscription::query()->sole()), 'product' => $small->id, 'interval' => 'month']);
+    expect(Subscription::of($olga->id)->next_product_id)->toBe($isOffered ? $small->id : null);
+})->with([['USD', false], ['IDR', true]]);

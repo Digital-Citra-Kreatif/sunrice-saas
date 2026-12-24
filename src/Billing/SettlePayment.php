@@ -82,4 +82,38 @@ final class SettlePayment
 
         return $settled;
     }
+
+    /**
+     * Money that came a second time for an invoice, now that the first is
+     * gone: it takes that place. The plan goes on as it was, and is worth
+     * what it was. With the person locked.
+     *
+     * @param  Closure(Payment): mixed  $with  to write more on it
+     * @param  Closure(Payment): bool  $if  whether it is still as it was seen
+     * @return bool whether it did
+     */
+    public static function replace(int $payment, Closure $with, Closure $if): bool
+    {
+        return DB::transaction(function () use ($payment, $with, $if): bool {
+            $invoice = Invoice::query()->whereKey(Payment::query()->findOrFail($payment)->invoice_id)->lockForUpdate()->firstOrFail();
+            $payments = Payment::query()->where('invoice_id', $invoice->id)->orderBy('id')->lockForUpdate()->get()->each->setRelation('invoice', $invoice);
+            $second = $payments->findOrFail($payment);
+            $first = $if($second) ? Midtrans::replaced($second) : null;
+            if ($first === null) {
+                return false;
+            }
+            $first = $payments->findOrFail($first->id);
+            $invoice->forceFill(['worth' => $invoice->worth + Midtrans::taken($first)])->save();
+            if ($first->status === PaymentStatus::Paid) {
+                $first->forceFill(['refunded_amount' => $first->received(), 'status' => PaymentStatus::Refunded]);
+                Midtrans::recorded($first);
+                $first->save();
+            }
+            $with($second);
+            $second->forceFill(['status' => PaymentStatus::Paid, 'paid_at' => now()])->save();
+            DB::afterCommit(fn () => rescue(fn () => Notification::send((new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->findOrFail($invoice->user_id), new PaymentMail($second))));
+
+            return true;
+        }, 3);
+    }
 }

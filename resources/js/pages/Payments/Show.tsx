@@ -11,8 +11,9 @@ import { Refund, type Refundable } from './Refund';
 /**
  * What Midtrans said when it was last asked. `came`: whether the money is there. `wentBack`: all of it did, so there is nothing to approve.
  * `back`: how much went back, null when it didn't say. `unrecorded`: staff have yet to record that. `stuck`: Midtrans can't say what becomes of it.
+ * `replaces`: it came a second time for this invoice, and the first is gone, so it can take that place.
  */
-interface Gateway { order: string; came: boolean; wentBack: boolean; back: number | null; unrecorded: boolean; stuck: boolean; ownMode: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
+interface Gateway { order: string; came: boolean; wentBack: boolean; back: number | null; unrecorded: boolean; stuck: boolean; replaces: boolean; ownMode: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
 
 interface Props {
     payment: Refundable & { midtrans: Gateway | null; customer: string; account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
@@ -38,7 +39,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
     const waits = payment.status === 'review';
     const online = payment.midtrans;
     // Midtrans says whether the money is there, so staff only say what it is for, and only while the invoice can be paid.
-    const approves = waits && may.review && (online === null || (online.came && !online.wentBack && online.ownMode && invoice.status === 'open'));
+    const approves = waits && may.review && (online === null || online.replaces || (online.came && !online.wentBack && online.ownMode && invoice.status === 'open'));
     const rejects = waits && may.review && (online === null || online.stuck);
     const refunds = payment.left > 0 && may.refund;
 
@@ -52,7 +53,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                     <CardHeader>
                         <CardTitle>{waits && !online ? t('Is the money there?') : t('Payment')}</CardTitle>
                         {waits && !online && <CardDescription>{t('Look in your bank for this amount. A proof alone shows no money.')}</CardDescription>}
-                        {waits && online?.came && !online.wentBack && <CardDescription>{invoice.status === 'open' && online.ownMode ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
+                        {waits && online?.came && !online.wentBack && <CardDescription>{online.replaces ? t('This invoice was paid twice, and the first payment went back. Approve this one in its place, or give it back.') : invoice.status === 'open' && online.ownMode ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Facts facts={[
@@ -66,7 +67,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                             ...(invoice.end ? [[t('Paid until'), day(invoice.end)] as [string, string]] : []),
                         ]} />
                         {payment.message && <Field id="said" label={t('What we told the customer')}><p id="said" className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p></Field>}
-                        {waits && has && (
+                        {waits && has && !online?.replaces && (
                             <Warning>
                                 {has.status === 'grace'
                                     ? has.held ? t('The period of :plan is over, and they keep it while this waits. The new period follows on that one.', { plan: has.name }) : t('The period of :plan is over, and they keep it until :day. The new period follows on that one.', { plan: has.name, day: day(has.end ?? '') })
@@ -103,7 +104,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                         </Field>
                     )}
                     send={(options) => router.post(`${url}/${choice}`, { note }, options)}>
-                    {choice === 'approve' ? t(':customer gets :plan. This can\'t be undone here.', { customer: customer.name, plan: payment.plan }) : online ? t('Only when you are sure that nothing was paid. :customer can pay in another way then.', { customer: customer.name }) : t(':customer can send another proof. This one is deleted.', { customer: customer.name })}
+                    {choice === 'approve' && online?.replaces ? t('This payment takes the place of the one that went back. The plan of :customer stays as it is.', { customer: customer.name }) : choice === 'approve' ? t(':customer gets :plan. This can\'t be undone here.', { customer: customer.name, plan: payment.plan }) : online ? t('Only when you are sure that nothing was paid. :customer can pay in another way then.', { customer: customer.name }) : t(':customer can send another proof. This one is deleted.', { customer: customer.name })}
                 </Confirm>
             )}
         </div>

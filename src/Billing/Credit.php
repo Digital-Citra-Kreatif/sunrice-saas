@@ -81,6 +81,43 @@ final class Credit
     }
 
     /**
+     * Money of an invoice went back after it was given as credit. So the
+     * invoices that got it are worth so much less, and give so much less to
+     * those after them. Each is noted as it was when it was given, so what
+     * was taken once isn't there to be taken again.
+     */
+    public static function take(Invoice $from, int $money): void
+    {
+        $theirs = Invoice::query()->where('user_id', $from->user_id)->where('status', InvoiceStatus::Paid)->whereNotNull('credits')->orderByDesc('id')->lockForUpdate()->get();
+        foreach ($theirs as $to) {
+            $taken = min($money, $to->credits[$from->id] ?? 0);
+            if ($taken <= 0) {
+                continue;
+            }
+            $money -= $taken;
+            $kept = self::kept($to);
+            $credits = array_filter(array_replace($to->credits ?? [], [$from->id => ($to->credits[$from->id] ?? 0) - $taken]));
+            $to->forceFill(['credits' => $credits === [] ? null : $credits, 'worth' => max(0, $to->worth - self::price($to, $taken))])->save();
+            $from->forceFill(['credited' => $from->credited - $taken])->save();
+            $taken > $kept && self::take($to, $taken - $kept);
+        }
+    }
+
+    /** How much of what an invoice brought in, in money and in credit, neither went back nor went on to another one. */
+    public static function kept(Invoice $invoice): int
+    {
+        $paid = Payment::query()->where('invoice_id', $invoice->id)->whereNotNull('paid_at')->get();
+
+        return max(0, $paid->sum(fn (Payment $payment): int => $payment->received() - $payment->refunded_amount) + array_sum($invoice->credits ?? []) - $invoice->credited);
+    }
+
+    /** What so much money is, as the price of this invoice counts it. Up: nobody gets more than was paid. */
+    public static function price(Invoice $invoice, int $money): int
+    {
+        return (int) ceil($money * 10_000 / self::gross($invoice->tax_rate, $invoice->tax_included));
+    }
+
+    /**
      * The other way round, for one whose plan is over: when all of its money
      * went back, nothing was bought with its credit. So that is money of the
      * invoices it came from again, and can go back too. One of those can have
@@ -90,7 +127,8 @@ final class Credit
     {
         $to = Invoice::query()->whereKey($invoice)->lockForUpdate()->firstOrFail();
         // Not one that nobody approved: that was never the money for it.
-        if (Payment::query()->where('invoice_id', $invoice)->whereNotNull('paid_at')->where('status', PaymentStatus::Refunded)->doesntExist()) {
+        $paid = Payment::query()->where('invoice_id', $invoice)->whereNotNull('paid_at')->pluck('status');
+        if (! $paid->contains(PaymentStatus::Refunded) || $paid->contains(PaymentStatus::Paid)) { // There are two when one took the place of the other.
             return;
         }
         $credits = $to->credits ?? [];

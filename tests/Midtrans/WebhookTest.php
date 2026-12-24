@@ -171,10 +171,10 @@ it('gives no plan for a cancelled payment when an older answer arrives late, and
 })->with([['capture', ['fraud_status' => 'accept']], ['settlement', []], ['capture', ['fraud_status' => 'challenge']], ['pending', []]]);
 
 it('keeps money that came when an earlier transaction of the same order is cancelled or given back', function (string $status, array $more, PaymentStatus $is) {
-    ($this->says)('capture', ['fraud_status' => 'challenge', 'transaction_id' => 'first'])->assertOk();
-    ($this->says)('settlement', ['transaction_id' => 'second', ...$more])->assertOk();
+    ($this->says)('capture', ['fraud_status' => 'challenge', 'transaction_id' => 'the-first'])->assertOk();
+    ($this->says)('settlement', ['transaction_id' => 'the-second', ...$more])->assertOk();
     $before = $this->payment->refresh()->toArray();
-    ($this->says)($status, ['transaction_id' => 'first'])->assertOk();
+    ($this->says)($status, ['transaction_id' => 'the-first'])->assertOk();
     expect($this->payment->refresh()->toArray())->toBe($before)->and($this->payment->status)->toBe($is)->and(Refund::left($this->payment))->toBeGreaterThan(0);
 })->with(['cancel', 'refund', 'chargeback'])->with(['for staff' => [['gross_amount' => '99000.00'], PaymentStatus::Review], 'settled' => [[], PaymentStatus::Paid]]);
 
@@ -347,13 +347,13 @@ it('asks Midtrans to send it again when it can\'t be asked now, or this app isn\
 ]);
 
 it('finds a payment that Midtrans only knows by its own number, and none of another order', function () {
-    $this->midtrans->orders['hidden'] = ['transaction_id' => 'mt-9', 'order_id' => $this->reference, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'transaction_status' => 'settlement', 'status_code' => '200'];
+    $this->midtrans->orders['hidden'] = ['transaction_id' => 'mt-000009', 'order_id' => $this->reference, 'gross_amount' => '100000.00', 'currency' => 'IDR', 'transaction_status' => 'settlement', 'status_code' => '200'];
     $message = $this->midtrans->message($this->reference);
-    $this->midtrans->orders['other'] = ['transaction_id' => 'mt-8', 'order_id' => 'other'] + $this->midtrans->orders['hidden'];
-    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-8'] + $message)->assertStatus(503);
+    $this->midtrans->orders['other'] = ['transaction_id' => 'mt-000008', 'order_id' => 'other'] + $this->midtrans->orders['hidden'];
+    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-000008'] + $message)->assertOk();
     expect(($this->is)()[0])->toBe(PaymentStatus::Pending);
 
-    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-9'] + $message)->assertOk();
+    $this->postJson('/saas/midtrans', ['transaction_id' => 'mt-000009'] + $message)->assertOk();
     expect(($this->is)()[0])->toBe(PaymentStatus::Paid);
 });
 

@@ -161,6 +161,26 @@ final class Subscriptions
     }
 
     /**
+     * What they chose for the next period can't be paid, and what they have
+     * can: then that comes again. See Subscription::scopeLapses().
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Changed  $changed
+     */
+    public static function lapse(mixed $user, ?Closure $changed = null): void
+    {
+        self::change($user, function (Subscription $plan): bool {
+            if (! $plan->exists || ! Subscription::query()->whereKey($plan->id)->lapses()->exists()) {
+                return false; // They chose something else meanwhile.
+            }
+            Invoices::withdraw($plan->user_id);
+            $plan->forceFill(['next_product_id' => null, 'next_interval' => null]);
+
+            return true;
+        }, $changed);
+    }
+
+    /**
      * Another end for what they have now: of the grace that is running, else
      * of the period or trial.
      *

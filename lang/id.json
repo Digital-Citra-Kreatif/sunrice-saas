@@ -859,5 +859,8 @@
     "The customer keeps the plan until you decide. Record how much went back on the page of the payment: until then they get no credit for it.": "Paket pelanggan tetap ada sampai Anda memutuskan. Catat jumlah yang kembali di halaman pembayarannya: sebelum itu pelanggan tidak mendapat potongan dari uang ini.",
     "Your app has no customer area now. Record it when that is on again, under Payments.": "Aplikasi Anda sekarang tidak punya area pelanggan. Catat di menu Pembayaran kalau area itu sudah aktif lagi.",
     "Look at Midtrans for :number": "Periksa Midtrans untuk :number",
-    "Midtrans says something about the payment of this invoice that we don't know. Look for order :order in Midtrans. If money went back, record it on the page of the payment.": "Midtrans mengatakan sesuatu tentang pembayaran invoice ini yang tidak kami kenal. Cari pesanan :order di Midtrans. Kalau ada uang yang kembali, catat di halaman pembayarannya."
+    "Midtrans says something about the payment of this invoice that we don't know. Look for order :order in Midtrans. If money went back, record it on the page of the payment.": "Midtrans mengatakan sesuatu tentang pembayaran invoice ini yang tidak kami kenal. Cari pesanan :order di Midtrans. Kalau ada uang yang kembali, catat di halaman pembayarannya.",
+    "This invoice was paid twice, and the first payment went back. Approve this one in its place, or give it back.": "Invoice ini dibayar dua kali, dan pembayaran pertama sudah kembali. Setujui yang ini sebagai gantinya, atau kembalikan dananya.",
+    "This payment takes the place of the one that went back. The plan of :customer stays as it is.": "Pembayaran ini menggantikan yang sudah kembali. Paket :customer tetap seperti sekarang.",
+    "They bought the plan they have now with credit from this payment.": "Paket pelanggan sekarang dibeli dengan sisa nilai dari pembayaran ini."
 }
