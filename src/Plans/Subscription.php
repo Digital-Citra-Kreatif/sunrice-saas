@@ -27,6 +27,7 @@ use Sunrice\Saas\Calendar;
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $trialed_at
  * @property CarbonImmutable|null $paused_at
+ * @property CarbonImmutable|null $extended_at when they got days because an end was noticed late: once, until a new period
  * @property int|null $next_product_id what the next period is of, when that is something else
  * @property Interval|null $next_interval
  * @property Carbon|null $updated_at
@@ -40,7 +41,7 @@ final class Subscription extends Model
     protected $casts = [
         'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer',
         'interval' => Interval::class, 'next_interval' => Interval::class, 'status' => SubscriptionStatus::class, 'includes' => 'array',
-        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class,
+        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class,
     ];
 
     /**

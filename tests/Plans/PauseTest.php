@@ -328,7 +328,7 @@ it('holds nobody up when it fails for one, says so, and does that one the next t
     expect(($this->now)($ana)[1])->toBe('2027-03-02')->and(($this->now)($ben)[1])->toBe('2027-03-02');
 });
 
-it('ends nobody that day when only the config was changed, off and on', function (string $on) {
+it('ends nobody that day when only the config was changed, off and on, also with an empty cache', function (string $on) {
     $people = [
         'period' => ($this->customer)('Ana', ['ends_at' => ($this->end)('2027-02-20')]),
         'trial' => ($this->customer)('Ben', ['status' => 'trialing', 'ends_at' => ($this->end)('2027-01-24')]),
@@ -338,6 +338,7 @@ it('ends nobody that day when only the config was changed, off and on', function
     ($this->at)('2027-01-12 12:00');
     ($this->turn)(false);
     ($this->at)($on);
+    cache()->flush();
     ($this->turn)(true);
     expect(array_map(fn (User $of): int => ($this->now)($of)[3], $people))->each->toBe(3);
     $this->artisan('saas:tick')->assertSuccessful();

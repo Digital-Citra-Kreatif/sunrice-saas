@@ -22,8 +22,8 @@
 - Days in single tenant count for nobody. After the switch `saas:off` pauses every plan and limit with an end date, and
   `saas:on` moves those dates by the days between. `saas:off --since=2027-01-31` says when it was, if you run it later.
   Until `saas:on` has run, nothing that was paused ends, and staff read that on the dashboard.
-- What ended more than an hour before `saas:tick` ran gets days of grace from then, at least one, also a trial or a
-  cancelled plan: turning the setting off and on without the commands ends nobody that day.
+- What ended more than an hour before `saas:tick` ran gets days of grace from then, at least one and once until a new
+  period, also a trial or a cancelled plan: turning the setting off and on without the commands ends nobody that day.
 - The base for plans: products, and one subscription for each person who owns workspaces. What a plan includes is copied
   when a period starts, so editing a product changes nobody's limits until their next period. `Saas::for($owner)` goes by
   what staff gave that person, then the plan, then what everyone has. Customers can't pay for one yet: staff give it.
