@@ -2,7 +2,7 @@
 
 Workspaces for SaaS products built on Sunrice: customers with their own panel, the people they invite, limits on what they may have, and the staff screens to look after it.
 
-**Status: 0.2 has workspaces, limits and plans.** Staff give paid plans by hand. Invoices and paying by bank transfer are ready for the next version: see the changelog.
+**Status: 0.3 has workspaces, limits, plans, invoices and payment by bank transfer.** Next: paying through Midtrans, then support tickets.
 
 - [SPEC.md](SPEC.md): what it does and why. Page one is a plain summary; the last section lists the decisions.
 - [PLAN.md](PLAN.md): the build order, one PR per item.
