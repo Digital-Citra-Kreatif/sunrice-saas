@@ -29,7 +29,7 @@ export function Invoices({ mayMake, ...props }: Props) {
                                         <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link>
                                         <div className="saas:text-muted-foreground">{forWhat(invoice)} · {money(invoice.total, invoice.currency)} · {day(invoice.issued)}</div>
                                     </div>
-                                    <InvoiceState status={invoice.status} />
+                                    <InvoiceState state={invoice.state} />
                                 </li>
                             ))}
                         </ul>

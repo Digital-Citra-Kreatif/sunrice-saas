@@ -3,10 +3,15 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Page;
+use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Admin\Settings\BrandingSettings;
 use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\SettlePayment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Workspaces\Role;
 
@@ -45,7 +50,7 @@ it('lists their own, the newest first', function () {
     [$first, $second] = [invoice($this->olga, 50_000), invoice($this->olga)];
     invoice(user('Ben'));
     ($this->as)($this->olga)->get('/app/invoices')->assertInertia(fn (Page $page) => $page->component('Saas/MyInvoices/Index')->has('invoices.rows', 2)
-        ->where('invoices.rows.0', ['id' => $second->id, 'number' => 'INV/2027/0002', 'status' => 'open', 'plan' => 'Studio', 'interval' => 'month', 'total' => 111_000, 'currency' => 'IDR', 'issued' => '2027-05-10', 'due' => '2027-05-17'])
+        ->where('invoices.rows.0', ['id' => $second->id, 'number' => 'INV/2027/0002', 'status' => 'open', 'state' => 'open', 'plan' => 'Studio', 'interval' => 'month', 'total' => 111_000, 'currency' => 'IDR', 'issued' => '2027-05-10', 'due' => '2027-05-17'])
         ->where('invoices.rows.1.status', 'void')->where('invoices.rows.1.id', $first->id)->where('url', url('/app/invoices')));
 });
 
@@ -62,8 +67,8 @@ it('is a page of its own to print, in the language of who reads it', function (s
     preg_match("/'nonce-([^']+)'/", (string) $page->headers->get('Content-Security-Policy'), $nonce);
     expect(substr_count($page->getContent(), 'nonce="'.($nonce[1] ?? 'none').'"'))->toBe(2);
 })->with([
-    'English' => ['en', ['To be paid', '10 May 2027', '17 May 2027', 'Studio, for a month', 'Tax 11%', "IDR\u{A0}99,999", "IDR\u{A0}110,999"]],
-    'Indonesian' => ['id', ['Belum dibayar', '10 Mei 2027', '17 Mei 2027', 'Studio, untuk satu bulan', 'Pajak 11%', "Rp\u{A0}99.999", "Rp\u{A0}110.999"]],
+    'English' => ['en', ['Amount due', 'Unpaid', 'Billed to', '10 May 2027', '17 May 2027', 'Studio', '1 month', 'Subtotal', 'Tax 11%', "IDR\u{A0}99,999", "IDR\u{A0}110,999"]],
+    'Indonesian' => ['id', ['Belum dibayar', '10 Mei 2027', 'Jatuh tempo', '17 Mei 2027', 'Studio', '1 bulan', 'Ditagihkan kepada', 'Subtotal', 'Pajak 11%', "Rp\u{A0}99.999", "Rp\u{A0}110.999"]],
 ]);
 
 it('shows what is in the copies, as text', function () {
@@ -77,12 +82,12 @@ it('says what is in the price, when it was paid, and for which period', function
     billing(['taxRate' => 1100, 'taxIncluded' => true]);
     $invoice = invoice($this->olga);
     $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => now()->addDay(), 'period_start' => now(), 'period_end' => now()->addMonth()])->save();
-    ($this->as)($this->olga)->get("/app/invoices/{$invoice->id}/print")->assertSee('Tax 11%, in the price')->assertSee("IDR\u{A0}9,910")->assertSee('11 May 2027')->assertSee('10 May 2027 – 10 June 2027')->assertDontSee('To be paid');
+    ($this->as)($this->olga)->get("/app/invoices/{$invoice->id}/print")->assertSee('Tax 11% (included)')->assertSee("IDR\u{A0}9,910")->assertSee('11 May 2027')->assertSee('10 May 2027 – 10 June 2027')->assertDontSee('Amount due');
 });
 
 it('has no line about tax without tax', function () {
     billing(['taxRate' => 0]);
-    ($this->as)($this->olga)->get('/app/invoices/'.invoice($this->olga)->id.'/print')->assertOk()->assertDontSee('Without tax')->assertDontSee('Tax 0');
+    ($this->as)($this->olga)->get('/app/invoices/'.invoice($this->olga)->id.'/print')->assertOk()->assertDontSee('Subtotal')->assertDontSee('Tax 0');
 });
 
 it('is not there for anybody else, whatever they try', function () {
@@ -138,4 +143,52 @@ it('is where the app wants it, or nowhere', function () {
     $this->deploy(multiTenant: true);
     ($this->as)($this->olga)->get('/app/invoices')->assertNotFound();
     expect(($this->menu)())->not->toContain('Invoices')->toContain('Plan');
+});
+
+it('says on the paper how to pay it, for as long as that is what to do', function () {
+    $payment = payment($this->olga);
+    $url = "/app/invoices/{$payment->invoice_id}/print";
+    billing(['bankName' => 'Another bank', 'bankNumber' => '999']);
+    // The account they were told, not the one of now.
+    ($this->as)($this->olga)->get($url)->assertSee('How to pay')->assertSee('Bank Contoh')->assertSee('000-111-222')->assertDontSee('Another bank');
+
+    $this->travelTo(now()->addDays(8));
+    $this->get($url)->assertSee('Overdue')->assertSee('000-111-222');
+    $this->get('/app/invoices')->assertInertia(fn (Page $page) => $page->where('invoices.rows.0.state', 'overdue')->where('invoices.rows.0.status', 'open'));
+
+    // Whose payment waits for us is not late, and shouldn't pay again.
+    Transfers::submit($payment->invoice, picture());
+    $this->get($url)->assertSee('In review')->assertSee('Do not pay it again.')->assertDontSee('Overdue')->assertDontSee('000-111-222');
+    $this->get('/app/invoices')->assertInertia(fn (Page $page) => $page->where('invoices.rows.0.state', 'review'));
+
+    SettlePayment::run($payment->id);
+    $payment->refresh()->forceFill(['refunded_amount' => 50_000])->save();
+    $this->get($url)->assertSee('Paid on')->assertSee('Bank transfer')->assertSee('Refunded')->assertSee("IDR\u{A0}50,000")->assertDontSee('000-111-222')->assertDontSee('Amount due');
+});
+
+it('can\'t be mistaken for one to pay when it is void', function () {
+    $void = payment($this->olga)->invoice;
+    payment($this->olga);
+    ($this->as)($this->olga)->get("/app/invoices/{$void->id}/print")->assertSee('Void')->assertSee('This invoice is no longer valid. Do not pay it.')
+        ->assertDontSee('000-111-222')->assertDontSee('How to pay')->assertDontSee('Due date')->assertDontSee('Amount due');
+});
+
+it('has the logo of Settings → Branding on top as it is now, and never one of another host', function () {
+    $invoice = invoice($this->olga);
+    $url = "/app/invoices/{$invoice->id}/print";
+    ($this->as)($this->olga)->get($url)->assertDontSee('<img', false);
+    $logo = Media::query()->forceCreate(['disk' => 'public', 'path' => 'logo.svg', 'filename' => 'logo.svg', 'mime_type' => 'image/svg+xml', 'size' => 1, 'sizes' => []]);
+    app(BrandingSettings::class)->fill(['logo' => $logo->id])->save();
+    config(['filesystems.disks.public.url' => url('/storage')]);
+    $this->get($url)->assertSee('src="'.url('/storage/logo.svg'), false);
+    config(['filesystems.disks.public.url' => 'https://cdn.example.com']);
+    Storage::forgetDisk('public');
+    $this->get($url)->assertOk()->assertDontSee('<img', false)->assertDontSee('cdn.example.com');
+});
+
+it('says on their page what it is made of', function () {
+    ($this->as)($this->olga)->get('/app/invoices/'.invoice($this->olga)->id)->assertInertia(fn (Page $page) => $page
+        ->where('invoice.lines', [['name' => 'Studio', 'interval' => 'month', 'amount' => 100_000]])->where('invoice.subtotal', 100_000)
+        ->where('invoice.tax', 11_000)->where('invoice.percent', '11%')->where('invoice.taxIncluded', false)->where('invoice.total', 111_000)
+        ->missing('invoice.credited')->missing('invoice.voided'));
 });

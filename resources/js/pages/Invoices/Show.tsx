@@ -4,12 +4,12 @@ import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Confirm } from '../../confirm';
 import { day, Reason } from '../../form';
-import { Attempts, Facts, forWhat, InvoiceState, PrintButton, Whose, type Attempt, type Customer, type Invoice } from '../../invoices';
+import { Attempts, Facts, forWhat, InvoiceState, PrintButton, Sums, Whose, type Attempt, type Customer, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 
 interface Props {
     /** `credited`: how much of it was taken off a later invoice. */
-    invoice: Invoice & { start: string | null; end: string | null; renews: boolean; credit: number; credited: number; paid: string | null; voided: string | null };
+    invoice: Invoice & Parts & { credited: number; paid: string | null; voided: string | null };
     customer: Customer;
     payments: Attempt[];
     may: { customers: boolean; payments: boolean; void: boolean };
@@ -30,20 +30,18 @@ export default function InvoicesShow({ invoice, customer, payments, may }: Props
             <div className="saas:grid saas:items-start saas:gap-6 saas:lg:grid-cols-2">
                 <Card>
                     <CardHeader><CardTitle>{t('Invoice')}</CardTitle></CardHeader>
-                    <CardContent>
+                    <CardContent className="saas:grid saas:gap-6">
                         <Facts facts={[
-                            [t('State'), <InvoiceState status={invoice.status} />],
-                            [t('Total'), money(invoice.total, invoice.currency)],
+                            [t('Status'), <InvoiceState state={invoice.state} />],
                             [t('Customer'), <Whose customer={customer} link={may.customers} />],
-                            [t('Date'), day(invoice.issued)],
-                            ...line(invoice.status === 'open', t('To be paid by'), day(invoice.due)),
+                            [t('Invoice date'), day(invoice.issued)],
+                            [t('Due date'), day(invoice.due)],
                             ...line(invoice.paid, t('Paid on'), day(invoice.paid ?? '')),
-                            ...line(invoice.voided, t('No longer valid since'), day(invoice.voided ?? '')),
-                            ...line(invoice.start && invoice.end, t('Period'), `${day(invoice.start ?? '')} – ${day(invoice.end ?? '')}`),
+                            ...line(invoice.voided, t('Void since'), day(invoice.voided ?? '')),
                             ...line(invoice.status === 'paid' && !invoice.end, t('Period'), t('After the one they have')),
-                            ...line(invoice.credit, t('Taken off for days not used'), money(invoice.credit, invoice.currency)),
-                            ...line(invoice.credited, t('Taken off a later invoice'), money(invoice.credited, invoice.currency)),
+                            ...line(invoice.credited, t('Credited to a later invoice'), money(invoice.credited, invoice.currency)),
                         ]} />
+                        <div className="saas:border-t saas:border-border saas:pt-6"><Sums invoice={invoice} /></div>
                     </CardContent>
                     {may.void && <CardFooter><Button variant="outline" onClick={() => setVoiding(true)}>{t('Make it void')}</Button></CardFooter>}
                 </Card>

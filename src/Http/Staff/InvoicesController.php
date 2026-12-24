@@ -50,7 +50,7 @@ final class InvoicesController
             'invoices' => Listing::of($invoices, function (Collection $page): array {
                 $customers = Words::customers($page);
 
-                return $page->map(fn (Invoice $invoice): array => [...Paper::row($invoice), 'customer' => $customers[$invoice->id]])->values()->all();
+                return array_map(fn (array $row): array => [...$row, 'customer' => $customers[$row['id']]], Paper::rows($page));
             }),
             'may' => ['customers' => StaffPermission::ViewCustomers->isFor($staff)],
         ]);
@@ -68,7 +68,7 @@ final class InvoicesController
 
         return Inertia::render('Saas/Invoices/Show', [
             'invoice' => [
-                ...Paper::row($invoice), 'start' => $day($invoice->period_start), 'end' => $day($invoice->period_end), 'renews' => $invoice->renews, 'credit' => $invoice->credit, 'credited' => $invoice->credited,
+                ...Paper::row($invoice), ...Paper::parts($invoice), 'credited' => $invoice->credited,
                 'paid' => $day($invoice->paid_at), 'voided' => $day($invoice->voided_at),
             ],
             'customer' => Words::customers(collect([$invoice]))[$invoice->id],

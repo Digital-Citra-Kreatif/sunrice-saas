@@ -54,7 +54,7 @@ it('takes the days that were paid and are left off the price, as a line of its o
     $invoice = ($this->order)($this->studio);
     expect([$invoice->credit, $invoice->subtotal, $invoice->total])->toBe([20_000, 70_000, 70_000])
         ->and($invoice->lines)->toEqual([['name' => 'Studio', 'interval' => 'month', 'amount' => 90_000], ['name' => 'INV/2027/0001', 'interval' => 'credit', 'amount' => -20_000]])
-        ->and(Paper::of($invoice)->getContent())->toContain('Days you paid with INV/2027/0001 and will not use', Paper::money(-20_000, 'IDR'));
+        ->and(Paper::of($invoice)->getContent())->toContain('Credit for unused days', 'From invoice INV/2027/0001', Paper::money(-20_000, 'IDR'));
     expect(($this->plan)()->product_id)->toBe($this->small->id);
 
     ($this->pay)($invoice);

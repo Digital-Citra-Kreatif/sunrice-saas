@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Invoices look new**, on paper and on the pages of customers and staff. Amount, due date and state come first, then what the invoice is made of and how to pay.
+  The paper has the logo of Settings → Branding, or your name when there is none or when it is on another host. An old invoice shows the logo of today;
+  its names, addresses and amounts stay as they were issued.
+- An invoice that can be paid says how on the paper too, with your bank account. One that is paid says when and how, and what was refunded. One that is void can't be mistaken for one to pay.
+- Customers and staff read the same words everywhere: Unpaid, Overdue, In review, Paid, Void.
+- **All Indonesian texts are rewritten**, to read as written in Indonesian. Do you override some in your app? The keys are the same, except those of invoices.
+- Amounts, states, routes and stored data are the same. There is nothing to migrate.
 - **For packages that build on this one**, four things are public now: `Saas::isCustomer($user)`, whether somebody may be a customer now;
   `Saas::for($owner)->planName()`, the name of their plan; `Sunrice\Saas\Support\PrivateFiles`, to keep and send files of customers as proofs of payment are;
   and `Sunrice\Saas\Mail\CustomerMail`, to extend for mails of your own. See "In your own code" in the README. Nothing changes for apps.

@@ -634,7 +634,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 
 So the three always add up, and a total is never something else than what was asked. A price of 99,999 with 11% is 110,999 when it is added (10,999.89 becomes 11,000), and when it is included the tax in it is 9,910 (9,909.81).
 
-**Who is on it.** The customer is the name and address of the account, or what they fill in as the one it is made out to. The seller is what the Billing page says. Both are copied, with the plan and the amounts. The printed page shows the copies only, so a new name, price or address changes no invoice that was issued.
+**Who is on it.** The customer is the name and address of the account, or what they fill in as the one it is made out to. The seller is what the Billing page says. Both are copied, with the plan and the amounts. The printed page takes them from the copies only, so a new name, price or address changes no invoice that was issued. Section 11.2 says what it shows as it is now.
 
 **How credit is counted.** Of the running period: what it has cost × days left ÷ days of the period, in whole numbers, down. Of a period that was paid early: all of it.
 
@@ -1235,7 +1235,13 @@ Added by the package's customer panel provider. The app adds its entity resource
 
 **The page Invoices** is about a person too. An invoice of somebody else is not found, whoever asks and whatever id or number they try, and the answer is that of one that doesn't exist. An app moves the page with `$invoicesPage`, or leaves it out with null: then nothing can be bought either. Each has a page of its own with what there is to pay, the account, the proof, and what happens next. The proof is shown to them and to staff with `saas.payments.view`.
 
-**The printed page** stands on its own, without the panel around it, and is the same for the customer and for staff. It is made from the copies in the invoice, in the language of who reads it, for A4 and for a phone. No browser or proxy may keep it (`no-store`).
+**The printed page** stands on its own, without the panel around it, and is the same for the customer and for staff. It is made from the copies in the invoice, in the language of who reads it, for A4 and for a phone. No browser or proxy may keep it (`no-store`). Amount, due date and state come first: unpaid, overdue, in review while a payment waits, paid or void. In review there is no due date and no way to pay, also on the page of the customer, whether that is a proof, money that came through Midtrans, a doubted card, or a payment they say they made and Midtrans can't find.
+
+Three things on it are no copies and are as they are now, also on an old invoice:
+
+- *The logo* of Settings → Branding. The copy has the seller's name, and that never changes. Without a logo, or with one on another host, the name is there instead: the page asks no other host for anything.
+- *How to pay*, only while it can be paid. The account is the one that the customer's own page shows, and Midtrans is named while it is offered.
+- *What happened to it:* when and how it was paid, what was refunded, or since when it is void.
 
 Staff who use the staff panel as somebody else are not signed in to the customer panel by that. When such a session signs in there too, it sees the page and changes nothing: staff change a plan on the page of the customer, with a permission, a reason and their own name in the log.
 

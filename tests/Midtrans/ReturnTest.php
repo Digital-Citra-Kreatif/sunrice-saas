@@ -10,6 +10,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
+use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Customer\OwnInvoices;
@@ -119,7 +120,7 @@ it('takes no answer about another try for one about what they say they paid', fu
     ($this->back)($this->paid);
     $this->midtrans->is($this->payment->reference, 'expire', ['transaction_id' => 'mt-another']);
     ($this->follow)(60 * 25);
-    expect(($this->waits)())->toBe([PaymentStatus::Review, 1]);
+    expect(($this->waits)())->toBe([PaymentStatus::Review, 1])->and(Paper::row($this->invoice->refresh())['state'])->toBe('review');
 });
 
 it('asks nobody to look when they say so too late, or after staff decided', function () {

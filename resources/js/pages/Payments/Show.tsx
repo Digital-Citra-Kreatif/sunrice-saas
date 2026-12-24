@@ -57,13 +57,13 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Facts facts={[
-                            [t('State'), <PaymentState method={payment.method} status={payment.status} />],
+                            [t('Status'), <PaymentState method={payment.method} status={payment.status} />],
                             [t('Amount'), amount],
-                            ...(payment.refunded > 0 ? [[t('Paid back'), money(payment.refunded, payment.currency)] as [string, string]] : []),
+                            ...(payment.refunded > 0 ? [[t('Refunded'), money(payment.refunded, payment.currency)] as [string, string]] : []),
                             ...(payment.account ? [[t('To the account'), `${payment.account.bank} ${payment.account.number}, ${payment.account.holder}`] as [string, string]] : []),
                             [t('Customer'), <>{may.customers ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name} ({customer.email})</>],
                             [t('Name on the invoice'), payment.customer],
-                            [t('Invoice'), <span className="saas:inline-flex saas:items-center saas:gap-2">{may.invoices ? <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link> : invoice.number}<InvoiceState status={invoice.status} /></span>],
+                            [t('Invoice'), <span className="saas:inline-flex saas:items-center saas:gap-2">{may.invoices ? <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link> : invoice.number}<InvoiceState state={invoice.state} /></span>],
                             ...(invoice.end ? [[t('Paid until'), day(invoice.end)] as [string, string]] : []),
                         ]} />
                         {payment.message && <Field id="said" label={t('What we told the customer')}><p id="said" className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p></Field>}
