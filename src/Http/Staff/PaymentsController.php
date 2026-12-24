@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Http\Staff;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -16,8 +17,10 @@ use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\ProofFiles;
+use Sunrice\Saas\Billing\Refund;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Http\Listing;
+use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
@@ -25,6 +28,7 @@ use Sunrice\Saas\Staff\Customers;
 use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Staff\StaffPermission;
 use Sunrice\Saas\Staff\Words;
+use Sunrice\Saas\Workspaces\Access;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -39,13 +43,13 @@ final class PaymentsController
         $staff = $request->user();
         StaffPermission::ViewPayments->require($staff);
         /** @var array{search?: string|null, status?: string|null} $query */
-        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'status' => ['nullable', 'in:pending,review,paid,failed']]);
+        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'status' => ['nullable', 'in:pending,review,paid,failed,refunded']]);
         $search = trim($query['search'] ?? '');
         $status = $query['status'] ?? null;
 
         $payments = Payment::query()->with('invoice')
             ->when($search !== '', fn (Builder $found) => $found->whereIn('invoice_id', Customers::searchInvoices(Invoice::query(), $search)->select('id')))
-            ->when($status !== null, fn (Builder $found) => $found->where('status', $status))
+            ->when($status !== null, fn (Builder $found) => $status === 'refunded' ? $found->where('refunded_amount', '>', 0) : $found->where('status', $status))
             // Who waits longest comes first, and of the others what is newest.
             ->orderByRaw('case when status = ? then 0 else 1 end', [PaymentStatus::Review->value])
             ->orderByRaw('case when status = ? then updated_at end', [PaymentStatus::Review->value])
@@ -69,7 +73,7 @@ final class PaymentsController
 
         return Inertia::render('Saas/Payments/Show', [
             'payment' => [
-                ...self::row($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
+                ...self::row($payment), 'left' => Refund::left($payment), 'has' => Refund::has($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
                 'proof' => match (true) {
                     $payment->proof_path === null => null,
                     ProofFiles::isPicture($payment) => 'picture',
@@ -78,9 +82,10 @@ final class PaymentsController
             ],
             'invoice' => [...Paper::row($invoice), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end), 'renews' => $invoice->renews],
             'customer' => ['id' => $invoice->user_id, ...Words::person($person)],
+            'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             // It is replaced when this is approved, so staff have to know of it.
             'has' => ! $has ? null : ['name' => Product::query()->find($plan->product_id)?->name, 'status' => $plan->status->value, 'end' => $plan->end() === null ? null : Calendar::day($plan->end())],
-            'may' => ['review' => StaffPermission::ReviewPayments->isFor($staff), 'invoices' => StaffPermission::ViewInvoices->isFor($staff), 'customers' => StaffPermission::ViewCustomers->isFor($staff)],
+            'may' => ['review' => StaffPermission::ReviewPayments->isFor($staff), 'refund' => StaffPermission::Refund->isFor($staff) && Access::id($staff) !== $invoice->user_id, 'invoices' => StaffPermission::ViewInvoices->isFor($staff), 'customers' => StaffPermission::ViewCustomers->isFor($staff)],
         ]);
     }
 
@@ -107,12 +112,27 @@ final class PaymentsController
         return back()->with('success', __('Rejected. The customer gets a mail with your note.'));
     }
 
-    /** @return array{id: int, invoice: string, customer: string, plan: string, interval: string, amount: int, currency: string, status: string, day: string} */
+    public function refund(Request $request, StaffChanges $changes, int $payment): RedirectResponse
+    {
+        StaffPermission::Refund->require($request->user());
+        $changes->refund($request->user(), Payment::query()->findOrFail($payment), $request->all());
+
+        return back()->with('success', __('Saved. The customer gets a mail.'));
+    }
+
+    public function refundImpact(Request $request, StaffChanges $changes, int $payment): JsonResponse
+    {
+        StaffPermission::Refund->require($request->user());
+
+        return response()->json($changes->refundImpact($request->user(), Payment::query()->findOrFail($payment), $request->all()));
+    }
+
+    /** @return array{id: int, invoice: string, customer: string, plan: string, interval: string, amount: int, currency: string, status: string, refunded: int, day: string} */
     private static function row(Payment $payment): array
     {
         return [
             'id' => $payment->id, 'invoice' => $payment->invoice->number, 'customer' => $payment->invoice->customer['name'], 'plan' => $payment->invoice->product['name'], 'interval' => $payment->invoice->interval->value,
-            'amount' => $payment->amount, 'currency' => $payment->currency, 'status' => $payment->status->value, 'day' => Calendar::day($payment->updated_at ?? now()),
+            'amount' => $payment->amount, 'currency' => $payment->currency, 'status' => $payment->status->value, 'refunded' => $payment->refunded_amount, 'day' => Calendar::day($payment->updated_at ?? now()),
         ];
     }
 }

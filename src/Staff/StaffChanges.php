@@ -23,11 +23,17 @@ use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceNumber;
+use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\ProofFiles;
+use Sunrice\Saas\Billing\Refund;
 use Sunrice\Saas\Billing\SettlePayment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
+use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
@@ -36,6 +42,7 @@ use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Limits\ReconcileOwners;
+use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
@@ -389,7 +396,7 @@ final class StaffChanges
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
             ]);
             if ($approve) {
-                SettlePayment::run($seen->id, $decide) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Reject the payment, and give the money back.')]);
+                SettlePayment::run($seen->id, $decide) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
             } else {
                 Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
                 $payment = $decide(Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail());
@@ -403,6 +410,140 @@ final class StaffChanges
             $this->log->record($approve ? 'approved' : 'rejected', 'payment', $seen->id, $seen->invoice->number, $note === '' ? 'The money is there.' : $note, [ // What they said yes to.
                 'status' => ['to review', $approve ? 'paid' : 'rejected'],
             ]);
+        }, 3);
+    }
+
+    /**
+     * Notes that money of a payment went back. The bank does that, and this
+     * keeps nobody from having what it paid for, unless they say so.
+     *
+     * @param  array<mixed>  $input  amount, refunded (what had gone back when they looked), end, reason, confirmed
+     */
+    public function refund(?Authenticatable $staff, Payment $seen, array $input): void
+    {
+        StaffPermission::Refund->require($staff);
+        $customer = $seen->invoice->user_id;
+        $this->requireOther($staff, $customer, __('You can\'t refund your own payment. Ask a colleague.'));
+        /** @var array{amount: int, refunded: int} $valid */
+        $valid = Validator::validate($input, ['amount' => ['required', 'integer:strict', 'min:1'], 'refunded' => ['required', 'integer:strict']], [], ['amount' => __('amount')]);
+        $reason = $this->reason($input);
+
+        DB::transaction(function () use ($staff, $seen, $customer, $valid, $input, $reason): void {
+            $people = $this->lock([$customer, Access::id($staff)]);
+            $people->contains($customer) || throw (new ModelNotFoundException)->setModel($seen::class);
+            // Whoever changes one has the person locked first, so this is how it stays.
+            $payment = Payment::query()->with('invoice')->findOrFail($seen->id);
+            $left = Refund::left($payment);
+            if ($payment->refunded_amount !== $valid['refunded'] || $left === 0) {
+                throw ValidationException::withMessages(['amount' => __('Someone else changed this meanwhile. Load the page again.')]);
+            }
+            if ($valid['amount'] > $left) {
+                throw ValidationException::withMessages(['amount' => __('No more than :amount can go back.', ['amount' => Paper::money($left, $payment->currency)])]);
+            }
+            $was = $payment->status;
+            if ($was === PaymentStatus::Review && $valid['amount'] !== $left) {
+                throw ValidationException::withMessages(['amount' => __('Nobody approved this payment, so all of it has to go back.')]);
+            }
+
+            $has = Refund::has($payment);
+            /** @var array{end?: bool} $choice */
+            $choice = $has === null ? [] : Validator::validate($input, ['end' => ['required', 'boolean:strict']], ['end.required' => __('Choose what happens with the plan.')]);
+            if ($choice['end'] ?? false) {
+                $changed = function (Subscription $before, Subscription $plan) use ($customer, $input, $reason): void {
+                    Excess::confirm(Excess::of($customer), $input);
+                    $this->log->record('changed the plan of', 'customer', $customer, Words::person(app(Panel::class)->getUserModel()::query()->findOrFail($customer))['name'], $reason, ChangeLog::changes(ChangeLog::plan($before), ChangeLog::plan($plan)));
+                };
+                $has === 'next' ? Subscriptions::forgo($customer, $changed) : Subscriptions::end($customer, $changed);
+            }
+
+            $payment = Refund::record($payment, $valid['amount']);
+            if ($was === PaymentStatus::Review) {
+                $payment->forceFill(['reviewed_by' => Access::id($staff), 'reviewed_at' => now()])->save();
+            }
+            $said = fn (int $amount): string => "{$payment->currency} {$amount}";
+            $this->log->record('refunded', 'payment', $payment->id, $payment->invoice->number, $reason, [
+                'given back' => [$said($valid['refunded']), $said($payment->refunded_amount)], 'of' => [$said($payment->amount), $said($payment->amount)],
+            ]);
+            DB::afterCommit(fn () => rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment, $valid['amount']))));
+        }, 3);
+    }
+
+    /**
+     * What a refund that ends the plan would take out of use.
+     *
+     * @param  array<mixed>  $input  end
+     * @return array<string, int> how many, by key
+     */
+    public function refundImpact(?Authenticatable $staff, Payment $payment, array $input): array
+    {
+        StaffPermission::Refund->require($staff);
+
+        return ($input['end'] ?? false) === true && Refund::has($payment) === 'now' ? Excess::of($payment->invoice->user_id, instead: (new Allowance($payment->invoice->user_id))->with([])) : [];
+    }
+
+    /**
+     * An invoice for somebody who didn't make one: for the next period when
+     * it is of what they have, else for a plan that starts when it is paid.
+     * All amounts are as if they had made it.
+     *
+     * @param  array<mixed>  $input  product, interval, version, reason
+     */
+    public function invoice(?Authenticatable $staff, Model $customer, array $input): Invoice
+    {
+        StaffPermission::CreateInvoices->require($staff);
+        $id = $customer->getKey();
+        $this->requireOther($staff, $id, __('You can\'t make an invoice for yourself here. Buy the plan as a customer, or ask a colleague.'));
+        /** @var array{product: int, interval: string} $valid */
+        $valid = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)]], [], ['product' => __('plan'), 'interval' => __('period')]);
+        $reason = $this->reason($input);
+        OwnInvoices::canPay() || throw ValidationException::withMessages(['product' => __('Customers can\'t pay now, so there are no new invoices. Look at Settings → Billing.')]);
+
+        return DB::transaction(function () use ($staff, $customer, $id, $valid, $input, $reason): Invoice {
+            $this->lock([$id, Access::id($staff)])->contains($id) || throw (new ModelNotFoundException)->setModel($customer::class);
+            $plan = Subscription::of($id);
+            if (($input['version'] ?? null) !== Subscription::version($plan) || $plan?->isOver() === true) {
+                throw ValidationException::withMessages(['reason' => __('Someone else changed this meanwhile. Load the page again.')]);
+            }
+            $interval = Interval::from($valid['interval']);
+            $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->ends_at !== null;
+            $renews = $runs && [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] === [$valid['product'], $interval] ? $plan : null;
+            if ($renews?->next_invoice_id !== null) {
+                throw ValidationException::withMessages(['product' => __('They paid for the next period already.')]);
+            }
+            $product = Product::query()->whereKey($valid['product'])->first();
+            // What is no longer sold can still be renewed.
+            if ($product === null || (! $product->active && $renews === null) || $product->price($interval) < 1) {
+                throw ValidationException::withMessages(['product' => __('Choose a plan that is sold, and has a price for that period.')]);
+            }
+            $last = Invoice::query()->where('user_id', $id)->latest('id')->first()?->customer;
+            $invoice = Invoices::issue($id, $product->id, $interval, array_diff_key($last ?? [], ['email' => 1]), $renews);
+            Transfers::begin($invoice);
+            $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
+                'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],
+            ]);
+            DB::afterCommit(fn () => rescue(fn () => Notification::send($customer, new InvoiceMail($invoice, isMade: true))));
+
+            return $invoice;
+        }, 3);
+    }
+
+    /**
+     * Nobody has to pay it any more. Not once it is paid: then the money goes back.
+     *
+     * @param  array<mixed>  $input  reason
+     */
+    public function voidInvoice(?Authenticatable $staff, Invoice $seen, array $input): void
+    {
+        StaffPermission::VoidInvoices->require($staff);
+        $this->requireOther($staff, $seen->user_id, __('You can\'t make your own invoice void. Ask a colleague.'));
+        $reason = $this->reason($input);
+
+        DB::transaction(function () use ($staff, $seen, $reason): void {
+            $this->lock([$seen->user_id, Access::id($staff)])->contains($seen->user_id) || throw (new ModelNotFoundException)->setModel($seen::class);
+            $invoice = Invoice::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+            $invoice->status === InvoiceStatus::Open || throw ValidationException::withMessages(['reason' => __('This invoice was paid or is void already. Load the page again.')]);
+            Invoices::void($invoice) || throw ValidationException::withMessages(['reason' => __('The customer sent a proof for it. Decide about that payment first.')]);
+            $this->log->record('voided', 'invoice', $invoice->id, $invoice->number, $reason, ['status' => ['to be paid', 'void']]);
         }, 3);
     }
 

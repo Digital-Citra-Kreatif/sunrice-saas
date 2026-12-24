@@ -20,6 +20,9 @@ final class BillingSettings extends Settings
     /** Off: no new invoices. Those there are stay, and can be read. */
     public bool $billing = false;
 
+    /** When it was last turned on, in seconds. Nobody could renew before that, so a paid plan that was over by then is not held against anybody. */
+    public ?int $resumedAt = null;
+
     /** How long somebody has to pay a new invoice, the last day in full. */
     public int $daysToPay = 7;
 

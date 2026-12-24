@@ -81,7 +81,7 @@ it('needs the permission to look, another one to decide, and nothing else opens 
         $this->actingAs($this->ana)->get($url)->assertForbidden();
         str_contains($url, '999') || $this->actingAs($lea)->get($url)->assertOk();
     }
-    $this->actingAs($lea)->get($page)->assertInertia(fn (Page $page) => $page->component('Saas/Payments/Show')->where('may', ['review' => false, 'invoices' => false, 'customers' => false])->where('payment.proof', 'picture')->where('customer.name', 'Ana'));
+    $this->actingAs($lea)->get($page)->assertInertia(fn (Page $page) => $page->component('Saas/Payments/Show')->where('may', ['review' => false, 'refund' => false, 'invoices' => false, 'customers' => false])->where('payment.proof', 'picture')->where('customer.name', 'Ana'));
     foreach ([$sue, $lea, $this->ana] as $person) {
         $this->actingAs($person);
         ($this->decide)('approve')->assertForbidden();

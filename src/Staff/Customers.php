@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 
 /**
@@ -37,6 +38,19 @@ final class Customers
                 ->whereDoesntHave('permissions', fn (Builder $given) => $given->where('name', Panel::ACCESS))
                 ->whereDoesntHave('roles', fn (Builder $role) => $role->where('name', $super)
                     ->orWhereHas('permissions', fn (Builder $given) => $given->where('name', Panel::ACCESS)))));
+    }
+
+    /**
+     * Plans that were paid and are over, and that stay because billing is
+     * off: staff decide about each, or turn it on again.
+     *
+     * @return Builder<Subscription>
+     */
+    public static function held(): Builder
+    {
+        $over = now()->toImmutable()->utc();
+
+        return Subscription::query()->when(! Subscription::holds(), fn (Builder $none) => $none->whereRaw('1 = 0'))->held()->where('ends_at', '<', $over);
     }
 
     /**

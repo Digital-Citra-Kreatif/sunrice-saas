@@ -6,6 +6,7 @@ import CustomersIndex from './pages/Customers/Index';
 import CustomersShow from './pages/Customers/Show';
 import Home from './pages/Home';
 import InvoicesIndex from './pages/Invoices/Index';
+import InvoicesShow from './pages/Invoices/Show';
 import Invitation from './pages/Invitation';
 import MyInvoicesIndex from './pages/MyInvoices/Index';
 import MyInvoicesShow from './pages/MyInvoices/Show';
@@ -30,6 +31,7 @@ definePlugin({
         'Saas/Workspaces/Index': WorkspacesIndex,
         'Saas/Workspaces/Show': WorkspacesShow,
         'Saas/Invoices/Index': InvoicesIndex,
+        'Saas/Invoices/Show': InvoicesShow,
         'Saas/Payments/Index': PaymentsIndex,
         'Saas/Payments/Show': PaymentsShow,
         'Saas/Access': Access,

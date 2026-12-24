@@ -343,7 +343,7 @@ it('also renews a plan that staff gave until a day, and none without an end', fu
 });
 
 it('makes one in grace that began before there was billing, and none while there is no way to pay', function () {
-    billing(['billing' => false]);
+    billing(['bankTransfer' => false]);
     ($this->tick)('2027-02-21 08:00', '2027-03-01 08:00');
     expect(Invoice::query()->count())->toBe(1)->and(($this->has)()[0])->toBe('grace');
     ($this->mails)();

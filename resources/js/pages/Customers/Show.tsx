@@ -7,8 +7,10 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { History } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Field, Lost, Problem, Reason, useImpact, Warning, whole } from '../../form';
+import type { Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
 import { amount, counted, onOff, role, State } from '../../state';
+import { Invoices } from './Invoices';
 import { ChangeButton, Decision, PlanCard, PlanDialog, Row, type Own, type Plan, type Product, type What } from './Plan';
 
 interface Limit { key: string; label: string; limit: number | null; free: number | null; total: number; inUse: number; own: Own | null; plan: string | null }
@@ -27,16 +29,18 @@ interface Props {
     grace: Grace;
     limits: Limit[];
     features: Feature[];
+    /** The last few. Null for who may not see them. */
+    invoices: Invoice[] | null;
     suggested: string;
     workspaces: Listing<{ id: number; name: string; role: string; state: string; active: boolean }> | null;
-    may: { override: boolean; plan: boolean; dates: boolean; status: boolean; grace: boolean; log: boolean };
+    may: { override: boolean; plan: boolean; dates: boolean; status: boolean; grace: boolean; invoice: boolean; log: boolean };
     /** It is the account of whoever looks: a colleague has to change it. */
     self: boolean;
     /** Then nothing about a plan can be changed. */
     plansOff: boolean;
 }
 
-export default function CustomersShow({ customer, plan, version, products, grace, limits, features, suggested, workspaces, may, self, plansOff }: Props) {
+export default function CustomersShow({ customer, plan, version, products, grace, limits, features, invoices, suggested, workspaces, may, self, plansOff }: Props) {
     useBreadcrumbs([{ label: t('Customers'), href: adminUrl('saas/customers') }, { label: customer.name }]);
     const [changing, setChanging] = useState<Limit | Feature | Days | null>(null);
     const [planning, setPlanning] = useState<What | null>(null);
@@ -52,6 +56,8 @@ export default function CustomersShow({ customer, plan, version, products, grace
             {self && (may.override || may.plan || may.dates || may.status || may.grace) && <Warning>{t('This is your own account. A colleague has to change its plan, limits and features.')}</Warning>}
 
             <PlanCard plan={plan} off={plansOff} products={products} grace={grace} may={may} self={self} onChange={setPlanning} onGrace={() => setChanging(days)} />
+
+            {(invoices !== null || may.invoice) && <Invoices invoices={invoices} customer={customer} plan={plan} version={version} products={products} mayMake={may.invoice && !self} />}
 
             <Card>
                 <CardHeader>

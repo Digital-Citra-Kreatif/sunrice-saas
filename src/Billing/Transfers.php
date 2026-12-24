@@ -53,7 +53,7 @@ final class Transfers
     /** Whether they can send a proof now. Not a question of the settings: they may have transferred already. */
     public static function takesProof(Invoice $invoice, ?Payment $last): bool
     {
-        return $invoice->status === InvoiceStatus::Open && ($last?->status === PaymentStatus::Pending || ($last?->status === PaymentStatus::Failed && self::left($invoice) > 0));
+        return $invoice->status === InvoiceStatus::Open && ($last?->status === PaymentStatus::Pending || (in_array($last?->status, [PaymentStatus::Failed, PaymentStatus::Refunded], true) && self::left($invoice) > 0));
     }
 
     /**
@@ -73,7 +73,7 @@ final class Transfers
                 if ($last === null || ! self::takesProof($invoice, $last)) {
                     throw ValidationException::withMessages(['proof' => __('This is not possible now. Load the page again.')]);
                 }
-                $payment = $last->status === PaymentStatus::Failed ? Payment::for($invoice, self::METHOD, isset($last->details['account']) ? ['account' => $last->details['account']] : []) : $last;
+                $payment = $last->status !== PaymentStatus::Pending ? Payment::for($invoice, self::METHOD, isset($last->details['account']) ? ['account' => $last->details['account']] : []) : $last;
                 $path ??= ProofFiles::put($invoice, $bytes, $kind);
                 $payment->forceFill(['status' => PaymentStatus::Review, 'proof_path' => $path])->save();
                 $to = app(BillingSettings::class)->proofEmail;
@@ -91,7 +91,7 @@ final class Transfers
         $invoices = Invoice::query()->where('user_id', $user)->orderBy('id')->lockForUpdate()->get();
         foreach (Payment::query()->whereIn('invoice_id', $invoices->modelKeys())->orderBy('id')->lockForUpdate()->get() as $payment) {
             $path = $payment->proof_path;
-            $payment->forceFill(['proof_path' => null, 'status' => $payment->status === PaymentStatus::Paid ? PaymentStatus::Paid : PaymentStatus::Failed])->save();
+            $payment->forceFill(['proof_path' => null, 'status' => in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true) ? $payment->status : PaymentStatus::Failed])->save();
             DB::afterCommit(fn () => ProofFiles::delete($path));
         }
         $invoices->where('status', InvoiceStatus::Open)->each(fn (Invoice $invoice) => $invoice->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save());

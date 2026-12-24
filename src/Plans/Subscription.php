@@ -8,7 +8,9 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Carbon;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Calendar;
@@ -106,7 +108,7 @@ final class Subscription extends Model
     {
         $at = $at->toImmutable()->utc();
 
-        return $query->whereNull('paused_at')->where(fn (Builder $any) => $any
+        return $query->whereNull('paused_at')->when(self::holds(), fn (Builder $query) => $query->whereNotIn('id', self::query()->held()->select('id')))->where(fn (Builder $any) => $any
             ->where(fn (Builder $period) => $period->whereIn('status', [SubscriptionStatus::Trialing, SubscriptionStatus::Active])->where('ends_at', '<', $at))
             ->orWhere(fn (Builder $grace) => $grace->where('status', SubscriptionStatus::Grace)->where('grace_ends_at', '<', $at)
                 ->when(Readiness::hasInvoices(), fn (Builder $grace) => $grace->whereNotExists(Invoice::query()->whereColumn('saas_invoices.user_id', 'saas_subscriptions.user_id')
@@ -116,8 +118,41 @@ final class Subscription extends Model
     /** The same of this one, now. */
     public function isOver(): bool
     {
-        return $this->paused_at === null && $this->end()?->isPast() === true
+        return $this->paused_at === null && $this->end()?->isPast() === true && ! $this->isHeld()
             && ! ($this->status === SubscriptionStatus::Grace && $this->isInReview());
+    }
+
+    /**
+     * Those that were paid by invoice and would have to be again. With billing
+     * off nobody can, so they don't end either (SPEC 10.1): only what was
+     * cancelled does, and what goes on for free begins again.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeHeld(Builder $query): Builder
+    {
+        return $query->whereIn('status', [SubscriptionStatus::Active, SubscriptionStatus::Grace])->whereNotNull('invoice_id')->whereNotNull('ends_at')->whereNull('cancelled_at')->whereNull('next_invoice_id')
+            ->whereNotExists(self::nextFor(false));
+    }
+
+    /** The same of this one, now. */
+    public function isHeld(): bool
+    {
+        return self::holds() && $this->exists && self::query()->whereKey($this->id)->held()->exists();
+    }
+
+    /** Whether paid plans wait now: nobody can pay for the next period. */
+    public static function holds(): bool
+    {
+        return Readiness::hasInvoices() && ! app(BillingSettings::class)->billing;
+    }
+
+    /** What their next period is of, when it has a price, or when it is free. For within a query of subscriptions. */
+    public static function nextFor(bool $money): Query
+    {
+        return Product::query()->whereRaw('saas_products.id = coalesce(saas_subscriptions.next_product_id, saas_subscriptions.product_id)')
+            ->whereRaw("case when coalesce(saas_subscriptions.next_interval, saas_subscriptions.interval) = 'year' then saas_products.yearly_price else saas_products.monthly_price end ".($money ? '> 0' : '= 0'))->toBase();
     }
 
     /** Whether a person looks at a payment of theirs. They have done their part. */
@@ -158,7 +193,7 @@ final class Subscription extends Model
     /**
      * What comes at that end, for the pages.
      *
-     * @return 'never'|'paid'|'same'|'next'|'grace'|'end' what they paid early, the same again, what they chose, days of grace, or what everyone has
+     * @return 'never'|'paid'|'held'|'same'|'next'|'grace'|'end' what they paid early, nothing while billing is off, the same again, what they chose, days of grace, or what everyone has
      */
     public function then(int $graceDays): string
     {
@@ -166,6 +201,7 @@ final class Subscription extends Model
             $this->end() === null => 'never',
             $this->next_invoice_id !== null => 'paid',
             $this->cancelled_at !== null => 'end',
+            $this->isHeld() => 'held',
             $this->next_product_id !== null && ($this->status === SubscriptionStatus::Active || $this->goesOnForFree()) => 'next',
             $this->goesOnForFree() => 'same',
             $this->status === SubscriptionStatus::Active && $graceDays > 0 => 'grace',

@@ -441,14 +441,15 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 
 An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. Of a paid one only its period, its `worth` and what was `credited` can still change. It refuses to be deleted.
 
-**`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that. The model refuses anything else.
+**`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that, or becomes refunded. The model refuses anything else.
 
 | Column | Notes |
 |---|---|
 | `invoice_id` | FK restrict |
 | `method`, `reference` | unique together. `method` is `transfer`, later also `midtrans`. `reference` is ours, and is sent to the gateway |
-| `status` | `pending`, `review`, `paid`, `failed`. Index (`status`, `created_at`). With 3.4 `refunded` |
-| `amount`, `currency` | the total of the invoice. With 3.4 `refunded_amount` |
+| `status` | `pending`, `review`, `paid`, `failed`, `refunded` (all of it went back). Index (`status`, `created_at`) |
+| `amount`, `currency` | the total of the invoice |
+| `refunded_amount` | what went back, 0 to `amount`. It only grows. A part leaves the status `paid` |
 | `proof_path` | private file, transfers only. Null again once the payment is rejected |
 | `details` | JSON: the bank account that was shown, and what staff say to the customer. With phase 4 the status and transaction id of the gateway |
 | `reviewed_by`, `reviewed_at` | which colleague decided it (null when that account is deleted), and when |
@@ -567,7 +568,7 @@ There is no "suspended" status. To stop an abuser, staff lock the account or dea
 | `pending` | `review` | Proof uploaded, or the gateway result needs a person |
 | `pending`, `review`, `failed` | `paid` | Approved, or the gateway settled. A late settlement still counts |
 | `pending`, `review` | `failed` | Rejected, expired or denied |
-| `paid` | `refunded` | Staff recorded a full refund |
+| `paid`, `review` | `refunded` | Staff recorded that all of it went back. Final |
 
 ### 6.3 One "invoice paid" step
 
@@ -604,7 +605,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 | **Out-of-order webhook** | Status only moves as in 6.2, so a late "pending" cannot undo "paid" |
 | **Two payments for one invoice** | The first settles. The second goes to `review` for refund |
 | **Missed webhook** | The tick asks the gateway about pending payments, then stops after they expire |
-| **Refund** | Staff refund in the bank or Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it |
+| **Refund** | Staff send the money in the bank or the Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it. How: below |
 | **Tax** | 0% until staff set a rate on the Billing page, added or included. A change is for new invoices only: each has its own copy. How it is rounded: below. No e-Faktur |
 | **How long to pay** | 7 days, the last one in full. A setting, 1 to 60 |
 | **Numbering** | Staff set the format (section 6.5). Void invoices keep their number |
@@ -628,6 +629,18 @@ So the three always add up, and a total is never something else than what was as
 - It comes off the price before tax, as a line of its own, and tax is counted over the rest. With prices that include tax it is counted with the tax in it. If the rate or that choice changed since, the amount is converted, so that the credit is worth what was paid.
 - Credit that was used counts as paid for the new period. So whoever upgrades twice loses nothing, and gains nothing: going smaller gives no money back, only a smaller plan after the days that were paid.
 - **It is given when the invoice is paid, not when it is made**, under the locks, and written down on the invoice it came from. What is not there any more by then, since days went by or the plan changed or ended, is taken off the new period: as many days less as the missing part of the price, rounded up. So no day is given twice, and nobody is asked for a second payment.
+
+**What can go back.** What was paid, less what went back before, and less what was given as credit on a later invoice: nobody has the same money twice. So of a payment that was used for an upgrade staff can record only the rest.
+
+- All or a part, more than once. Two colleagues who record the same one at once: the second is refused, since the form says what it had seen.
+- What went back lowers what the period has cost, and so the credit of an upgrade. An upgrade whose invoice was made before that gives a shorter period, as with any credit that is not there any more.
+- **What becomes of the plan** is asked whenever they still have what was paid for, and has no answer filled in. The plan stays, or ends now, and then the form says first what goes out of use. When it paid for the period after this one: that stays, or doesn't come. Then the plan is cancelled too, so that no invoice asks for it again.
+- A payment in `review` can go back too: a second one, or one for a void invoice. Then all of it, and nothing is given for it. An invoice that is still open can be paid with another transfer.
+- The invoice stays `paid`, and a refund makes no credit note. The customer gets one mail, and sees the amount with the payment.
+
+**Invoices that staff make.** For a plan and a period that has a price, never for an amount of their own. The plan and period that come next anyway: the invoice is a renewal, and starts after what they have. Anything else starts when it is paid, in place of what they have, with the credit of an upgrade. Also when it is smaller, which customers can't do themselves. It replaces an open one, and is refused while a proof waits. The customer gets one mail, and it is made out as their last one was.
+
+**Making one void.** Only an open one, and not while a proof waits. The customer gets no mail, and their page says not to pay it. A renewal comes back with the next tick, with the price of then, as long as the plan goes on: to stop that, end the plan or change its date.
 
 `saas:tick` runs every five minutes without overlap. Each step finds its own work and is safe to repeat: end periods and grace, issue invoices, remind, void old invoices, check pending gateway payments, expire overrides.
 
@@ -1025,9 +1038,9 @@ Routes stay registered, and a switched-off action answers 404, so cached routes 
 
 **Public registration** has a switch already, in Account's own settings. The page links to it. A second one could disagree with it.
 
-**Held.** A subscription that was paid by invoice cannot be renewed while Billing is off, so it does not expire either. Staff see these in a list and can decide each one. Subscriptions given by hand still follow their dates.
+**Held.** A subscription that was paid by invoice cannot be renewed while Billing is off, so it does not expire either, also not from grace. Once one is over, the dashboard says so and links to the list of them under Customers, and staff can decide about each. Subscriptions given by hand still follow their dates, and so do those that were cancelled, that go on for free, or whose next period is paid. The Billing page says how many it concerns before saving. The customer reads that the plan stays, and that an invoice comes when they can pay again.
 
-**Turning Plans or Billing back on.** Held and frozen subscriptions whose date has passed enter grace from that moment, with a fresh invoice and reminder. Nobody loses access the same day.
+**Turning Plans or Billing back on.** Held and frozen subscriptions whose date has passed enter grace from that moment, with a fresh invoice and reminder. Nobody loses access the same day. Who then pays, pays from the day the last period ended, as always in grace: they had those days. If a whole period went by, it starts at payment, and the days before are free. Grace that ends after that moment is not made longer.
 
 For plans that means: whatever was over by the moment they were turned on again gets the days of grace from then, and at least one day, also a trial, a cancelled plan, and grace that had been running. That holds each time staff turn them on, also for who got days before. What they chose for the next period begins after those days. Only a free plan simply goes on. What ends later follows the usual rules. Still possible while plans are off: making products, setting somebody's days of grace, and the limits that staff gave until a day still end on that day, because they are no plans.
 
@@ -1144,10 +1157,10 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Customers | section 9 |
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
 | Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had or chose) |
-| Invoices: search by number or person, print | `saas.invoices.view`. With 3.4 `.create` (for a plan) and `.void` |
-| Payments, with "to review" first: the proof, approve, reject | `saas.payments.view`, `.review`. With 3.4 `.refund` |
+| Invoices: search by number or person, one with its payments, print | `saas.invoices.view`, `.create` (for a plan, on the page of the customer), `.void` |
+| Payments, with "to review" first: the proof, approve, reject | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
-| Widgets | Payments to review. With 3.4 held |
+| Notices on the dashboard | Payments to review; paid plans that are held (section 10.1) |
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 

@@ -25,6 +25,7 @@ use Sunrice\Saas\Plans\Utc;
  * @property PaymentStatus $status
  * @property int $amount
  * @property string $currency
+ * @property int $refunded_amount what went back of it, in all
  * @property string|null $proof_path
  * @property array{account?: Account, message?: string} $details the account they were shown, and what staff say to them
  * @property int|null $reviewed_by
@@ -40,8 +41,10 @@ final class Payment extends Model
 {
     protected $table = 'saas_payments';
 
+    protected $attributes = ['refunded_amount' => 0];
+
     protected $casts = [
-        'invoice_id' => 'integer', 'status' => PaymentStatus::class, 'amount' => 'integer', 'details' => 'array', 'reviewed_by' => 'integer',
+        'refunded_amount' => 'integer', 'invoice_id' => 'integer', 'status' => PaymentStatus::class, 'amount' => 'integer', 'details' => 'array', 'reviewed_by' => 'integer',
         'reviewed_at' => Utc::class, 'paid_at' => Utc::class,
     ];
 
@@ -81,7 +84,10 @@ final class Payment extends Model
     {
         self::updating(function (self $payment): void {
             $payment->isDirty(['invoice_id', 'method', 'reference', 'amount', 'currency']) && throw new LogicException('What a payment is for never changes.');
-            $payment->isDirty('status') && $payment->getOriginal('status') === PaymentStatus::Paid && throw new LogicException('A paid payment stays that.');
+            $was = $payment->getOriginal('status');
+            $payment->isDirty('status') && ($was === PaymentStatus::Refunded || ($was === PaymentStatus::Paid && $payment->status !== PaymentStatus::Refunded)) && throw new LogicException('A paid payment stays that, or goes back.');
+            $was = $payment->getOriginal('refunded_amount');
+            ($payment->refunded_amount < $was || $payment->refunded_amount > $payment->amount) && throw new LogicException('What went back is no more than what was paid, and never less than before.');
         });
     }
 }

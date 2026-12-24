@@ -14,7 +14,10 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Calendar;
+use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -24,6 +27,7 @@ use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Staff\AccessForm;
 use Sunrice\Saas\Staff\Customers;
 use Sunrice\Saas\Staff\Products;
@@ -40,18 +44,20 @@ final class CustomersController
     public function index(Request $request): Response
     {
         StaffPermission::ViewCustomers->require($request->user());
-        /** @var array{search?: string|null, own?: string|null} $query */
-        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'own' => ['nullable', 'in:1']]);
+        /** @var array{search?: string|null, show?: string|null} $query */
+        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'show' => ['nullable', 'in:own,held']]);
         $search = trim($query['search'] ?? '');
-        $own = ($query['own'] ?? null) === '1';
+        $show = $query['show'] ?? null;
 
         $customers = Customers::query()
             ->when($search !== '', fn (Builder $users) => Customers::search($users, $search))
-            ->when($own, fn (Builder $users) => $users->whereIn($users->getModel()->getQualifiedKeyName(), self::decided()->select('user_id')));
+            ->when($show !== null, fn (Builder $users) => $users->whereIn($users->getModel()->getQualifiedKeyName(), ($show === 'own' ? self::decided() : Customers::held())->select('user_id')));
         $customers->orderBy('name')->orderBy($customers->getModel()->getKeyName());
 
         return Inertia::render('Saas/Customers/Index', [
-            'query' => ['search' => $search, 'own' => $own],
+            'query' => ['search' => $search, 'show' => $show],
+            // Only while there can be any.
+            'holds' => Subscription::holds(),
             'entities' => self::entities(),
             'customers' => Listing::of($customers, function (Collection $users): array {
                 $people = array_values($users->map(Words::person(...))->all());
@@ -94,16 +100,17 @@ final class CustomersController
                 'name' => $name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
                 'end' => $plan->ends_at === null ? null : Calendar::day($plan->ends_at),
                 'graceEnd' => $plan->grace_ends_at === null ? null : Calendar::day($plan->grace_ends_at),
-                'next' => $plan->next_product_id ?? $plan->product_id,
+                'next' => $plan->next_product_id ?? $plan->product_id, 'nextInterval' => ($plan->next_interval ?? $plan->interval)->value,
                 'chosen' => $plan->next_product_id === null ? null : Product::query()->find($plan->next_product_id)?->name,
                 'then' => $plan->then((new Allowance($customer))->graceDays()), 'cancelled' => $plan->cancelled_at !== null,
             ],
             'plansOff' => ! app(PlanSettings::class)->plans,
             'version' => Subscription::version($plan),
-            'products' => $may(StaffPermission::Plan) || $may(StaffPermission::Status) ? Products::choices() : [],
+            'products' => $may(StaffPermission::Plan) || $may(StaffPermission::Status) || $may(StaffPermission::CreateInvoices) ? Products::choices() : [],
             'grace' => ['days' => (new Allowance($customer))->graceDays(), 'everyone' => app(PlanSettings::class)->graceDays, 'own' => $own['grace_days'] ?? null],
             'limits' => $this->limits($customer, $own, $by),
             'features' => $this->features($customer, $own, $by),
+            'invoices' => ! Readiness::hasInvoices() || ! $may(StaffPermission::ViewInvoices) ? null : array_values(Invoice::query()->where('user_id', $customer)->latest('id')->limit(5)->get()->map(Paper::row(...))->all()),
             'suggested' => now(Calendar::zone())->addMonth()->toDateString(),
             // Their names are for who may see workspaces.
             'workspaces' => $may(StaffPermission::ViewWorkspaces) ? Listing::of($theirs->orderBy('name')->orderBy('id'), fn (Collection $page): array => $page->map(fn (Model $workspace): array => [
@@ -114,6 +121,7 @@ final class CustomersController
             'may' => [
                 'override' => $may(StaffPermission::Override), 'plan' => $may(StaffPermission::Plan), 'dates' => $may(StaffPermission::Dates),
                 'status' => $may(StaffPermission::Status), 'grace' => $may(StaffPermission::Grace),
+                'invoice' => $may(StaffPermission::CreateInvoices) && OwnInvoices::canPay(),
                 'log' => $staff?->can('sunrice.activity.view') === true,
             ],
             'self' => Access::id($staff) === $customer,

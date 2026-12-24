@@ -32,7 +32,7 @@ it('lists customers: owners, members, people with a limit of their own and new a
     user('Xeno');
 
     expect(($this->names)('/admin/saas/customers', 'customers'))->toBe(['Mira', 'Nina', 'Olga', 'Xeno'])
-        ->and(($this->names)('/admin/saas/customers?own=1', 'customers'))->toBe(['Nina'])
+        ->and(($this->names)('/admin/saas/customers?show=own', 'customers'))->toBe(['Nina'])
         ->and(($this->names)('/admin/saas/customers?search=OLGA', 'customers'))->toBe(['Olga'])
         ->and(($this->names)('/admin/saas/customers?search=tom', 'customers'))->toBe([])
         ->and(($this->names)('/admin/saas/customers?search=%25', 'customers'))->toBe([]);

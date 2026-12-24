@@ -12,7 +12,7 @@ interface Mine {
     name: string; interval: string; status: string; end: string | null; graceEnd: string | null;
     /** Its end has passed, and what follows starts within minutes. */
     over: boolean;
-    /** What comes at the end: "never", "paid", "same", "next", "grace" or "end". */
+    /** What comes at the end: "never", "paid", "held", "same", "next", "grace" or "end". */
     then: string;
     /** Until when, with the period that they paid early. */
     paidUntil: string | null;
@@ -122,6 +122,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
 /** Until when they have it, and what that end means. */
 function Until({ plan, waits, renews }: { plan: Mine; waits: boolean; renews: boolean }) {
     if (plan.status === 'grace' && waits) return t('Your period is over. You keep what you have while we look at your payment.');
+    if (plan.then === 'held') return t('Paid until :day. You can\'t pay for the next period now, so you keep what you have after that day too. You get an invoice when you can.', { day: day(plan.end ?? '') });
     if (plan.over) return t('This period is over. What comes next starts within a few minutes.');
     if (plan.then === 'never') return t('It has no end date.');
     const until = day((plan.status === 'grace' ? plan.graceEnd : plan.end) ?? '');

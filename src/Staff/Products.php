@@ -45,7 +45,7 @@ final class Products
     /**
      * What staff can give somebody, and what is there no more but may be what somebody has.
      *
-     * @return list<array{id: int, name: string, active: bool, intervals: list<string>, includes: list<array{label: string, feature: bool, value: int|null}>}>
+     * @return list<array{id: int, name: string, active: bool, intervals: list<string>, prices: list<int|null>, currency: string, includes: list<array{label: string, feature: bool, value: int|null}>}>
      */
     public static function choices(): array
     {
@@ -190,7 +190,7 @@ final class Products
         return array_values(Product::query()->orderBy('sort')->orderBy('id')->get()->all());
     }
 
-    /** @return array{id: int, name: string, active: bool, intervals: list<string>, includes: list<array{label: string, feature: bool, value: int|null}>} */
+    /** @return array{id: int, name: string, active: bool, intervals: list<string>, prices: list<int|null>, currency: string, includes: list<array{label: string, feature: bool, value: int|null}>} */
     private static function choice(Product $product): array
     {
         $keys = array_values(array_filter(self::keys(), fn (string $key): bool => array_key_exists($key, $product->includes)));
@@ -198,6 +198,7 @@ final class Products
         return [
             'id' => $product->id, 'name' => $product->name, 'active' => $product->active,
             'intervals' => array_map(fn (Interval $interval): string => $interval->value, $product->intervals()),
+            'prices' => array_map($product->price(...), $product->intervals()), 'currency' => $product->currency,
             'includes' => array_map(fn (string $key): array => ['label' => Words::key($key), 'feature' => isset(Saas::features()[$key]), 'value' => Allowance::whole($product->includes[$key])], $keys),
         ];
     }

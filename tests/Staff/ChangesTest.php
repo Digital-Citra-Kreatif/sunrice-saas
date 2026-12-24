@@ -83,7 +83,7 @@ describe('a limit of their own', function () {
         $this->travelTo('2027-01-31 16:59:59');
         expect(Saas::for($this->olga)->limit('sites'))->toBe(3);
         $this->get("/admin/saas/customers/{$this->olga->id}")->assertInertia(fn ($page) => $page->where('limits.1.own', null)->where('limits.1.limit', 3));
-        $this->get('/admin/saas/customers?own=1')->assertInertia(fn ($page) => $page->where('customers.total', 0));
+        $this->get('/admin/saas/customers?show=own')->assertInertia(fn ($page) => $page->where('customers.total', 0));
     });
 
     it('says what becomes inactive, and does it only when that was seen', function () {

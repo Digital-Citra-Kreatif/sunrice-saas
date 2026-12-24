@@ -14,7 +14,6 @@ use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Plans\PlanSettings;
-use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Readiness;
@@ -139,8 +138,7 @@ final class Renewals
     {
         return self::toPay()
             ->where(fn (Builder $any) => $any->where('status', SubscriptionStatus::Grace)->orWhere('ends_at', '<=', self::within(app(PlanSettings::class)->renewalDays)))
-            ->whereExists(Product::query()->whereRaw('saas_products.id = coalesce(saas_subscriptions.next_product_id, saas_subscriptions.product_id)')
-                ->whereRaw("case when coalesce(saas_subscriptions.next_interval, saas_subscriptions.interval) = 'year' then saas_products.yearly_price else saas_products.monthly_price end > 0")->toBase())
+            ->whereExists(Subscription::nextFor(true))
             ->whereNotExists(self::open()->where(fn (Builder $kept) => $kept->where('renews', true)->orWhere('due_at', '>=', now('UTC')))->toBase());
     }
 
