@@ -13,6 +13,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
@@ -78,6 +79,11 @@ final class PaymentsController
         return Inertia::render('Saas/Payments/Show', [
             'payment' => [
                 ...self::row($payment), 'customer' => $invoice->customer['name'], 'left' => Refund::left($payment), 'has' => Refund::has($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
+                // Never where its page is: that is for who pays.
+                'midtrans' => $payment->method !== Midtrans::METHOD ? null : [
+                    'order' => $payment->reference, 'came' => Midtrans::came($payment),
+                    ...array_intersect_key($payment->details['midtrans'] ?? [], ['sandbox' => 1, 'status' => 1, 'type' => 1, 'transaction' => 1, 'amount' => 1, 'currency' => 1]),
+                ],
                 'proof' => match (true) {
                     $payment->proof_path === null => null,
                     ProofFiles::isPicture($payment) => 'picture',
@@ -132,11 +138,11 @@ final class PaymentsController
         return response()->json($changes->refundImpact($request->user(), Payment::query()->findOrFail($payment), $request->all()));
     }
 
-    /** @return array{id: int, invoice: string, plan: string, interval: string, amount: int, currency: string, status: string, refunded: int, day: string} */
+    /** @return array{id: int, method: string, invoice: string, plan: string, interval: string, amount: int, currency: string, status: string, refunded: int, day: string} */
     private static function row(Payment $payment): array
     {
         return [
-            'id' => $payment->id, 'invoice' => $payment->invoice->number, 'plan' => $payment->invoice->product['name'], 'interval' => $payment->invoice->interval->value,
+            'id' => $payment->id, 'method' => $payment->method, 'invoice' => $payment->invoice->number, 'plan' => $payment->invoice->product['name'], 'interval' => $payment->invoice->interval->value,
             'amount' => $payment->amount, 'currency' => $payment->currency, 'status' => $payment->status->value, 'refunded' => $payment->refunded_amount, 'day' => Calendar::day($payment->updated_at ?? now()),
         ];
     }

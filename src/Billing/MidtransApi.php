@@ -29,6 +29,12 @@ final class MidtransApi
         return self::key() !== '';
     }
 
+    /** Whether messages are signed with a key of its own. */
+    public static function hasSignatureKey(): bool
+    {
+        return self::signatureKeys() !== [];
+    }
+
     /** Unless it is a clear no: rather a test that nobody pays than real money by mistake. */
     public static function isSandbox(): bool
     {
@@ -68,10 +74,8 @@ final class MidtransApi
             }
             $signed .= $part === 'signature_key' ? '' : $message[$part];
         }
-        $own = config('sunrice-saas.midtrans.signature_key');
-        $keys = array_filter(array_map(trim(...), explode(',', is_string($own) ? $own : ''))) ?: array_filter([self::key()]);
         $isSigned = false;
-        foreach ($keys as $key) {
+        foreach (self::signatureKeys() ?: array_filter([self::key()]) as $key) {
             $isSigned = hash_equals(hash('sha512', $signed.$key), $message['signature_key']) || $isSigned;
         }
 
@@ -117,7 +121,7 @@ final class MidtransApi
         foreach (array_filter([$reference, $transaction]) as $id) {
             $answer = self::read(self::send(fn (PendingRequest $http): Response => $http->get(self::core().'/v2/'.rawurlencode($id).'/status')), [404, 407]); // 407 is one that is over
             if (isset($answer['transaction_status'])) {
-                ($answer['order_id'] ?? null) === $reference || throw new MidtransException('Midtrans answered about another payment.', 502);
+                ($answer['order_id'] ?? null) === $reference || throw new MidtransException('Midtrans answered about another payment.', 409);
 
                 return $answer;
             }
@@ -136,6 +140,14 @@ final class MidtransApi
         $response = self::send(fn (PendingRequest $http): Response => $http->post(self::snap().'/snap/v1/transactions/'.rawurlencode($token).'/cancel'));
 
         return ($response->successful() && is_string($response->json('canceled_at'))) || in_array('token already canceled', (array) $response->json('error_messages'), true);
+    }
+
+    /** @return array<string> */
+    private static function signatureKeys(): array
+    {
+        $own = config('sunrice-saas.midtrans.signature_key');
+
+        return array_filter(array_map(trim(...), explode(',', is_string($own) ? $own : '')));
     }
 
     private static function key(): string

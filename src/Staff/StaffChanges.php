@@ -548,7 +548,7 @@ final class StaffChanges
             $this->lock([$seen->user_id, Access::id($staff)])->contains($seen->user_id) || throw (new ModelNotFoundException)->setModel($seen::class);
             $invoice = Invoice::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
             $invoice->status === InvoiceStatus::Open || throw ValidationException::withMessages(['reason' => __('This invoice was paid or is void already. Load the page again.')]);
-            Invoices::void($invoice) || throw ValidationException::withMessages(['reason' => __('The customer sent a proof for it. Decide about that payment first.')]);
+            Invoices::void($invoice) || throw ValidationException::withMessages(['reason' => __('A payment for it waits for an answer. Decide about that first.')]);
             $this->log->record('voided', 'invoice', $invoice->id, $invoice->number, $reason, ['status' => ['to be paid', 'void']]);
         }, 3);
     }

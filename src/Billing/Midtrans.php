@@ -11,11 +11,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Mail\MidtransMail;
 use Sunrice\Saas\Readiness;
+use Throwable;
 
 /**
  * Paying through Midtrans (SPEC 11.3): a page of Midtrans for each attempt,
@@ -45,10 +49,23 @@ final class Midtrans
 
     private const PER_HOUR = 20;
 
+    /** Payments that are asked about in one run. */
+    private const PER_RUN = 200;
+
     /** Whether it is offered for something new. */
     public static function isOn(): bool
     {
-        return BillingSettings::isOn() && app(BillingSettings::class)->midtrans && self::isThere() && MidtransApi::problem() === null;
+        return BillingSettings::isOn() && app(BillingSettings::class)->midtrans && self::why() === null;
+    }
+
+    /** Why nobody can pay with it, for staff. */
+    public static function why(): ?string
+    {
+        return MidtransApi::problem() ?? match (true) {
+            ! Readiness::hasMidtrans() => 'Run "php artisan migrate" first.',
+            config('sunrice-saas.currency') !== 'IDR' => (string) __('Midtrans is only for prices in rupiah.'),
+            default => null,
+        };
     }
 
     /** Whether there can be payments of it. */
@@ -136,13 +153,48 @@ final class Midtrans
     {
         // What was a test is no money in production, and this key can't ask about the other.
         if (! self::isOwnMode($payment)) {
+            self::later($payment, 60);
+
             return;
         }
+        $was = [$payment->status, self::came($payment)];
         $answer = MidtransApi::status($payment->reference, $transaction ?? self::gateway($payment)['transaction'] ?? null);
-        if (self::note($payment->id, $answer, $isClosed)) {
+        $settles = self::note($payment->id, $answer, $isClosed);
+        if ($settles) {
             SettlePayment::run($payment->id);
             Payment::query()->whereKey($payment->id)->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Review])->update(['check_at' => null]);
         }
+        $payment->refresh();
+        $payment->status === PaymentStatus::Review && ($settles || $was !== [$payment->status, self::came($payment)]) && self::tell($payment);
+    }
+
+    /**
+     * Asks about each payment for which it is time: a message can get lost,
+     * and a page can be open that nobody should pay on. Whatever is turned
+     * off, since money that comes has to be known.
+     *
+     * @return array{int, int} how many it asked about, and for how many that failed
+     */
+    public static function follow(): array
+    {
+        [$asked, $failed] = [0, 0];
+        foreach (Payment::query()->where('method', self::METHOD)->where('check_at', '<=', now())->orderBy('check_at')->orderBy('id')->limit(self::PER_RUN)->get() as $payment) {
+            $asked++;
+            try {
+                $payment->status === PaymentStatus::Failed ? self::close($payment) : self::check($payment);
+            } catch (Throwable $e) {
+                $failed++;
+                report($e);
+                $isOutage = $e instanceof MidtransException && $e->isOutage();
+                // Behind the others, so that one that always fails holds up none of them.
+                self::later($payment, $isOutage ? 5 : 60);
+                if ($isOutage) {
+                    break;
+                }
+            }
+        }
+
+        return [$asked, $failed];
     }
 
     /** Ends its page at Midtrans. Whatever was paid there until then counts. @return bool whether nothing can come of it any more */
@@ -150,6 +202,8 @@ final class Midtrans
     {
         $token = self::gateway($payment)['token'] ?? null;
         if ($token === null || ! self::isOwnMode($payment)) {
+            self::later($payment, 60);
+
             return true; // Nobody has the page, or this key can't ask.
         }
         self::check($payment, MidtransApi::close($payment->reference, $token));
@@ -167,6 +221,23 @@ final class Midtrans
     public static function came(Payment $payment): bool
     {
         return self::gateway($payment)['came'] ?? false;
+    }
+
+    /** It waits for a person. In single tenant nobody sees it here, so the seller always hears of it. */
+    private static function tell(Payment $payment): void
+    {
+        $settings = app(BillingSettings::class);
+        $to = Saas::multiTenant() ? $settings->proofEmail : $settings->sellerEmail;
+        // Two answers at once are one mail.
+        if ($to !== '' && Cache::add("saas-midtrans-told:{$payment->id}:".(int) self::came($payment), true, 3600)) {
+            rescue(fn () => Notification::route('mail', $to)->notify(new MidtransMail($payment)));
+        }
+    }
+
+    /** Asks again in so many minutes, when there was anything to ask. */
+    private static function later(Payment $payment, int $minutes): void
+    {
+        Payment::query()->whereKey($payment->id)->whereNotNull('check_at')->update(['check_at' => now()->addMinutes($minutes)]);
     }
 
     /** The attempt that runs, or a new one that has no page yet. */
@@ -200,7 +271,7 @@ final class Midtrans
         $until = self::until();
         try {
             // Asked again after no answer, it is the same payment there: only the last page counts, and nobody saw the one before.
-            $page = MidtransApi::create($payment, $until, $back, rtrim(config()->string('app.url'), '/').route(self::ROUTE, absolute: false));
+            $page = MidtransApi::create($payment, $until, $back, self::address());
         } catch (MidtransException $e) {
             $e->isOutage() || Payment::query()->whereKey($payment->id)->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Failed]);
             throw $e;
@@ -246,7 +317,8 @@ final class Midtrans
             // It came, and it was settled or waits for staff: with `check_at` settling it went wrong, and that is tried again. An answer that was slow says nothing new, and what went back they should see.
             $isSettled = in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true);
             if ($isSettled || ($payment->status === PaymentStatus::Review && self::came($payment) && $payment->check_at === null)) {
-                ($wentBack || $isGone || $isRefused) && self::write($payment, [...$now, 'came' => $isSettled || $wentBack], $isSettled || $wentBack ? [] : ['status' => PaymentStatus::Failed]);
+                $isOver = $wentBack || $isGone || $isRefused;
+                self::write($payment, $isOver ? [...$now, 'came' => $isSettled || $wentBack] : $was, $isOver && ! $isSettled && ! $wentBack ? ['status' => PaymentStatus::Failed] : ['check_at' => null]);
 
                 return false;
             }
@@ -342,8 +414,14 @@ final class Midtrans
         return preg_match('/\A(\d{1,15})(\.0+)?\z/', $amount, $found) === 1 ? (int) $found[1] : null;
     }
 
+    /** Where Midtrans sends its messages. On the app's own address: a request can claim to be for any other. */
+    public static function address(): string
+    {
+        return rtrim(config()->string('app.url'), '/').route(self::ROUTE, absolute: false);
+    }
+
     /** What our payments begin with at Midtrans. An old one is still found after this changes: it is looked up as a whole. */
-    private static function prefix(): string
+    public static function prefix(): string
     {
         $own = config('sunrice-saas.midtrans.prefix');
         $name = trim(substr(Str::slug(is_string($own) && $own !== '' ? $own : config()->string('app.name', '')), 0, 20), '-');

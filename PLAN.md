@@ -110,7 +110,7 @@ Needs the owner's go-ahead, because that repository's `AGENTS.md` now says multi
 | PR | Contents | Accepted when |
 |---|---|---|
 | 4.1 | Client, Snap, webhook | Bad signature refused. Repeated, reordered and wrong-amount messages behave as in SPEC 6.4 and 11.3. The page is closed when the invoice is paid or replaced in another way |
-| 4.2 | Status checks for missed messages, switch, staff view | Paid in the sandbox with the webhook blocked, the invoice still settles. The override header is proven with a second app on the same account. **A payment that arrives in single tenant is recorded, mailed to the seller and listed** |
+| 4.2 | Status checks for missed messages, switch, staff view | With the webhook blocked, the invoice still settles, in the tests and once in the sandbox. The override header is proven with a second app on the same account. **A payment that arrives in single tenant is recorded, mailed to the seller and listed** |
 
 ## Phase 5: tickets
 

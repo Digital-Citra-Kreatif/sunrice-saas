@@ -7,10 +7,13 @@ namespace Sunrice\Saas\Console;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
@@ -70,7 +73,7 @@ final class OffCommand extends Command
             $this->components->twoColumnDetail("{$entity->label} ".($on ? 'that limits switched off, in use again' : 'in use again'), (string) $inactive(InactiveReason::automatic()));
             $this->components->twoColumnDetail("{$entity->label} switched off by hand, stay off", (string) $inactive([InactiveReason::Choice->value, InactiveReason::Staff->value]));
         }
-        [$paying, $proofs] = $this->money($on);
+        [$paying, $waiting] = $this->money($on);
         $running = Pause::begin($since, earlier: is_string($said), dry: true);
         $this->components->twoColumnDetail('Plans and limits with an end date, and invoices to pay, '.($on ? 'that wait until it is on again' : 'to pause now'), "Plans: {$running['plans']}, limits: {$running['limits']}, invoices: {$running['invoices']}");
         foreach (Pause::waiting() as $day => $count) {
@@ -83,7 +86,7 @@ final class OffCommand extends Command
 
         if ($on) {
             $why = match (true) {
-                $proofs > 0 => "Customers wait for an answer to a proof of payment: {$proofs}. When it is off nobody can give one, so approve or reject them first, under Payments.",
+                $waiting > 0 => "Payments wait for an answer: {$waiting}. When it is off nobody can give one, so decide about them first, under Payments.",
                 $counted !== null && $counted !== (string) $paying => "There are {$paying} paying customers, and not {$counted}. Look at the list.",
                 $paying > 0 && $counted === null => "Paying customers lose their access: {$paying}. If that is what you want, say so with --paying={$paying}.",
                 default => null,
@@ -112,7 +115,7 @@ final class OffCommand extends Command
     /**
      * Who paid for what they have, and what is still under way.
      *
-     * @return array{int, int} how many people that are, and how many proofs wait for an answer
+     * @return array{int, int} how many people that are, and how many payments wait for an answer
      */
     private function money(bool $on): array
     {
@@ -135,12 +138,30 @@ final class OffCommand extends Command
         $count > count($plans) && $this->components->twoColumnDetail('  And more, shown with -v', (string) ($count - count($plans)));
 
         $open = Invoice::query()->where('status', InvoiceStatus::Open);
-        $proofs = Payment::query()->waiting()->count();
+        $waiting = Payment::query()->waiting()->count();
         $this->components->twoColumnDetail('Invoices still to be paid, '.($on ? 'which nobody can until it is on again' : 'which nobody can now'), (string) $open->count());
-        $this->components->twoColumnDetail('Proofs of payment that wait for an answer', (string) $proofs);
-        $on || $proofs === 0 || $this->components->warn('They paid, and staff can\'t answer them while it is off. Find them by hand, or turn it on again for that.');
+        $this->components->twoColumnDetail('Payments that wait for an answer', (string) $waiting);
+        $on || $waiting === 0 || $this->components->warn('They paid, and staff can\'t answer them while it is off. Find them by hand, or turn it on again for that.');
+        $this->midtrans($on);
 
-        return [$count, $proofs];
+        return [$count, $waiting];
+    }
+
+    /** What can still come through Midtrans, and what came and waits. There it is found by its order. */
+    private function midtrans(bool $on): void
+    {
+        $payments = Payment::query()->where('method', Midtrans::METHOD)->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Review])->with('invoice')->orderBy('id')->get();
+        $this->payments('Payments under way at Midtrans, '.($on ? 'recorded if they come' : 'recorded if they come, with a mail to the seller'), $payments->where('status', PaymentStatus::Pending));
+        $this->payments('Money that came through Midtrans, and nobody decided about', $payments->where('status', PaymentStatus::Review)->filter(Midtrans::came(...)));
+    }
+
+    /** @param  Collection<int, Payment>  $payments */
+    private function payments(string $title, Collection $payments): void
+    {
+        $payments->isEmpty() || $this->components->twoColumnDetail($title, (string) $payments->count());
+        foreach ($this->output->isVerbose() ? $payments : $payments->take(self::LISTED) as $payment) {
+            $this->components->twoColumnDetail("  {$payment->invoice->number}, {$payment->currency} {$payment->amount}", $payment->reference);
+        }
     }
 
     private static function day(string $said): ?CarbonImmutable

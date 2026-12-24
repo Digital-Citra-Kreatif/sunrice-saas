@@ -12,6 +12,7 @@ interface Values {
     /** Who gets a mail for each new proof. Empty is nobody. */
     proofEmail: string;
     sellerName: string; sellerAddress: string; sellerTaxNumber: string; sellerEmail: string;
+    midtrans: boolean;
     bankTransfer: boolean; bankName: string; bankNumber: string; bankHolder: string; bankInstructions: string;
     /** In percent: "11" or "11.5". */
     taxRate: string; taxIncluded: boolean;
@@ -22,6 +23,8 @@ interface Props {
     /** What the settings were when this page was loaded: nobody saves over a change they haven't seen. */
     version: string;
     values: Values;
+    /** The keys are in the config of the server. `problem`: why it can't be used. */
+    midtrans: { hasKey: boolean; sandbox: boolean; problem: string | null };
     /** Whether plans are on. Billing needs them. */
     plans: boolean;
     /** How many invoices are still to be paid. */
@@ -40,7 +43,7 @@ export default function Billing(props: Props) {
 
 type Text = 'bankName' | 'bankNumber' | 'bankHolder' | 'bankInstructions' | 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits' | 'daysToPay' | 'proofEmail';
 
-function BillingForm({ version, values, plans, open, waiting, held, settingsNav }: Props) {
+function BillingForm({ version, values, midtrans, plans, open, waiting, held, settingsNav }: Props) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Billing') }]);
     const form = useForm({ ...values, numberDigits: String(values.numberDigits), daysToPay: String(values.daysToPay), reason: '' });
     const { data } = form;
@@ -90,7 +93,16 @@ function BillingForm({ version, values, plans, open, waiting, held, settingsNav 
                         <Field id="bankNumber" label={t('Account number')} error={errors.bankNumber}><Input maxLength={50} inputMode="numeric" autoComplete="off" {...text('bankNumber')} /></Field>
                         <Field id="bankHolder" label={t('Account holder')} error={errors.bankHolder}><Input maxLength={100} {...text('bankHolder')} /></Field>
                         <Field id="bankInstructions" label={t('What else to know (optional)')} help={t('Shown under the account. A new account is for new invoices: who was told this one keeps it.')} error={errors.bankInstructions}><Textarea rows={2} maxLength={500} {...text('bankInstructions')} /></Field>
-                        <Field id="proofEmail" label={t('Mail for each new proof to (optional)')} help={t('The mail has the number of the invoice, and nothing else about it. Payments that wait are also on the dashboard.')} error={errors.proofEmail}><Input type="email" maxLength={255} {...text('proofEmail')} /></Field>
+                        <Field id="proofEmail" label={t('Mail for each payment that waits to (optional)')} help={t('The mail has the number of the invoice, and nothing else about it. Payments that wait are also on the dashboard.')} error={errors.proofEmail}><Input type="email" maxLength={255} {...text('proofEmail')} /></Field>
+                        <div className="saas:sm:col-span-2 saas:grid saas:gap-5 saas:border-t saas:border-border/60 saas:pt-5">
+                            <Choice id="midtrans" label="Midtrans" help={t('Customers pay on a page of Midtrans, with QRIS, an e-wallet, a virtual account or a card, and their plan starts by itself.')}
+                                checked={data.midtrans} onChange={(checked) => form.setData('midtrans', checked)} />
+                            <Problem message={errors.midtrans} />
+                            <p className="saas:text-sm">{!midtrans.hasKey ? t('There is no key of Midtrans on the server yet. Your developer puts it there: it is never kept here.') : midtrans.sandbox ? t('The key is on the server, and Midtrans is set to its sandbox.') : t('The key is on the server, and Midtrans is set to production.')}</p>
+                            {midtrans.hasKey && midtrans.problem && <Warning>{midtrans.problem}</Warning>}
+                            {midtrans.hasKey && midtrans.sandbox && data.midtrans && <Warning>{t('The sandbox is for trying out: customers get a plan without paying real money.')}</Warning>}
+                            {values.midtrans && !data.midtrans && <Warning>{t('Who has a page of Midtrans open can still pay on it, and that counts.')}</Warning>}
+                        </div>
                     </CardContent>
                 </Card>
 

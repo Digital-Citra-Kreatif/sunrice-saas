@@ -2,7 +2,7 @@
 
 Workspaces for SaaS products built on Sunrice: customers with their own panel, the people they invite, limits on what they may have, and the staff screens to look after it.
 
-**Status: 0.3 has workspaces, limits, plans, invoices and payment by bank transfer.** Next: paying through Midtrans, then support tickets.
+**Status: workspaces, limits, plans, invoices, and payment by bank transfer or through Midtrans.** Next: support tickets.
 
 - [SPEC.md](SPEC.md): what it does and why. Page one is a plain summary; the last section lists the decisions.
 - [PLAN.md](PLAN.md): the build order, one PR per item.
@@ -209,7 +209,7 @@ php artisan saas:on             # Prepares it.
 
 Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` in the same way, and then `php artisan saas:off` on the same day. That pauses every plan and limit with an end date, and every open invoice. `saas:on` moves the dates later: who had thirty days left has thirty days left again.
 
-With customers who pay, run `php artisan saas:off` **before** the switch too. It lists them, and goes on only when you say how many they are: `php artisan saas:off --paying=3`. While a proof of payment waits for an answer it refuses: approve or reject it first.
+With customers who pay, run `php artisan saas:off` **before** the switch too. It lists them, and goes on only when you say how many they are: `php artisan saas:off --paying=3`. While a payment waits for an answer it refuses: decide about it first.
 
 If you ran `saas:off` days after the switch, it prints which day it counts from. Say so when that is wrong: `php artisan saas:off --since=2027-01-31`. Both commands have `--dry-run` and can be run again.
 
@@ -235,7 +235,7 @@ In multi-tenant, staff have Customers, Invoices, Payments, Plans, Workspaces, an
 - **Plans are off until you turn them on** in Settings → Plan rules. Until then nobody gets one, and customers see nothing of them. Turn them off again and everybody keeps what they have: nothing ends until they are on again, and nobody loses anything that day.
 - Whoever may make or change plans decides what customers can take, and for what price: one with price 0 is taken without asking anybody. Give those permissions as you would one to set prices.
 - With plans on, customers see their own plan under Plan. They can try one that has days of trial, once per account, take one with price 0, choose something smaller for the next period, and cancel. A price of 0 is for everybody who wants it. Leave the price empty for a plan that only staff give.
-- **Billing is off until you turn it on** in Settings → Billing, with your name, address and email address, and your tax number when you charge tax: they are on every invoice. It also needs the bank account that customers transfer to. You choose how many days they have to pay, 7 by default. Tax is 0% until you set it there, added to your prices or in them. The number of an invoice has a format of your own. What you change is for new invoices: one that was issued stays as it is.
+- **Billing is off until you turn it on** in Settings → Billing, with your name, address and email address, and your tax number when you charge tax: they are on every invoice. It also needs a way to pay: the bank account that customers transfer to, or Midtrans. You choose how many days they have to pay, 7 by default. Tax is 0% until you set it there, added to your prices or in them. The number of an invoice has a format of your own. What you change is for new invoices: one that was issued stays as it is.
 - **Payments** has the proofs that customers sent. Look in your bank whether the money is there, then approve, and the plan starts, or reject with a note that the customer reads. The dashboard says how many wait, and Settings → Billing has room for an address that gets a mail for each. Looking and deciding are two permissions (`saas.payments.view` and `saas.payments.review`), and nobody decides about their own payment.
 - **Money back** goes through your bank. Then record it on the page of the payment (`saas.payments.refund`): all or a part, and whether the plan ends. What came off a later invoice as unused days can't go back too. To give everything back after an upgrade, begin with the last payment: record all of it and end the plan. Then the payment before it can go back as well.
 - **Money for an invoice that is no longer valid:** such an invoice takes no proof, and nothing can be recorded on it. Did a customer transfer for it? Find the money in your bank. Then make a new invoice for the same plan, let the customer send the proof there, and approve it, or send the money back in your bank.
@@ -246,13 +246,42 @@ In multi-tenant, staff have Customers, Invoices, Payments, Plans, Workspaces, an
 - Who has a paid plan can buy a larger one at any time. The days they paid and don't use come off the price.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
+### Paying through Midtrans
+
+Customers pay an invoice on a page of Midtrans, and their plan starts by itself. Bank transfer can stay on beside it. Put the keys on the server, in `.env` and nowhere else:
+
+```bash
+SUNRICE_MIDTRANS_SERVER_KEY=
+# The Signature Secret Key. Empty: the server key, as with older accounts.
+SUNRICE_MIDTRANS_SIGNATURE_KEY=
+# Until you set it to false, nobody pays real money.
+SUNRICE_MIDTRANS_SANDBOX=true
+# What your payments begin with at Midtrans. Empty: the name of the app.
+SUNRICE_MIDTRANS_PREFIX=
+```
+
+1. In Midtrans, look under Settings → Access Keys. When you give a server key only some permissions, it needs: make Snap payments, read their status, and expire or cancel them.
+2. Run `php artisan config:cache` if you cache the config, and restart the queue workers.
+3. Run `php artisan saas:midtrans --keys`. It says whether Midtrans knows the server key, and shows no key.
+4. Turn Midtrans on in Settings → Billing. That page says which mode it is in.
+5. Buy a plan as a customer, and pay it in the [simulator of Midtrans](https://docs.midtrans.com/docs/testing-payment-on-sandbox). Then set the production keys and `SUNRICE_MIDTRANS_SANDBOX=false` together: a key of one mode is refused in the other.
+
+- **Nothing to set for messages.** Each payment tells Midtrans to send them to `/saas/midtrans` on your `APP_URL`, so that has to be the address the world can reach. The address in the dashboard of Midtrans can be that of another app on the same account. Give each app its own prefix.
+- **The scheduler and a queue worker have to run.** `saas:midtrans` asks about payments that Midtrans told us nothing about, every five minutes. A job closes the page of an invoice that is paid in another way or no longer valid.
+- **In the sandbox customers get a plan without paying.** The Billing page says so, and on a production server the dashboard too.
+- **What waits for you:** money for another amount, or for an invoice that was paid or replaced meanwhile, and a card that Midtrans has doubts about. Accept or refuse such a card in Midtrans: the rest follows.
+- **Money back:** give it back in Midtrans, then record it on the page of the payment.
+- **To replace the signature key** put both in `SUNRICE_MIDTRANS_SIGNATURE_KEY` with a comma between, and take the old one out a day later.
+- Midtrans gets the name and email address on the invoice. Say so in your privacy policy.
+- **When you go back to single tenant, leave the keys** for as long as somebody can still pay. Money that comes is recorded, mailed to the seller's address, and listed by `saas:off`.
+
 ## The customer panel
 
 A `CustomerResource` narrows its query to what the person may see and checks their role. `scope()` and `allowed()` can only narrow that further.
 
 ### The page about their plan
 
-It is at `plan` in the panel, and there while plans are on. With billing and bank transfer on, customers buy a plan there: they get an invoice with the account and the exact amount, and send a proof. The plan starts when staff approve. Who has days they paid for can buy something larger, with those days off the price, and gets an invoice for the next period before this one ends. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
+It is at `plan` in the panel, and there while plans are on. With billing and a way to pay on, customers buy a plan there: they get an invoice, and pay it through Midtrans, or transfer the exact amount and send a proof. The plan starts when Midtrans says it is paid, or when staff approve the proof. Who has days they paid for can buy something larger, with those days off the price, and gets an invoice for the next period before this one ends. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
 
 ```php
     protected ?string $planPage = 'billing/plan';

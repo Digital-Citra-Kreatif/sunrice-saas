@@ -18,8 +18,8 @@ beforeEach(function () {
 
 it('is off, without tax, and numbers as agreed until staff change it', function () {
     $this->get('/admin/settings/billing')->assertInertia(fn (Page $page) => $page->component('Saas/Billing')
-        ->where('values', ['billing' => false, 'daysToPay' => 7, 'proofEmail' => '', 'sellerName' => '', 'sellerAddress' => '', 'sellerTaxNumber' => '', 'sellerEmail' => '', 'bankTransfer' => false, 'bankName' => '', 'bankNumber' => '', 'bankHolder' => '', 'bankInstructions' => '', 'taxRate' => '0', 'taxIncluded' => false, 'numberFormat' => 'INV/{year}/{number}', 'numberDigits' => 4, 'numberYearly' => true])
-        ->where('open', 0)->where('plans', true)->has('settingsNav')->where('version', billingForm()['version']));
+        ->where('values', ['billing' => false, 'daysToPay' => 7, 'proofEmail' => '', 'sellerName' => '', 'sellerAddress' => '', 'sellerTaxNumber' => '', 'sellerEmail' => '', 'bankTransfer' => false, 'bankName' => '', 'bankNumber' => '', 'bankHolder' => '', 'bankInstructions' => '', 'midtrans' => false, 'taxRate' => '0', 'taxIncluded' => false, 'numberFormat' => 'INV/{year}/{number}', 'numberDigits' => 4, 'numberYearly' => true])
+        ->where('midtrans', ['hasKey' => false, 'sandbox' => true, 'problem' => 'There is no server key.'])->where('open', 0)->where('plans', true)->has('settingsNav')->where('version', billingForm()['version']));
 });
 
 it('saves with a reason, and writes down what it was', function () {
@@ -44,7 +44,7 @@ it('refuses what is wrong, and then changes nothing', function (array $instead, 
     'no name' => [['sellerName' => ''], 'sellerName'], 'only spaces' => [['sellerAddress' => "  \n "], 'sellerAddress'], 'no tax number, with a tax' => [['sellerTaxNumber' => null, 'taxRate' => '0.5'], 'sellerTaxNumber'],
     'nobody to write to' => [['proofEmail' => 'nobody'], 'proofEmail'], 'no day to pay' => [['daysToPay' => 0], 'daysToPay'], 'too many days to pay' => [['daysToPay' => 61], 'daysToPay'],
     'no address of mail' => [['sellerEmail' => 'nobody'], 'sellerEmail'], 'no reason' => [['reason' => ''], 'reason'],
-    'no bank' => [['bankName' => ' '], 'bankName'], 'no account' => [['bankNumber' => ''], 'bankNumber'], 'nobody\'s account' => [['bankHolder' => null], 'bankHolder'], 'no way to pay' => [['bankTransfer' => false], 'bankTransfer'], 'what was changed meanwhile' => [['version' => 'x'], 'version'],
+    'no bank' => [['bankName' => ' '], 'bankName'], 'no account' => [['bankNumber' => ''], 'bankNumber'], 'nobody\'s account' => [['bankHolder' => null], 'bankHolder'], 'Midtrans without a key' => [['midtrans' => true], 'midtrans'], 'no way to pay' => [['bankTransfer' => false], 'bankTransfer'], 'what was changed meanwhile' => [['version' => 'x'], 'version'],
     'less than no tax' => [['taxRate' => '-1'], 'taxRate'], 'too much tax' => [['taxRate' => '100.01'], 'taxRate'], 'three decimals' => [['taxRate' => '1.125'], 'taxRate'], 'tax in letters' => [['taxRate' => '1e1'], 'taxRate'],
     'a number format that repeats' => [['numberFormat' => 'INV/{number}'], 'numberFormat'], 'no digits' => [['numberDigits' => 0], 'numberDigits'], 'a text for a switch' => [['numberYearly' => 'yes'], 'numberYearly'],
 ]);

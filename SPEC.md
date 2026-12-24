@@ -79,7 +79,7 @@ One value decides: `sunrice-saas.multi_tenant`, from `SUNRICE_MULTI_TENANT`, def
 | Routes | None |
 | Tables | `migrate` creates the eight tables, empty. This is the only visible difference |
 
-One exception: when Midtrans keys are configured, the webhook route and the check for pending payments stay in both modes, so late money is never lost. An app that never sold anything has no keys, so it has neither.
+One exception: when Midtrans keys are configured, the webhook route and the check for pending payments (`saas:midtrans`) stay in both modes, so late money is never lost. An app that never sold anything has no keys, so it has neither.
 
 Leaving the plugin out, instead of adding an empty one, matters. Admin deletes the permissions of a plugin that is on the panel but no longer declares them (`admin:src/Actions/Permissions/SyncPermissions.php`). Left out, `saas.*` permissions and the roles that hold them stay as they are, also when someone edits a role (`admin:src/Users/RoleResource.php`).
 
@@ -133,8 +133,8 @@ The override comes before the entities move, and each thousand of them is one tr
 
 | Step | Who | What happens |
 |---|---|---|
-| 1 | `saas:off --dry-run` | Lists customers who lose access, paid subscriptions with their end dates, open invoices, pending payments, proofs waiting, and entities switched off by hand |
-| 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while proofs wait for review |
+| 1 | `saas:off --dry-run` | Lists customers who lose access, paid subscriptions with their end dates, open invoices, payments under way at Midtrans, payments that wait for an answer, and entities switched off by hand |
+| 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while payments wait for review. One that is under way at Midtrans is no reason to wait: it is recorded if it comes |
 | 3 | Operator, every server | Set the value to false, `config:cache`, restart workers |
 | 4 | `saas:off` again | Pauses the plans and limits that have an end date, and tells the app about entities that are in use again |
 
@@ -171,7 +171,7 @@ While the mode is on, `saas:off` changes no row at all, and the dry run says the
 | Inactive entities | `limit` and `workspace` no longer count, so they are in use. `choice` and `staff` stay off: someone decided that | Limits apply again |
 | Subscriptions, limits until a day | Paused. No expiry, no reminders | Their dates move forward by the days spent off. Nobody pays for days they could not use |
 | Open invoices | Kept, cannot be paid by customers | As many days to pay as they had left |
-| Pending gateway payments, late webhooks | **Recorded.** The payment goes to `review`, the seller's address gets an email, and `saas:off` lists it | Staff apply or refund it |
+| Pending gateway payments, late webhooks | **Recorded.** The payment goes to `review` and nobody gets a plan. The email address of the seller gets a mail with the invoice, the amount and the order at Midtrans, and `saas:off` lists it | Staff approve it, or give it back in Midtrans and record that |
 
 If someone changes the value without the commands, nothing is lost and nobody is ended that day. Dates are then not moved, and what ended meanwhile gets days of grace from the moment the scheduler notices (section 6.4). `saas:off --since=` before turning it on again still gives the days back. Do that for a second time in single tenant: who already got days because of the first, and no new period since, can end on the day the app is multi-tenant again.
 
@@ -612,7 +612,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 | **Duplicate webhook** | Same `method` and `reference`: no change |
 | **Out-of-order webhook** | Status only moves as in 6.2, so a late "pending" cannot undo "paid" |
 | **Two payments for one invoice** | The first settles. The second goes to `review` for refund |
-| **Missed webhook** | The tick asks the gateway about pending payments, then stops after they expire |
+| **Missed webhook** | `saas:midtrans` asks the gateway about payments under way, and stops when they are over (section 11.3) |
 | **Refund** | Staff send the money in the bank or the Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it. How: below |
 | **Tax** | 0% until staff set a rate on the Billing page, added or included. A change is for new invoices only: each has its own copy. How it is rounded: below. No e-Faktur |
 | **How long to pay** | 7 days, the last one in full. A setting, 1 to 60 |
@@ -879,7 +879,8 @@ A link that worked without signing in would be a key that can be forwarded, so t
 | Removed | The person removed | Workspace name |
 | Transfer offer, transfer done | Recipient; both | Workspace name, number of items |
 | Invoice, reminder, grace, payment result, items now inactive | **Owner only** | Billing details |
-| Money received in single tenant | Staff | Invoice number, amount |
+| A payment through Midtrans waits for staff | The address on the Billing page | Invoice number |
+| The same in single tenant | The seller's address | Invoice number, amount, order at Midtrans |
 
 A proof that waits is no mail but a notice on the dashboard, for who may decide about it: that is there until somebody did.
 
@@ -1044,7 +1045,7 @@ One rule covers every switch: **off stops new use and never takes away what exis
 | **Billing** (needs Plans) | off | No new invoices or payments | Payments under way still settle. Paid subscriptions are **held** |
 | **Bank transfer**, **Midtrans** (need Billing) | off | Not offered | Proofs and webhooks under way are still handled |
 
-Routes stay registered, and a switched-off action answers 404, so cached routes are never wrong. The scheduled command keeps checking pending payments whatever is off. The settings page says how many people a change affects before saving. Plans cannot be turned off while Billing is on, and the last payment method cannot be turned off while Billing is on.
+Routes stay registered, and a switched-off action answers 404, so cached routes are never wrong. The scheduled command keeps checking payments under way at Midtrans whatever is off. The settings page says how many people a change affects before saving. Plans cannot be turned off while Billing is on, and the last payment method that works cannot be turned off while Billing is on. Midtrans can only be turned on with a key that fits its mode, and prices in rupiah.
 
 **Public registration** has a switch already, in Account's own settings. The page links to it. A second one could disagree with it.
 
@@ -1066,7 +1067,8 @@ Staff can't give or change a plan while plans are off, because it would then not
 | Renewal invoice, days before the end | 7, 1 to 60 | From the next run. Issued invoices stay |
 | Reminder, days before the end | 1, 1 to 60 | From the next run |
 | Days to pay | 7, 1 to 60 | New invoices |
-| Address that gets a mail for each new proof | none | From the next proof |
+| Address that gets a mail for each payment that waits | none | From the next one |
+| Midtrans: on or off | off | At once. Who has a page to pay on can still use it |
 | Bank transfer: on or off, one account, instructions | off, none | New invoices. Who was shown an account keeps that one. Billing needs a way to pay, so it cannot be turned on without |
 | Tax rate, added or included | 0%, added | New invoices |
 | Invoice number: format, digits, whether counting starts again each year | `INV/{year}/{number}`, 4, each year | New invoices |
@@ -1095,7 +1097,7 @@ Trial length belongs to each product.
 | **Access** page (`saas.settings.access`): entity types, features, free limits and features. Creating workspaces, inviting and transfer | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plan rules** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, invoice number, seller | Currency, and whom customers ask for a plan (`contact`). The time zone is Admin's (`SUNRICE_TIMEZONE`) |
-| | Midtrans keys and sandbox, in `.env` |
+| | Midtrans keys, sandbox and prefix, in `.env` |
 | | Proof disk and maximum size (`proofs`): `local` and 5 MB |
 | | Customer panel: path, brand, theme (provider) |
 
@@ -1173,6 +1175,16 @@ Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual
 
 One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected.
 
+**Messages that never come.** `saas:midtrans` is scheduled every five minutes when there is a key, in both modes and whatever is turned off. It asks about payments under way: after 5 minutes at first, then less and less often, up to an hour, and once more when the page is over. A doubt about a card is asked about each hour until Midtrans has decided. A page that should be closed and isn't, is closed. When Midtrans is down, the run stops and the next one goes on. One payment that fails holds up none of the others.
+
+**Whether the keys work** says `php artisan saas:midtrans --keys`, without showing them: the mode, the prefix, the address for messages, and what Midtrans answers about a payment that nobody made. The Billing page says whether a key is there, which mode it is, and what is wrong with it.
+
+**What staff see.** The page of a payment has the status, way to pay, order and transaction at Midtrans, and says so when another amount came, when the money went back there, and when it was a test. Money that waits can be approved while its invoice is open, or recorded as given back, and never rejected. With an address on the Billing page they get a mail with the number of the invoice: one when Midtrans has doubts, one when money is there that didn't settle by itself.
+
+**Money back** is given in Midtrans by hand, and recorded here as with a transfer (section 6.4). We never ask Midtrans to do it.
+
+**The sandbox gives plans for test money.** It is the default, so that nobody pays by mistake while an app is made. The Billing page says so, and on a production server the dashboard too.
+
 **Coming back.** Midtrans sends the customer to an address of the invoice. What that address says counts for nothing: Midtrans is asked, and then they see the invoice.
 
 **Several apps on one account.** The reference begins with a prefix, by default the name of the app. Each page is made with the address for its messages (`X-Override-Notification`), so the one in Midtrans's dashboard can be that of a shop. That address begins with `APP_URL`.
@@ -1217,7 +1229,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Invoices: search by number or person, one with its payments, print | `saas.invoices.view`, `.create` (for a plan, on the page of the customer), `.void` |
 | Payments, with "to review" first: the proof, approve, reject | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
-| Notices on the dashboard | Payments to review; paid plans that are held (section 10.1) |
+| Notices on the dashboard | Payments to review; paid plans that are held (section 10.1); Midtrans in its sandbox on a production server |
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 
@@ -1225,7 +1237,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Plan rules** (Settings) has the switches and numbers of section 10 that have an effect now. It says how many people a change is about: who has a plan, is on trial or in grace, and for how many the end has passed when plans are turned on. A change needs a reason and is in the activity log.
 
-**Billing** (Settings) has what has an effect now: billing on or off, bank transfer with its account, the seller, tax, and the number of an invoice. It says how many payments still wait. A change needs a reason and is in the activity log with the old and new values.
+**Billing** (Settings) has what has an effect now: billing on or off, bank transfer with its account, Midtrans with whether its key is there and in which mode, the seller, tax, and the number of an invoice. It says how many payments still wait. A change needs a reason and is in the activity log with the old and new values.
 
 `saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.invoices.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
@@ -30,7 +31,8 @@ final class SettlePayment
     /**
      * One that doesn't fit its invoice goes to a person instead: it is for
      * another amount, the invoice was paid or made void meanwhile, or it is
-     * for a next period and there will be none, or it is paid already.
+     * for a next period and there will be none, or it is paid already. So does
+     * all that comes while the app is single tenant: nobody has a plan then.
      *
      * @param  (Closure(Payment): mixed)|null  $with  to write more on it, once it is locked and known to be settled
      * @return bool whether this settled it
@@ -49,7 +51,7 @@ final class SettlePayment
             if (in_array($paid->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
                 return null;
             }
-            if ($invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency
+            if (! Saas::multiTenant() || $invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency
                 || ($invoice->renews && ($plan->next_invoice_id !== null || ($plan->status !== SubscriptionStatus::Ended && $plan->ends_at === null)))) {
                 $paid->forceFill(['status' => PaymentStatus::Review])->save();
 
