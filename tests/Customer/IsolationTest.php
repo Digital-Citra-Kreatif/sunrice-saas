@@ -57,14 +57,26 @@ final class SitesWithAMessage extends PlainSites
         return parent::table($table)->actions([Action::make('compare')->ability('view')->handle(fn (Site $site): string => 'Others: '.Site::query()->pluck('name')->implode(', '))]);
     }
 }
-final class SitesWithAUniqueName extends PlainSites
+class SitesWithAUniqueName extends PlainSites
 {
     public static function validateRecord(Model $record, array $input, string $operation): void
     {
         parent::validateRecord($record, $input, $operation);
-        if (Site::query()->whereKeyNot($record->getKey())->where('name', $input['name'])->exists()) {
+        if (Site::query()->whereKeyNot($record->getKey())->where('name', $input['name'] ?? null)->exists()) {
             throw ValidationException::withMessages(['name' => 'Taken.']);
         }
+    }
+}
+final class SitesWithAnOptionalName extends SitesWithAUniqueName
+{
+    public static function form(Form $form): Form
+    {
+        return $form->schema([TextInput::make('name')]);
+    }
+
+    public static function newRecord(): Model
+    {
+        return parent::newRecord()->forceFill(['name' => 'New']);
     }
 }
 /** The same message, in an action that is only there for some, or that asks something first. */
@@ -151,6 +163,7 @@ describe('a leak in an app', function () {
         'in what an action says when it is switched off' => [SitesWithAMessageWhenOff::class, "about an own one, shows a workspace they don't belong to"],
         'in what an action says after a question' => [SitesWithAQuestion::class, "about an own one, shows a workspace they don't belong to", ['name', 'why']],
         'in a check among every record there is' => [SitesWithAUniqueName::class, 'tells what another workspace has from what nobody has'],
+        'in a field that has no input' => [SitesWithAnOptionalName::class, 'The field "name" in sites.store', ['other']],
     ]);
 
     it('is not found where there is none', fn () => ($this->isolate)(PlainSites::class));
