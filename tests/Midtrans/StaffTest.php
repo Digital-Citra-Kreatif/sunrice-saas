@@ -10,6 +10,7 @@ use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Customer\OwnInvoices;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 
 /** The switch, and what staff see of a payment. */
@@ -50,6 +51,12 @@ it('says whether the keys are there and which mode, and never the keys', functio
     'the sandbox' => [true, FakeMidtrans::KEY, [true, true, true]], 'production' => [false, 'Mid-server-not-a-real-key', [true, false, true]],
     'none' => [true, null, [false, true, false]], 'of the other mode' => [true, 'Mid-server-not-a-real-key', [true, true, false]],
 ]);
+
+it('says in the language of staff that "migrate" has yet to run', function () {
+    app()->instance(Readiness::MIDTRANS, false);
+    app()->setLocale('id');
+    expect(Midtrans::why())->toBe('Jalankan "php artisan migrate" dulu.');
+});
 
 it('is a way to pay by itself, and the last one that works can\'t be turned off', function () {
     ($this->save)(['bankTransfer' => false])->assertSessionHasNoErrors();

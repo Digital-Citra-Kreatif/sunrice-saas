@@ -62,7 +62,7 @@ final class Midtrans
     public static function why(): ?string
     {
         return MidtransApi::problem() ?? match (true) {
-            ! Readiness::hasMidtrans() => 'Run "php artisan migrate" first.',
+            ! Readiness::hasMidtrans() => (string) __('Run "php artisan migrate" first.'),
             config('sunrice-saas.currency') !== 'IDR' => (string) __('Midtrans is only for prices in rupiah.'),
             default => null,
         };

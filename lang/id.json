@@ -806,6 +806,7 @@
     "Open the payment page again": "Buka lagi halaman pembayaran",
     "Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.": "Midtrans meragukan kartu ini. Terima atau tolak di Midtrans, dan status di sini mengikuti dengan sendirinya.",
     "This money is there, so it can't be rejected. Give it back in Midtrans, and record that here.": "Uang ini sudah masuk, jadi tidak bisa ditolak. Kembalikan lewat Midtrans, lalu catat di sini.",
+    "Run \"php artisan migrate\" first.": "Jalankan \"php artisan migrate\" dulu.",
     "Midtrans is only for prices in rupiah.": "Midtrans hanya untuk harga dalam rupiah.",
     "Money came through Midtrans for this invoice, and it could not be settled by itself.": "Ada uang masuk lewat Midtrans untuk invoice ini, dan tidak bisa diproses secara otomatis.",
     "Midtrans has doubts about the card that paid this invoice. Accept or refuse it in Midtrans, and the rest follows by itself.": "Midtrans meragukan kartu yang dipakai untuk membayar invoice ini. Terima atau tolak di Midtrans, dan selebihnya berjalan dengan sendirinya.",
