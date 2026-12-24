@@ -49,6 +49,8 @@ abstract class CustomerPanelProvider extends PanelProvider
     {
         if (Saas::multiTenant()) {
             parent::boot();
+            // Where someone lands who just signs in. Not who the panel would send back.
+            Account::landingUsing(fn (Authenticatable $user): ?string => self::letsIn($user) ? route('sunrice.'.self::ID.'.dashboard') : null);
         }
     }
 
@@ -61,9 +63,14 @@ abstract class CustomerPanelProvider extends PanelProvider
 
         // After the app's own, so that nothing there changes who gets in.
         return $panel->guard(Account::guard())
-            ->access(fn (Authenticatable $user): bool => Access::person($user)?->exists() === true)
+            ->access(self::letsIn(...))
             ->signIn(fn (string $returnTo) => Account::redirectToSignIn($returnTo))
             ->accountUrls(signOut: fn (): string => Account::url('sunrice.account.logout'), profile: fn (): string => Account::url('sunrice.account.profile'))
             ->plugin(CustomerPlugin::make());
+    }
+
+    private static function letsIn(Authenticatable $user): bool
+    {
+        return Access::person($user)?->exists() === true;
     }
 }

@@ -121,7 +121,8 @@ The override comes before the entities move, and each thousand of them is one tr
 
 | | Not ready |
 |---|---|
-| Customer panel and its MCP endpoint | A 503 page: "We are still setting this up." No data |
+| Customer panel | A 503 page: "We are still setting this up." No data |
+| Its MCP endpoint | Every tool answers the same words, and does nothing |
 | Staff panel | Works. A notice says to run `saas:on`. SaaS screens stay hidden while their tables are missing |
 | Public site | Works. An entity without a workspace counts as active, in this state and after. Only `active()` needs the app's own column, in either mode, so the app migrates before it uses it |
 | Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
@@ -699,7 +700,7 @@ Someone's role is that of the workspace of the record, never the best one they h
 | Row and bulk actions | Each names its ability. Ids outside the scope are ignored, and the answer is the same as for ids that do not exist |
 | Exports | Same query and columns as the list. They stream at once: no file is kept |
 | Files | Entity files as the entity's "open". A payment proof: the owner, and staff who may see payments |
-| MCP tools | The person's own rights. Same scope, same answers |
+| MCP tools | The person's own rights. Same scope, same answers. Nothing is deleted for good, so what has no trash has no tool to delete it |
 
 **AI tokens**
 
@@ -712,15 +713,29 @@ Someone's role is that of the workspace of the record, never the best one they h
 
 A token follows the person through all their workspaces. Limiting one to a single workspace is left out of version 1 (section 14).
 
+There is no AI access until the app asks for it with `aiAccess()` and `tools()` in its panel. Tokens, their page, the endpoint, its limits and the log are Sunrice Admin's. A tool names one resource and one ability, and the resource answers for it as for its screens: `query()` for what there is, `can()` for the role, and the same check where an entity is saved. Every call asks again. A tool that views or exports is marked read-only and no other is, or the app does not start. A read-only token has only those. Every tool runs in one transaction, its answer included, and what it wrote is undone when it only reads or answers with an error. Not undone: jobs, mail, cache, files and other connections. A tool that ends that transaction itself fails, but what it wrote before stays. What a tool did is in the activity log, with its name and that of the token.
+
 **Links and offers**
 
 | What | Works for | Stops when |
 |---|---|---|
 | Invitation | Signed-in account with that verified address | 7 days, revoked, replaced, accepted, workspace inactive, inviting switched off, its sender may no longer send it (8.7) |
 | Transfer offer, on the page of the workspace | The member it was made to | 7 days, withdrawn, made to someone else, they left, owner changed, transfer switched off |
-| App links, such as upload and download | The person it was made for, **checked again when used** | Its time is over, they lose the right, the entity becomes inactive |
+| App links, such as upload and download (`CustomerLink`) | The person it was made for, signed in, **checked again when used** | Its time is over, they lose the right, the entity becomes inactive or goes to the trash |
 
 To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace. One that does not work any more says so in the same words whatever the reason. Both are answered with 404, and so is anything else that is refused at that address: Sunrice Admin's log keeps the address of a 403, and this one has the token in it.
+
+**An app link** opens nothing by itself.
+
+| | |
+|---|---|
+| Carries | In its address: the id of the record, the id of the person, when it ends, and a signature over all of it with the key of the app. No name, no address, no workspace, and nothing is stored |
+| Works | An hour unless the app says otherwise, a week at most, as often as they like. On the app's own address (`APP_URL`) |
+| For | The person in it. They sign in first, with a verified address. The resource is then asked for the record and whether they may do this with it now |
+| Ended by | Its time. Anything that takes the right away: removal, a lower role, a lock, a lost verification, `saas:off`. The record going out of use or to the trash. A new app key ends all of them. One link alone cannot be withdrawn |
+| Anyone else | The 404 of a page that does not exist, also for someone who may open the same record, and whatever the reason. A guest is sent to sign in, whether the record exists or not. It is never a 403, whose address would be kept in the log |
+
+A link that worked without signing in would be a key that can be forwarded, so there is none. An agent hands the link to its person.
 
 **A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. It comes before any listener of the app. In single tenant the package leaves this alone.
 
@@ -763,8 +778,9 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
 | Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
 | Something the isolation test could not run: no valid input, or an action refused to everyone who may do it | `Isolation::panel()` fails and names it. It asks an action about an entity in use and one switched off, or about one in the trash if it is for that. What can't run there gets a test of its own and is named in `covered` |
-| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. Its docblock says what it cannot see |
-| MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
+| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. What only reads has to answer the same, in any order, when there is one more workspace, so counts and ids are found there. Its docblock says what it cannot see |
+| MCP tool | Must extend `CustomerTool`, which finds records through the scope, and name its resource and ability. Otherwise boot fails. `Isolation::panel()` asks each tool as everybody, with ids and texts of another workspace in each argument, and fails for an argument it was not given. The list of tools is read as each person |
+| Link to a record | Its route goes through `CustomerLink::guard()`. `Isolation::panel()` asks each as everybody, in every method of the route, with a link of their own to what isn't theirs. One made for someone else opens nothing, whatever the app does |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
 
 `accessibleTo($user)` is written where it is used. It narrows the table itself, so an `orWhere()` added later cannot let other rows back in. It gives nothing to a guest, an unverified or locked account, or in single tenant. It is for reading: a mass update or delete on it is an error. There is no hidden global scope, because those disappear silently in jobs and joins, and no stored "current workspace", because two open tabs would then disagree. Lists show the person's records with a workspace column and filter.

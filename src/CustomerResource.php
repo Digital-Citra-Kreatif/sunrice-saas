@@ -180,8 +180,8 @@ abstract class CustomerResource extends Resource
             ->when($ability->needsActiveEntity() || $ability === EntityAbility::Create, fn (Builder $query) => $query->whereNull($query->qualifyColumn('inactive_reason')));
     }
 
-    /** What it shows, or null when that isn't an entity. */
-    private static function entity(): ?Entity
+    /** @internal What it shows, or null when that isn't an entity. */
+    final public static function entity(): ?Entity
     {
         $model = static::model();
 

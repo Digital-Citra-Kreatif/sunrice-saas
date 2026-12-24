@@ -30,13 +30,12 @@ final class InCustomerPanel
     /** @param  Closure(Request): Response  $next */
     public function handle(Request $request, Closure $next): Response
     {
-        $request->attributes->set(self::NOW, true);
         if ($request->isMethodSafe()) {
             $request->attributes->set(self::KEPT, []);
         }
         $response = null;
         try {
-            $response = $next($request);
+            $response = self::during(fn (): Response => $next($request));
             // Sunrice Admin keeps a 403 in the log with its address, and this one can have the token of an invitation, also where no route is.
             if ($response->getStatusCode() === 403 && $request->is('*/invitations/*')) {
                 $response->setStatusCode(404);
@@ -44,10 +43,29 @@ final class InCustomerPanel
 
             return $response;
         } finally {
-            $request->attributes->remove(self::NOW);
             if (! $response instanceof StreamedResponse) { // An export is still to be written.
                 $request->attributes->remove(self::KEPT);
             }
+        }
+    }
+
+    /**
+     * Also for a tool: the MCP endpoint of the panel has a token, and not the
+     * middleware of its pages.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $do
+     * @return T
+     */
+    public static function during(Closure $do): mixed
+    {
+        $attributes = request()->attributes;
+        $attributes->set(self::NOW, true);
+        try {
+            return $do();
+        } finally {
+            $attributes->remove(self::NOW);
         }
     }
 

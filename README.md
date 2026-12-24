@@ -1,26 +1,88 @@
 # Sunrice SaaS
 
-Workspaces, plans, invoices and payments for SaaS products built on Sunrice.
+Workspaces for SaaS products built on Sunrice: customers with their own panel, the people they invite, limits on what they may have, and the staff screens to look after it.
 
-**Status: in development. Not ready for use.**
+**Status: 0.1 is the first version.** Plans, invoices and payments are not in it. They come later.
 
 - [SPEC.md](SPEC.md): what it does and why. Page one is a plain summary; the last section lists the decisions.
 - [PLAN.md](PLAN.md): the build order, one PR per item.
+- [CHANGELOG.md](CHANGELOG.md): what is in it.
 - [AGENTS.md](AGENTS.md): rules for anyone, person or agent, working here.
 
 Single tenant is the default: installed, it changes nothing until multi-tenant is turned on, and it can be turned off again.
 
-## The staff screens
+## Requirements
 
-Add them to the panel in your `PanelProvider`: `return Saas::staff($panel->path('admin'));`. In multi-tenant, staff then have Customers, Workspaces and Settings → Access.
+PHP 8.4, Laravel 13 and [`sunrice/admin`](https://packagist.org/packages/sunrice/admin). The customer panel also needs [`sunrice/account`](https://packagist.org/packages/sunrice/account), for registration and sign-in. MySQL or MariaDB for an app with customers.
 
-- Run `php artisan sunrice:assets` after every install and update, and keep a queue worker running: new limits for everyone are applied by jobs, and mails to customers are sent by them.
-- Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
-- Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
+## Installing
 
-## The customer panel
+### 1. The packages
 
-Needs `sunrice/account`. Extend the provider, and register it like any service provider:
+```bash
+composer require sunrice/saas sunrice/account
+php artisan sunrice:install --roles --plugins
+php artisan account:install
+```
+
+The first install command asks to add `HasRoles` to your user model. With `--no-interaction` it stops instead: add the trait yourself (`use Spatie\Permission\Traits\HasRoles;`) and run it again. It writes the staff panel in `app/Providers/AdminPanelProvider.php`. Wrap that panel in `Saas::staff()`, and let Account list its users:
+
+```php
+return Saas::staff($panel)
+    ->path('admin')
+    ->userResource(AccountUserResource::class)
+    ->plugin(AccountPlugin::make());
+```
+
+### 2. What customers have
+
+An entity is what they keep in a workspace, such as a site. Its table has two columns more:
+
+```php
+$table->foreignId('workspace_id')->nullable()->constrained('saas_workspaces')->restrictOnDelete();
+$table->string('inactive_reason', 20)->nullable();
+$table->index(['workspace_id', 'inactive_reason']);
+```
+
+Its model uses a trait, and a service provider declares it:
+
+```php
+#[Fillable(['name', 'workspace_id'])]
+class Site extends Model
+{
+    use BelongsToWorkspace, SoftDeletes;
+}
+
+Saas::entity('sites', Site::class, 'Sites'); // In boot() of AppServiceProvider.
+```
+
+Run `php artisan migrate`.
+
+### 3. The customer panel
+
+A resource says which fields and columns its screens have:
+
+```php
+final class SiteResource extends CustomerResource
+{
+    protected static string $model = Site::class;
+
+    public static function form(Form $form): Form
+    {
+        return $form->schema([self::workspaceField(), TextInput::make('name')->required()]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([Column::make('name')->searchable(), self::workspaceColumn(), self::stateColumn()])
+            ->filters([self::workspaceFilter()])
+            ->actions(self::switchActions());
+    }
+}
+```
+
+Extend the provider, and add it to `bootstrap/providers.php`:
 
 ```php
 final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
@@ -32,19 +94,119 @@ final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
 }
 ```
 
-Each resource extends `CustomerResource`, which narrows its query to what the person may see and checks their role. `scope()` and `allowed()` can only narrow that further. Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
+### 4. Turn it on
 
-Add this test. It asks every route of the panel as everybody, and fails for one without a case:
+```bash
+php artisan saas:on --dry-run   # What would happen. An app with data has to say who gets it.
+php artisan saas:on             # Prepares it.
+```
+
+Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` and `php artisan saas:off`.
+
+Customers register at `/account/register` and have their panel at `/app`. Create the first staff member with `php artisan sunrice:make-admin`.
+
+### 5. On the server
+
+- `APP_URL` is the address customers use: links in mails, and signed links, start with it.
+- Keep a queue worker running. It sends the mails to customers, and applies new limits for everyone.
+- Set a mailer. Without one nobody can verify an address, and the panel is for verified addresses only.
+- Run `php artisan sunrice:assets` after every install and update.
+
+## The staff screens
+
+In multi-tenant, staff have Customers, Workspaces and Settings → Access.
+
+- Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
+- Everyone may have one workspace and one of each entity, until you change that in Settings → Access, or for one customer.
+- Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
+
+## The customer panel
+
+A `CustomerResource` narrows its query to what the person may see and checks their role. `scope()` and `allowed()` can only narrow that further.
+
+### Tools for AI agents, and links
+
+Customers can connect an AI agent when the panel has tools: `$panel->aiAccess()->tools(RenameSite::class)`. Every tool extends `CustomerTool`, and names its resource and what it does with it. `find()` and `records()` give only what the person may do that with:
 
 ```php
-Isolation::make()
-    ->entity('sites', fn (Workspace $workspace, string $name) => /* a site in it, with this name */)
-    ->panel(input: ['sites' => fn () => ['name' => Str::random()]])
-    ->assertIsolated();
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+
+#[Description('Rename a site.')]
+final class RenameSite extends CustomerTool
+{
+    protected string $name = 'rename_site';
+
+    public static function resource(): string { return SiteResource::class; }
+
+    public static function ability(): EntityAbility { return EntityAbility::Update; }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return ['id' => $schema->integer()->required(), 'name' => $schema->string()->required()];
+    }
+
+    protected function run(Request $request): Response
+    {
+        $site = $this->find($request->get('id'));
+        $site->update($request->validate(['name' => ['required', 'string', 'max:255']]));
+
+        return $this->json(['name' => $site->name]);
+    }
+}
+```
+
+Do as in the example, and nobody gets more than they may have:
+
+- Start from `find()` or `records()`, never from `Site::query()`. That goes for the `schema()` too: everyone who has the tool reads it.
+- A rule such as `unique` or `exists` looks at the whole table, so its message tells what other customers have. Keep it to the person's own, here and in forms: `Rule::unique('sites', 'name')->where('workspace_id', $site->workspace_id)->ignore($site)`.
+- A tool runs in a transaction. What it wrote to the database is undone when it only reads (`#[IsReadOnly]`), throws `ActionFailed`, or answers with `Response::error()`. Jobs, mail, cache, files and other connections are not undone. Let those wait for `DB::afterCommit()`, and start none from a tool that only reads.
+
+A link to one record, such as a download, is for one person and a while. They sign in to use it:
+
+```php
+$panel->routes(fn () => CustomerLink::guard(
+    Route::get('sites/{record}/backup', DownloadBackup::class)->name('sites.backup'), SiteResource::class, EntityAbility::View,
+));
+
+CustomerLink::to('sites.backup', $site, $user, minutes: 30);
+```
+
+### The test
+
+Add this test, with `<env name="SUNRICE_MULTI_TENANT" value="true"/>` in `phpunit.xml`. It asks every route, tool and link of the panel as everybody, and fails for one without a case:
+
+```php
+use RefreshDatabase;
+
+public function test_nobody_reaches_another_workspace(): void
+{
+    Isolation::make()
+        ->entity('sites', fn (Workspace $workspace, string $name) => DB::transaction(
+            fn () => Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]),
+        ))
+        ->panel(input: ['sites' => fn () => ['name' => Str::random()]])
+        ->assertIsolated();
+}
 ```
 
 `input` has valid values for a new one, and for the forms of your own actions. What the test cannot run makes it fail, with the name to put in `covered` once it has a test of its own.
 
-## Requirements
+A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes anything else, give all of it, with the id you get for each record it names. The test also tries the id of another workspace there:
 
-Requires `sunrice/admin`. The customer area also needs `sunrice/account`. `sunrice/cms` is optional.
+```php
+'tools.copy_site' => fn (int|string $id) => ['id' => $id, 'from' => $id, 'title' => Str::random()],
+```
+
+`Isolation::panel()` says in its docblock what it cannot see.
+
+## In your own code
+
+- A page outside the panel starts from `Site::accessibleTo($user)`, never from the model alone.
+- Ask `$site->isActive()`, or `Site::active()` for a list, before you serve something. An entity over the limit stays, and is not in use.
+- Create, restore and move an entity in `DB::transaction(fn () => …, 3)`, made or loaded inside it. `LimitReached` says that there is no room.
+- Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
+- `Saas::for($owner)->allows('custom_domain')` answers for a feature you declared with `Saas::feature('custom_domain', 'Custom domain')`.
+- Listen to `ActivationChanged` to do something when a workspace or entity goes into use, or out of it.

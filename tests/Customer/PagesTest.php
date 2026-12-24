@@ -22,6 +22,14 @@ describe('who gets in', function () {
         $this->get('/app/workspaces')->assertOk();
     });
 
+    it('is where someone lands who just signs in', function () {
+        $this->post('/account/login', ['email' => 'olga@example.com', 'password' => 'secret-pass'])->assertRedirect('/account');
+        $this->get('/account')->assertRedirect('/app');
+        ($this->as)(user('New', ['email_verified_at' => null]))->get('/account')->assertOk(); // The panel would send them back.
+        $this->deploy(multiTenant: false);
+        ($this->as)($this->olga)->get('/account')->assertOk();
+    });
+
     it('sends someone whose address is not verified to verify it, whatever Sunrice Account asks', function () {
         $new = user('New', ['email_verified_at' => null]);
         ($this->as)($new)->get('/app')->assertRedirect('/account/verify');
