@@ -72,15 +72,17 @@ it('counts the tax over what is left, however the tax of before was counted', fu
     $invoice = ($this->order)($this->studio);
     expect([$invoice->credit, $invoice->subtotal, $invoice->tax, $invoice->total])->toBe($expected);
     ($this->pay)($invoice);
-    // Never more than its total, also with the tax.
-    expect($first = Invoice::query()->first())->credited->toBeLessThanOrEqual((int) ceil($first->total / 2));
+    // Half of what was paid, whatever the tax is now.
+    expect($first = Invoice::query()->first())->credited->toBeLessThanOrEqual(intdiv($first->total, 2))->toBeGreaterThanOrEqual(intdiv($first->total, 2) - 2);
 })->with([
     'none' => [[0, false], [0, false], [15_000, 75_000, 0, 75_000]],
     'added' => [[1100, false], [1100, false], [15_000, 75_000, 8_250, 83_250]],
     'included' => [[1100, true], [1100, true], [15_000, 67_568, 7_432, 75_000]],
     'added, and now included' => [[1100, false], [1100, true], [16_650, 66_081, 7_269, 73_350]],
     'included, and now added' => [[1100, true], [1100, false], [13_513, 76_487, 8_414, 84_901]],
-    'it came later' => [[0, false], [1100, false], [15_000, 75_000, 8_250, 83_250]],
+    'it came later' => [[0, false], [1100, false], [13_513, 76_487, 8_414, 84_901]],
+    'it went up' => [[1100, false], [2000, false], [13_875, 76_125, 15_225, 91_350]],
+    'it went down' => [[1100, false], [0, false], [16_650, 73_350, 0, 73_350]],
 ]);
 
 it('gives nothing for days that staff gave, or that nobody paid', function (Closure $did, int $credit) {

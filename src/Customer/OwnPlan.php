@@ -268,7 +268,9 @@ final class OwnPlan
     /** For days that were paid and would not be used. */
     private static function credit(?Subscription $plan, Product $product): int
     {
-        return Credit::sum(Credit::of($plan, $product->currency, app(BillingSettings::class)->taxIncluded));
+        $settings = app(BillingSettings::class);
+
+        return Credit::sum(Credit::of($plan, $product->currency, $settings->taxRate, $settings->taxIncluded));
     }
 
     /** @return array{credit: int, total: int} what comes off the price, and what there is to pay with the tax */

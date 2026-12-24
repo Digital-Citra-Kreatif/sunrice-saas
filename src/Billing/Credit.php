@@ -22,22 +22,23 @@ final class Credit
     /**
      * Now, by the invoice that paid for it. Whole days: today is used.
      *
-     * @param  bool  $taxed  as a price that has the tax in it, else without
+     * @param  int  $rate  of the tax on what they buy with it
+     * @param  bool  $included  whether that tax is in the price
      * @return list<array{invoice: Invoice, amount: int}>
      */
-    public static function of(?Subscription $plan, string $currency, bool $taxed): array
+    public static function of(?Subscription $plan, string $currency, int $rate, bool $included): array
     {
         $credit = [];
         if ($plan?->next_invoice_id !== null) {
             $next = Invoice::query()->findOrFail($plan->next_invoice_id);
-            $credit[] = ['invoice' => $next, 'amount' => self::said($next, $next->worth, $taxed)];
+            $credit[] = ['invoice' => $next, 'amount' => self::said($next, $next->worth, $rate, $included)];
         }
         if ($plan?->status === SubscriptionStatus::Active && $plan->invoice_id !== null && $plan->paid_until !== null) {
             $paid = Invoice::query()->findOrFail($plan->invoice_id);
             $until = $plan->ends_at === null ? $plan->paid_until : $plan->paid_until->min($plan->ends_at);
             $left = max(0, Calendar::daysBetween(now(), $until));
             $days = self::days($paid->period_start, $paid->period_end);
-            $credit[] = ['invoice' => $paid, 'amount' => $days === 0 ? 0 : self::said($paid, intdiv($paid->worth * min($left, $days), $days), $taxed)];
+            $credit[] = ['invoice' => $paid, 'amount' => $days === 0 ? 0 : self::said($paid, intdiv($paid->worth * min($left, $days), $days), $rate, $included)];
         }
 
         return array_values(array_filter($credit, fn (array $one): bool => $one['amount'] > 0 && $one['invoice']->currency === $currency));
@@ -59,10 +60,10 @@ final class Credit
     public static function give(Invoice $to, Subscription $plan): int
     {
         $left = $to->credit;
-        foreach ($left === 0 ? [] : self::of($plan, $to->currency, $to->tax_included) as ['invoice' => $from, 'amount' => $amount]) {
+        foreach ($left === 0 ? [] : self::of($plan, $to->currency, $to->tax_rate, $to->tax_included) as ['invoice' => $from, 'amount' => $amount]) {
             $given = min($left, $amount);
             $left -= $given;
-            $from->credited += $to->tax_included ? $given : self::times($given, 10_000 + $from->tax_rate, 10_000);
+            $from->credited += intdiv($given * self::gross($to->tax_rate, $to->tax_included), 10_000);
             $from->save();
         }
 
@@ -75,18 +76,15 @@ final class Credit
         return $start === null || $end === null ? 0 : max(0, Calendar::daysBetween($start->subSecond(), $end));
     }
 
-    /** An amount of this invoice, with or without its tax, as another one counts. */
-    private static function said(Invoice $invoice, int $amount, bool $taxed): int
+    /** An amount as this invoice counts it, as another one counts it: with its tax it is the same money. */
+    private static function said(Invoice $invoice, int $amount, int $rate, bool $included): int
     {
-        return match (true) {
-            $taxed === $invoice->tax_included => $amount,
-            $taxed => self::times($amount, 10_000 + $invoice->tax_rate, 10_000),
-            default => self::times($amount, 10_000, 10_000 + $invoice->tax_rate),
-        };
+        return intdiv($amount * self::gross($invoice->tax_rate, $invoice->tax_included), self::gross($rate, $included));
     }
 
-    private static function times(int $amount, int $by, int $of): int
+    /** What a price of 10,000 is with its tax. */
+    private static function gross(int $rate, bool $included): int
     {
-        return intdiv($amount * $by, $of);
+        return 10_000 + ($included ? 0 : $rate);
     }
 }

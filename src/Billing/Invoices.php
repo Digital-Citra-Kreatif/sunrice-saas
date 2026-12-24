@@ -43,7 +43,7 @@ final class Invoices
             $sold = Product::taken($product);
             $price = $sold->price($interval);
             $plan = $renews ?? Subscription::query()->where('user_id', $person->getKey())->lockForUpdate()->first()?->resume();
-            $credits = $renews === null ? Credit::of($plan, $sold->currency, $settings->taxIncluded) : [];
+            $credits = $renews === null ? Credit::of($plan, $sold->currency, $settings->taxRate, $settings->taxIncluded) : [];
             $credit = Credit::sum($credits);
             if (! BillingSettings::isOn() || $price === null || $price - $credit < 1) {
                 throw ValidationException::withMessages(['to' => __('This is not possible now. Load the page again.')]);
