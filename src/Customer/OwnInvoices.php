@@ -35,7 +35,18 @@ final class OwnInvoices
     /** Whether a plan can be bought now, or one with a price in this currency: there is a way to pay, and a page to do it on. */
     public static function canPay(?string $currency = null): bool
     {
-        return (Transfers::isOn() || (Midtrans::isOn() && in_array($currency, [null, Midtrans::CURRENCY], true))) && Route::has('sunrice.'.CustomerPanelProvider::ID.'.invoices.show');
+        return self::canPayAll() || (Midtrans::isOn() && in_array($currency, [null, Midtrans::CURRENCY], true) && self::hasPage());
+    }
+
+    /** The same in every currency. */
+    public static function canPayAll(): bool
+    {
+        return Transfers::isOn() && self::hasPage();
+    }
+
+    private static function hasPage(): bool
+    {
+        return Route::has('sunrice.'.CustomerPanelProvider::ID.'.invoices.show');
     }
 
     /**

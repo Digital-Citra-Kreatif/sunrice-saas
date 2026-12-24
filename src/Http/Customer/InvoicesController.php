@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Http\Customer;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as Page;
@@ -63,9 +62,7 @@ final class InvoicesController
                 'day' => Calendar::day($last->updated_at ?? now()), 'hasProof' => $last->proof_path !== null,
             ],
             // What came of each: only the last one can wait for something.
-            'history' => array_values(Payment::query()->where('invoice_id', $invoice->id)->where('status', '!=', PaymentStatus::Pending)
-                // Nor the ways that they didn't take.
-                ->where(fn (Builder $came) => $came->where('status', '!=', PaymentStatus::Failed)->orWhereNotNull('reviewed_at'))->latest('id')->get()->map(Paper::payment(...))->all()),
+            'history' => array_values(Payment::query()->where('invoice_id', $invoice->id)->happened()->latest('id')->get()->map(Paper::payment(...))->all()),
             'takesProof' => Transfers::takesProof($invoice, $last),
             'midtrans' => Midtrans::state($invoice),
             'maxKilobytes' => ProofFiles::kilobytes(),
@@ -98,13 +95,13 @@ final class InvoicesController
         }
     }
 
-    /** They come back from there. What the address says about it counts for nothing: Midtrans is asked. */
+    /** They come back from there. What the address says about it is no proof: Midtrans is asked. */
     public function back(Request $request, Impersonation $impersonation, int $invoice): RedirectResponse
     {
         $invoice = $this->own($request, $invoice);
         $last = Payment::query()->where('invoice_id', $invoice->id)->where('method', Midtrans::METHOD)->latest('id')->first();
         if ($last?->status === PaymentStatus::Pending && ! $impersonation->active()) {
-            RateLimiter::attempt("saas-midtrans-back:{$invoice->user_id}", 30, fn () => rescue(fn () => Midtrans::check($last)), 3600);
+            RateLimiter::attempt("saas-midtrans-back:{$invoice->user_id}", 30, fn () => rescue(fn () => Midtrans::returned($last, $request->query())), 3600);
         }
         $to = redirect()->to(dirname($request->url()));
 

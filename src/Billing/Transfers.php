@@ -106,13 +106,14 @@ final class Transfers
         }
     }
 
-    /** Of somebody whose data goes: nobody pays any more, and no proof is kept. */
+    /** Of somebody whose data goes: nobody pays any more, and no proof is kept. Money that waits for staff still does, so that it can go back. */
     public static function forget(mixed $user): void
     {
         $invoices = Invoice::query()->where('user_id', $user)->orderBy('id')->lockForUpdate()->get();
         foreach (Payment::query()->whereIn('invoice_id', $invoices->modelKeys())->orderBy('id')->lockForUpdate()->get() as $payment) {
             $path = $payment->proof_path;
-            $payment->forceFill(['proof_path' => null, 'status' => in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true) ? $payment->status : PaymentStatus::Failed])->save();
+            $stays = in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true) || ($payment->status === PaymentStatus::Review && Midtrans::came($payment));
+            $payment->forceFill(['proof_path' => null, 'status' => $stays ? $payment->status : PaymentStatus::Failed])->save();
             DB::afterCommit(fn () => ProofFiles::delete($path));
         }
         $invoices->where('status', InvoiceStatus::Open)->each(fn (Invoice $invoice) => $invoice->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save());

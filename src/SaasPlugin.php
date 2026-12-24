@@ -10,9 +10,11 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Dashboard\Widget;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Http\Staff\AccessController;
@@ -74,7 +76,8 @@ final class SaasPlugin extends BasePlugin
             Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)),
             Widget::notice('saas.tick')->title('Plans and limits of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::late(...)),
             Widget::notice('saas.held')->title('Plans of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::held(...)),
-            Widget::notice('saas.sandbox')->title('Payments of customers')->permission(StaffPermission::Billing->value)->data(self::sandbox(...)),
+            Widget::notice('saas.sandbox')->title('Payments of customers')->permission(StaffPermission::Billing->value)->data(self::gateway(...)),
+            Widget::notice('saas.back')->title('Payments of customers')->permission(StaffPermission::ViewPayments->value)->data(self::back(...)),
             Widget::notice('saas.payments')->title('Payments of customers')->permission(StaffPermission::ReviewPayments->value)->data(self::waiting(...)),
         );
     }
@@ -150,6 +153,46 @@ final class SaasPlugin extends BasePlugin
         ];
     }
 
+    /**
+     * Money that went back at Midtrans, until somebody records it.
+     *
+     * @return array{text: string, tone: string, url: string, label: string}|null
+     */
+    private static function back(): ?array
+    {
+        $count = Readiness::hasInvoices() ? Payment::query()->unrecorded()->count() : 0;
+
+        return $count === 0 ? null : [
+            'tone' => 'warning', 'text' => $count === 1 ? __('Money of 1 payment went back at Midtrans, or a part of it. Record how much, and decide what happens with the plan.') : __('Money of :count payments went back at Midtrans, or a part of it. Record how much, and decide what happens with the plans.', ['count' => $count]),
+            'url' => 'saas/payments?status=back', 'label' => __('Open payments'),
+        ];
+    }
+
+    /**
+     * Nobody can pay, though staff want them to. One line in `.env` is enough for that.
+     *
+     * @return array{text: string, tone: string, url: string, label: string}|null
+     */
+    private static function broken(): ?array
+    {
+        $why = Readiness::hasInvoices() && app(BillingSettings::class)->midtrans ? Midtrans::why() : null;
+        $isPart = Midtrans::isOn() && Subscription::holds() && Subscription::query()->waits()->exists();
+        $text = match (true) {
+            BillingSettings::isOn() && ! OwnInvoices::canPay() => __('Billing is on, and customers have no way to pay that works. Until they do nobody gets an invoice, and paid plans don\'t end.'),
+            $why !== null => __('Midtrans doesn\'t work: nobody can pay with it, and money that comes through it isn\'t noticed.'),
+            $isPart => __('Customers can only pay in rupiah now, through Midtrans. Paid plans in another currency don\'t end until those can be paid too.'),
+            default => null,
+        };
+
+        return $text === null ? null : ['tone' => 'warning', 'text' => implode(' ', array_filter([$text, $why], is_string(...))), 'url' => 'settings/billing', 'label' => __('Open Billing')];
+    }
+
+    /** @return array{text: string, tone: string, url: string, label: string}|null */
+    private static function gateway(): ?array
+    {
+        return self::broken() ?? self::sandbox();
+    }
+
     /** On a server for customers it gives plans away.
      *
      * @return array{text: string, tone: string, url: string, label: string}|null
@@ -168,7 +211,7 @@ final class SaasPlugin extends BasePlugin
         $count = Subscription::holds() ? Customers::held()->count() : 0;
 
         return $count === 0 ? null : [
-            'text' => $count === 1 ? __('1 paid plan is over and doesn\'t end, because billing is off and nobody can pay.') : __(':count paid plans are over and don\'t end, because billing is off and nobody can pay.', ['count' => $count]),
+            'text' => $count === 1 ? __('1 paid plan is over and doesn\'t end, because nobody can pay for the next period.') : __(':count paid plans are over and don\'t end, because nobody can pay for the next period.', ['count' => $count]),
             'url' => 'saas/customers?show=held', 'label' => __('See who has them'),
         ];
     }

@@ -10,7 +10,8 @@ use Sunrice\Saas\Plans\SubscriptionStatus;
 
 /**
  * Money that goes back. That happens in the bank: this only keeps how much,
- * so that nobody gets the same money twice, here or as credit. Who may say
+ * so that nobody gets the same money twice, here or as credit. Midtrans can
+ * have given back more than that by itself, and then that is how it is. Who may say
  * so, and what becomes of the plan, is for the caller.
  *
  * @internal
@@ -21,7 +22,7 @@ final class Refund
     public static function left(Payment $payment): int
     {
         return match ($payment->status) {
-            PaymentStatus::Paid => max(0, $payment->received() - $payment->refunded_amount - $payment->invoice->credited),
+            PaymentStatus::Paid => max(0, $payment->received() - $payment->refunded_amount - $payment->invoice->credited, Midtrans::isUnrecorded($payment) ? (Midtrans::back($payment) ?? $payment->received()) - $payment->refunded_amount : 0),
             PaymentStatus::Review => $payment->method === Midtrans::METHOD && ! Midtrans::came($payment) ? 0 : $payment->received(), // It came, and nothing was given for it.
             default => 0,
         };
@@ -57,6 +58,7 @@ final class Refund
         if ($payment->refunded_amount === $payment->received()) {
             $payment->status = PaymentStatus::Refunded;
         }
+        Midtrans::recorded($payment);
         $payment->save();
         $isOver && Credit::undo($invoice->id);
 

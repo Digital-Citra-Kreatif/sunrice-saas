@@ -19,6 +19,7 @@ use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Staff\StaffChanges;
+use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 
 /** The keys and the mode, and an app without them. */
 it('is in the sandbox unless somebody says no', function (mixed $value, bool $isSandbox) {
@@ -33,7 +34,6 @@ it('refuses a key of the other mode, and says so', function (string $key, bool $
         ->and(fn () => Midtrans::open($invoice, 'https://x.test'))->toThrow(ValidationException::class)
         ->and(fn () => MidtransApi::status('anything'))->toThrow(MidtransException::class)->and($this->midtrans->asked)->toBe([]);
 })->with([
-    'production in the sandbox' => ['Mid-server-not-a-real-key', true, 'This is a production key, and Midtrans is set to its sandbox.'],
     'the sandbox in production' => ['SB-Mid-server-not-a-real-key', false, 'This is a key of the sandbox, and Midtrans is set to production.'],
     'a client key' => ['SB-Mid-client-not-a-real-key', true, 'This is a client key.'],
 ]);
@@ -103,3 +103,30 @@ it('lets staff make no invoice that nobody can pay', function (string $currency,
     $make = fn (): Invoice => app(StaffChanges::class)->invoice(staff('Rina', 'saas.invoices.create'), user('Ben'), ['version' => Subscription::version(null), 'product' => $product->id, 'interval' => 'month', 'reason' => 'They asked']);
     $can ? expect($make()->currency)->toBe($currency) : expect($make)->toThrow(ValidationException::class, 'in rupiah')->and(Invoice::query()->exists())->toBeFalse();
 })->with([['USD', false, false], ['USD', true, true], ['IDR', false, true]]);
+
+it('tries a key that only looks odd, and says that it can be of the other mode when Midtrans doesn\'t know it', function () {
+    config(['sunrice-saas.midtrans.server_key' => 'Mid-server-not-a-real-key']);
+    $this->midtrans->key = 'Mid-server-not-a-real-key';
+    $invoice = payment(user('Olga'))->invoice;
+    expect(Midtrans::why())->toBeNull()->and(Midtrans::open($invoice, 'https://x.test'))->toContain('token-');
+
+    $this->midtrans->down = 401;
+    expect(fn () => MidtransApi::try())->toThrow(MidtransException::class, 'It can be of the other mode');
+    expect(Midtrans::why())->toContain('other mode')->not->toContain('not-a-real')->and(Midtrans::isOn())->toBeFalse()->and(Midtrans::state($invoice)['offered'])->toBeTrue(); // They have a page.
+
+    // It is tried by itself until it works again, and another key is a new start.
+    $this->midtrans->asked = [];
+    $this->artisan('saas:midtrans')->assertFailed();
+    expect($this->midtrans->asked())->toBe(['GET /v2/ID/status'])->and(Midtrans::isOn())->toBeFalse();
+    config(['sunrice-saas.midtrans.server_key' => FakeMidtrans::KEY]);
+    expect(Midtrans::isOn())->toBeTrue();
+    config(['sunrice-saas.midtrans.server_key' => 'Mid-server-not-a-real-key']);
+    $this->midtrans->down = null;
+    $this->artisan('saas:midtrans')->assertSuccessful();
+    expect(Midtrans::isOn())->toBeTrue();
+});
+
+it('doesn\'t take one refusal of a right for a wrong key', function (int $down) {
+    $this->midtrans->down = $down;
+    expect(fn () => MidtransApi::try())->toThrow(MidtransException::class)->and(Midtrans::isOn())->toBeTrue();
+})->with([0, 403, 429, 500]);

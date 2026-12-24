@@ -945,7 +945,7 @@ function Wa({ then: t, chosen: n }) {
     case "paid":
       return a("The next period is paid already, and begins then.");
     case "held":
-      return a("It stays after that day: billing is off, so nobody can pay for the next period. When billing is on again, the days of grace begin.");
+      return a("It stays after that day: nobody can pay for the next period now. When they can again, the days of grace begin.");
     case "next":
       return a("Then they get what they chose: :plan.", { plan: n ?? "" });
     case "grace":
@@ -1364,7 +1364,7 @@ function _a({ invoice: t, customer: n, payments: i, may: r }) {
       ] }),
       /* @__PURE__ */ e.jsxs(s.Card, { children: [
         /* @__PURE__ */ e.jsx(s.CardHeader, { children: /* @__PURE__ */ e.jsx(s.CardTitle, { children: a("Payments") }) }),
-        /* @__PURE__ */ e.jsx(s.CardContent, { children: /* @__PURE__ */ e.jsx(Je, { list: i, link: r.payments ? (h) => w(`saas/payments/${h}`) : void 0 }) })
+        /* @__PURE__ */ e.jsx(s.CardContent, { children: i.length === 0 ? /* @__PURE__ */ e.jsx("p", { className: "saas:text-sm saas:text-muted-foreground", children: a("No payments yet.") }) : /* @__PURE__ */ e.jsx(Je, { list: i, link: r.payments ? (h) => w(`saas/payments/${h}`) : void 0 }) })
       ] })
     ] }),
     l && /* @__PURE__ */ e.jsxs(
@@ -1775,6 +1775,7 @@ function ss({ query: t, payments: n }) {
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "review", children: a("To review") }),
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "pending", children: a("Not paid yet") }),
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "paid", children: a("Paid") }),
+          t.status === "back" && /* @__PURE__ */ e.jsx(s.SelectItem, { value: "back", children: a("Went back at Midtrans") }),
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "refunded", children: a("Paid back, or a part") }),
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "failed", children: a("Rejected, replaced or not paid") })
         ] })
@@ -1858,7 +1859,7 @@ function ts({ payment: t, customer: n, plan: i, labels: r, onClose: l }) {
 }
 function ns({ payment: t, invoice: n, shorter: i, customer: r, has: l, labels: o, may: d }) {
   s.useBreadcrumbs([{ label: a("Payments"), href: w("saas/payments") }, { label: t.invoice }]);
-  const [p, c] = S.useState(null), [x, h] = S.useState(!1), [f, u] = S.useState(""), m = w(`saas/payments/${t.id}`), y = I(t.amount, t.currency), j = t.status === "review", v = t.midtrans, D = j && d.review && (v === null || v.came && !v.wentBack && n.status === "open"), $ = j && d.review && v === null, H = t.left > 0 && d.refund;
+  const [p, c] = S.useState(null), [x, h] = S.useState(!1), [f, u] = S.useState(""), m = w(`saas/payments/${t.id}`), y = I(t.amount, t.currency), j = t.status === "review", v = t.midtrans, D = j && d.review && (v === null || v.came && !v.wentBack && v.ownMode && n.status === "open"), $ = j && d.review && (v === null || v.stuck), H = t.left > 0 && d.refund;
   return /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-col saas:gap-6", children: [
     /* @__PURE__ */ e.jsx(g.Head, { title: t.invoice }),
     /* @__PURE__ */ e.jsx(s.PageHeader, { title: a("Payment of :number", { number: t.invoice }), description: q(t), actions: d.invoices && /* @__PURE__ */ e.jsx(ie, { href: w(`saas/invoices/${n.id}/print`), number: n.number }) }),
@@ -1867,7 +1868,7 @@ function ns({ payment: t, invoice: n, shorter: i, customer: r, has: l, labels: o
         /* @__PURE__ */ e.jsxs(s.CardHeader, { children: [
           /* @__PURE__ */ e.jsx(s.CardTitle, { children: a(j && !v ? "Is the money there?" : "Payment") }),
           j && !v && /* @__PURE__ */ e.jsx(s.CardDescription, { children: a("Look in your bank for this amount. A proof alone shows no money.") }),
-          j && v?.came && !v.wentBack && /* @__PURE__ */ e.jsx(s.CardDescription, { children: n.status === "open" ? a("The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.") : a("The money is at Midtrans, and this invoice can't be paid any more. Give it back.") })
+          j && v?.came && !v.wentBack && /* @__PURE__ */ e.jsx(s.CardDescription, { children: n.status === "open" && v.ownMode ? a("The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.") : a("The money is at Midtrans, and this invoice can't be paid any more. Give it back.") })
         ] }),
         /* @__PURE__ */ e.jsxs(s.CardContent, { className: "saas:grid saas:gap-5", children: [
           /* @__PURE__ */ e.jsx(Z, { facts: [
@@ -1917,20 +1918,27 @@ function ns({ payment: t, invoice: n, shorter: i, customer: r, has: l, labels: o
         onClose: () => c(null),
         more: /* @__PURE__ */ e.jsx(C, { id: "note", label: a(p === "approve" ? "Note for the customer (optional)" : "What is wrong"), help: a("The customer reads this in the mail and on the invoice."), children: /* @__PURE__ */ e.jsx(s.Textarea, { id: "note", rows: 3, maxLength: 500, value: f, onChange: (b) => u(b.target.value) }) }),
         send: (b) => g.router.post(`${m}/${p}`, { note: f }, b),
-        children: p === "approve" ? a(":customer gets :plan. This can't be undone here.", { customer: r.name, plan: t.plan }) : a(":customer can send another proof. This one is deleted.", { customer: r.name })
+        children: p === "approve" ? a(":customer gets :plan. This can't be undone here.", { customer: r.name, plan: t.plan }) : v ? a("Only when you are sure that nothing was paid. :customer can pay in another way then.", { customer: r.name }) : a(":customer can send another proof. This one is deleted.", { customer: r.name })
       }
     )
   ] });
 }
 function rs({ payment: t, online: n, waits: i }) {
-  const r = n.amount && (Number(n.amount) !== t.amount || n.currency !== t.currency) ? I(Number(n.amount), n.currency ?? t.currency) : null, l = /refund|chargeback/.test(n.status ?? "") && t.left > 0 && (t.refunded === 0 || !n.status?.startsWith("partial"));
+  const r = n.amount && (Number(n.amount) !== t.amount || n.currency !== t.currency) ? I(Number(n.amount), n.currency ?? t.currency) : null, l = n.unrecorded || i && n.back !== 0;
   return /* @__PURE__ */ e.jsxs(s.Card, { children: [
     /* @__PURE__ */ e.jsx(s.CardHeader, { children: /* @__PURE__ */ e.jsx(s.CardTitle, { children: "Midtrans" }) }),
     /* @__PURE__ */ e.jsxs(s.CardContent, { className: "saas:grid saas:gap-5", children: [
       n.sandbox && /* @__PURE__ */ e.jsx(T, { children: a("This is a test in the sandbox of Midtrans: there is no real money.") }),
-      i && !n.came && /* @__PURE__ */ e.jsx(T, { children: a("Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.") }),
+      n.stuck && /* @__PURE__ */ e.jsx(T, { children: a("Midtrans can't say what became of this payment. Look for the order there. If nothing was paid, reject it here.") }),
+      i && !n.came && !n.stuck && /* @__PURE__ */ e.jsx(T, { children: a("Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.") }),
       n.came && r && /* @__PURE__ */ e.jsx(T, { children: a("Another amount came than the invoice asks: :amount.", { amount: r }) }),
-      l && /* @__PURE__ */ e.jsx(T, { children: a('Midtrans says that this money went back, or a part of it. Look there how much, and note it here with "Money went back".') }),
+      l && /* @__PURE__ */ e.jsxs(T, { children: [
+        n.back === null ? a('Midtrans says that a part of this money went back. Look there how much, and note it here with "Money went back".') : a('Midtrans says that :amount of this money went back. Note it here with "Money went back".', { amount: I(n.back, t.currency) }),
+        n.unrecorded && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+          " ",
+          a("Until then they get no credit for it.")
+        ] })
+      ] }),
       /* @__PURE__ */ e.jsx(Z, { facts: [
         [a("Status at Midtrans"), n.status ?? a("No way to pay chosen yet")],
         ...n.type ? [[a("Way to pay"), n.type.replaceAll("_", " ")]] : [],

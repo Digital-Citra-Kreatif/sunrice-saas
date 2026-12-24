@@ -395,9 +395,12 @@ final class StaffChanges
             Payment::query()->whereKey($seen->id)->value('status') === PaymentStatus::Review || $refuse();
             if ($seen->method === Midtrans::METHOD) {
                 // Whether it is there, Midtrans says. Here is decided what it is for.
-                Midtrans::came($seen->refresh()) || throw ValidationException::withMessages(['note' => __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $came = Midtrans::came($seen->refresh());
+                // Unless it can't say so any more: then they end it.
+                $came || (! $approve && Midtrans::isStuck($seen)) || throw ValidationException::withMessages(['note' => Midtrans::isStuck($seen) ? __('Midtrans can\'t say that this was paid, so it can\'t be approved. Reject it.') : __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $approve && ! Midtrans::isOwnMode($seen) && throw ValidationException::withMessages(['note' => __('This payment is of the other mode of Midtrans: a test is no real money. It can\'t be approved.')]);
                 $approve && Midtrans::wentBack($seen) && throw ValidationException::withMessages(['note' => __('Midtrans says that this money went back, so it can\'t be approved. Record here that it went back.')]);
-                $approve || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
+                $approve || ! $came || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
             }
             $decide = fn (Payment $payment): Payment => $payment->forceFill([
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),

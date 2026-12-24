@@ -64,7 +64,7 @@ it('keeps a plan that was paid while nobody can pay, without a mail, and shows s
         ->and($gift->refresh()->status)->toBe(SubscriptionStatus::Ended) // Nobody paid for that one.
         ->and(Invoice::query()->count())->toBe(1);
     Notification::assertNothingSent();
-    expect(notice($this->rina))->toBe('1 paid plan is over and doesn\'t end, because billing is off and nobody can pay.');
+    expect(notice($this->rina))->toBe('1 paid plan is over and doesn\'t end, because nobody can pay for the next period.');
     $this->get('/admin/saas/customers?show=held')->assertInertia(fn (Page $page) => $page->where('customers.total', 1)->where('customers.rows.0.name', 'Ana')->where('holds', true));
     $this->get("/admin/saas/customers/{$this->ana->id}")->assertInertia(fn (Page $page) => $page->where('plan.then', 'held'));
     $this->actingAs($this->ana, 'account')->get('/app/plan')->assertOk()->assertInertia(fn (Page $page) => $page->where('plan.then', 'held')->where('plan.over', false));
@@ -164,4 +164,19 @@ it('asks nothing about columns that aren\'t there yet', function () {
     $this->actingAs($this->rina)->get('/admin')->assertOk();
     $this->get('/admin/saas/customers?show=held')->assertOk();
     expect(array_filter($asked, fn (string $sql): bool => str_contains($sql, 'invoice')))->toBe([]);
+});
+
+it('holds a plan in the same way when billing is on without a way to pay', function () {
+    ($this->tick)('2027-04-25 09:00');
+    billing(['bankTransfer' => false]);
+    app()->forgetScopedInstances();
+    ($this->tick)('2027-05-02 00:05', '2027-05-20 08:00');
+    expect(($this->has)())->toBe(['active', '2027-05-01'])->and(Saas::for($this->ana)->limit('sites'))->toBe(5)
+        ->and(notice($this->rina))->toBe('1 paid plan is over and doesn\'t end, because nobody can pay for the next period.');
+    Notification::fake();
+    billing();
+    app()->forgetScopedInstances();
+    ($this->tick)('2027-05-20 08:05');
+    expect(($this->has)())->toBe(['grace', '2027-05-27']);
+    Notification::assertSentToTimes($this->ana, InvoiceMail::class, 1);
 });

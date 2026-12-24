@@ -6,6 +6,14 @@
   Midtrans is asked about every message it sends, and only that answer counts. Money for another amount, or for an invoice that is no
   longer valid, waits for staff. Without a key nothing changes.
   Staff turn it on in Settings → Billing, where they read whether the key is there and in which mode, and never the key. See the README.
+  **It was built from the documents of Midtrans and tested with faked answers.** Pay once in the sandbox, and once for real with a small
+  amount, before you turn it on for customers. The README has a short list of what to look at.
+- When money goes back at Midtrans after a payment was settled, staff get a mail and see it on the dashboard until they record it. Until then the
+  customer gets no credit for it, and the plan stays until staff decide.
+- **No paid plan ends because nobody can pay.** That was so while billing was off. Now it is also so while billing is on without a way to pay that works, such as
+  with bank transfer turned off, or a wrong key. The dashboard says so, and the days of grace begin when they can pay again.
+- The staff's list of payments and the page of an invoice leave out the ways to pay that weren't taken. Choose "Not paid yet" or "Rejected, replaced or not paid"
+  to see them.
 - `saas:midtrans` runs every five minutes when there is a key, and asks about payments that Midtrans told us nothing about. With `--keys` it says whether
   the keys work, without showing them. The route for messages and this command are there in single tenant too: money that comes then
   is recorded, mailed to the seller and listed by `saas:off`, and nobody gets a plan for it.

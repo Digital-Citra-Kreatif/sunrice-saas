@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Saas;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -17,6 +19,7 @@ use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
 use Sunrice\Saas\Console\TickCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
+use Sunrice\Saas\Http\LimitMidtransBody;
 use Sunrice\Saas\Http\MidtransController;
 use Sunrice\Saas\Workspaces\OwnerStays;
 use Sunrice\Saas\Workspaces\ProvenAddress;
@@ -46,6 +49,7 @@ final class SaasServiceProvider extends ServiceProvider
             $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
         }
         if (MidtransApi::hasKey()) {
+            $this->callAfterResolving(HttpKernel::class, fn (HttpKernel $kernel) => $kernel instanceof Kernel && $kernel->prependMiddleware(LimitMidtransBody::class));
             // In both modes: money can still come after an app was turned single tenant (SPEC 2.2).
             Route::post('saas/midtrans', MidtransController::class)->name(Midtrans::ROUTE);
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:midtrans')->everyFiveMinutes()->withoutOverlapping(60));

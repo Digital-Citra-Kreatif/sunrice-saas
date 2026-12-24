@@ -138,10 +138,10 @@ it('puts first what waits, the oldest on top, and finds one by its customer or n
 
         return $found;
     };
-    expect($rows())->toBe(['Cas', 'Ana', 'Dea', 'Ben'])->and($rows('?status=pending'))->toBe(['Dea', 'Ben'])->and($rows('?search=cas%40example'))->toBe(['Cas'])
-        ->and($rows('?search=2027/0002'))->toBe(['Ben'])->and($rows('?search=%25'))->toBe([]);
+    expect($rows())->toBe(['Cas', 'Ana'])->and($rows('?status=pending'))->toBe(['Dea', 'Ben'])->and($rows('?search=cas%40example'))->toBe(['Cas'])
+        ->and($rows('?search=2027/0002&status=pending'))->toBe(['Ben'])->and($rows('?search=%25'))->toBe([]);
     $this->travelTo('2027-02-01 09:00'); // The day is when it was sent, not today.
-    $this->get('/admin/saas/payments')->assertInertia(fn (Page $page) => $page->where('payments.rows.0.day', '2027-01-10')->where('payments.rows.2.day', '2027-01-10'));
+    $this->get('/admin/saas/payments')->assertInertia(fn (Page $page) => $page->where('payments.rows.0.day', '2027-01-10')->where('payments.rows.1.day', '2027-01-10'));
     $this->get('/admin/saas/payments?status=x')->assertSessionHasErrors('status');
 });
 

@@ -13,7 +13,8 @@ use Sunrice\Saas\Plans\SubscriptionStatus;
  * What somebody who buys another plan gets for the days they paid and will
  * not use (SPEC 6.4): of the period that runs, and all of one that was paid
  * early. Days that staff gave are worth nothing, and nothing is worth more
- * than what was paid for it.
+ * than what was paid for it. Nor is anything whose money went back at
+ * Midtrans, until staff have said how much that is.
  *
  * @internal
  */
@@ -41,7 +42,14 @@ final class Credit
             $credit[] = ['invoice' => $paid, 'amount' => $days === 0 ? 0 : self::said($paid, intdiv($paid->worth * min($left, $days), $days), $rate, $included)];
         }
 
-        return array_values(array_filter($credit, fn (array $one): bool => $one['amount'] > 0 && $one['invoice']->currency === $currency));
+        return array_values(array_filter($credit, fn (array $one): bool => $one['amount'] > 0 && $one['invoice']->currency === $currency && ! self::isUnsure($one['invoice'])));
+    }
+
+    /** Whether staff have yet to record money that went back, of this one or of one that it got credit from. */
+    private static function isUnsure(Invoice $invoice): bool
+    {
+        return Payment::query()->where('invoice_id', $invoice->id)->unrecorded()->exists()
+            || array_any(array_keys($invoice->credits ?? []), fn (int $from): bool => self::isUnsure(Invoice::query()->findOrFail($from)));
     }
 
     /** @param  list<array{invoice: Invoice, amount: int}>  $credit */

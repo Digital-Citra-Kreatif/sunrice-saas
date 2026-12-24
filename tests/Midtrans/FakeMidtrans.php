@@ -39,6 +39,9 @@ final class FakeMidtrans
     /** @var list<Request> */
     public array $asked = [];
 
+    /** @var list<string> what the key may not do: "expire", "cancel" */
+    public array $forbidden = [];
+
     /** What it answers with instead: 0 for nothing at all. */
     public ?int $down = null;
 
@@ -91,6 +94,9 @@ final class FakeMidtrans
             return Http::response(['status_code' => (string) $this->down, 'error_messages' => ['Access denied for '.$this->key]], $this->down);
         }
 
+        if (in_array(basename($path), $this->forbidden, true)) {
+            return Http::response(['status_code' => '403', 'status_message' => 'Access denied'], 403);
+        }
         if ($path === '/snap/v1/transactions') {
             $order = $request['transaction_details']['order_id'];
             if (isset($this->orders[$order])) {
@@ -102,7 +108,7 @@ final class FakeMidtrans
         }
         if (preg_match('#^/snap/v1/transactions/([^/]+)/cancel$#', $path, $found) === 1) {
             $order = (string) array_search($found[1], $this->pages, true);
-            if (! in_array($this->orders[$order]['transaction_status'] ?? 'deny', ['deny'], true)) {
+            if (! in_array($this->orders[$order]['transaction_status'] ?? 'deny', ['deny', 'failure', 'expire', 'cancel'], true)) {
                 return Http::response(['error_messages' => ['Transaction is on progress']], 400);
             }
             $this->closed[] = $found[1];
@@ -118,8 +124,7 @@ final class FakeMidtrans
             if ($this->orders[$order]['transaction_status'] !== 'pending') {
                 return Http::response(['status_code' => '412', 'status_message' => 'Transaction status cannot be updated.'], 412);
             }
-            $this->is($order, 'expire', ['status_code' => '407']);
-            $this->closed[] = $this->pages[$order] ?? '';
+            $this->is($order, 'expire', ['status_code' => '407']); // What they chose. The page is still there.
         }
 
         return Http::response($this->orders[$order]);

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Billing\MidtransException;
@@ -50,7 +49,6 @@ final class MidtransCommand extends Command
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }
 
-    /** Asks about a payment that nobody made: who may ask hears that it isn't there. */
     private function keys(): int
     {
         $this->components->twoColumnDetail('Mode', MidtransApi::isSandbox() ? 'Sandbox: nobody pays real money' : 'Production');
@@ -58,17 +56,13 @@ final class MidtransCommand extends Command
         $this->components->twoColumnDetail('Our payments begin with', Midtrans::prefix().'-');
         $this->components->twoColumnDetail('Messages come to', Midtrans::address());
         try {
-            MidtransApi::status(Midtrans::prefix().'-test-'.Str::lower((string) Str::ulid()));
+            MidtransApi::try();
         } catch (MidtransException $e) {
-            $this->components->error($e->getMessage().match ($e->getCode()) {
-                401 => ' It does not know the server key. Is it of this mode, and still in use?',
-                403 => ' The server key may not ask for the status of a payment. Give it that permission in Midtrans.',
-                default => '',
-            });
+            $this->components->error($e->getMessage().($e->getCode() === 403 ? ' The server key may not ask for the status of a payment. Give it that permission in Midtrans.' : ''));
 
             return self::FAILURE;
         }
-        $this->components->info('The server key works: Midtrans answers it. Whether it may make a payment, and the key for the signature, show with the first payment.');
+        $this->components->info('The server key works: Midtrans answers it. Whether it may make, expire and cancel a payment, and the key for the signature, show with the first payment.');
 
         return self::SUCCESS;
     }

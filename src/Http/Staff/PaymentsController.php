@@ -44,13 +44,17 @@ final class PaymentsController
         $staff = $request->user();
         StaffPermission::ViewPayments->require($staff);
         /** @var array{search?: string|null, status?: string|null} $query */
-        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'status' => ['nullable', 'in:pending,review,paid,failed,refunded']]);
+        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'status' => ['nullable', 'in:pending,review,paid,failed,refunded,back']]);
         $search = trim($query['search'] ?? '');
         $status = $query['status'] ?? null;
 
         $payments = Payment::query()->with('invoice')
             ->when($search !== '', fn (Builder $found) => $found->whereIn('invoice_id', Customers::searchInvoices(Invoice::query(), $search)->select('id')))
-            ->when($status !== null, fn (Builder $found) => $status === 'refunded' ? $found->where('refunded_amount', '>', 0) : $found->where('status', $status))
+            ->when($status !== null, fn (Builder $found) => match ($status) {
+                'refunded' => $found->where('refunded_amount', '>', 0),
+                'back' => $found->unrecorded(),
+                default => $found->where('status', $status),
+            }, fn (Builder $found) => $found->happened()) // The ways that they didn't take are under their own status.
             // Who waits longest comes first, and of the others what is newest.
             ->orderByRaw('case when status = ? then 0 else 1 end', [PaymentStatus::Review->value])
             ->orderByRaw('case when status = ? then updated_at end', [PaymentStatus::Review->value])
@@ -81,7 +85,8 @@ final class PaymentsController
                 ...self::row($payment), 'customer' => $invoice->customer['name'], 'left' => Refund::left($payment), 'has' => Refund::has($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
                 // Never where its page is: that is for who pays.
                 'midtrans' => $payment->method !== Midtrans::METHOD ? null : [
-                    'order' => $payment->reference, 'came' => Midtrans::came($payment), 'wentBack' => Midtrans::wentBack($payment),
+                    'order' => Midtrans::order($payment), 'came' => Midtrans::came($payment), 'wentBack' => Midtrans::wentBack($payment),
+                    'back' => Midtrans::back($payment), 'unrecorded' => Midtrans::isUnrecorded($payment), 'stuck' => Midtrans::isStuck($payment), 'ownMode' => Midtrans::isOwnMode($payment),
                     ...array_intersect_key($payment->details['midtrans'] ?? [], ['sandbox' => 1, 'status' => 1, 'type' => 1, 'transaction' => 1, 'amount' => 1, 'currency' => 1]),
                 ],
                 'proof' => match (true) {

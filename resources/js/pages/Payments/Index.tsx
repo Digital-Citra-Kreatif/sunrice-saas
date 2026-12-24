@@ -34,6 +34,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                         <SelectItem value="review">{t('To review')}</SelectItem>
                         <SelectItem value="pending">{t('Not paid yet')}</SelectItem>
                         <SelectItem value="paid">{t('Paid')}</SelectItem>
+                        {query.status === 'back' && <SelectItem value="back">{t('Went back at Midtrans')}</SelectItem>}
                         <SelectItem value="refunded">{t('Paid back, or a part')}</SelectItem>
                         <SelectItem value="failed">{t('Rejected, replaced or not paid')}</SelectItem>
                     </SelectContent>

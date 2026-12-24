@@ -44,11 +44,20 @@ final class Midtrans
     /** What Midtrans says last about a transaction: all of the money is gone. */
     private const FINAL = ['cancel', 'refund', 'chargeback'];
 
+    /** A part of it is. */
+    private const PARTIAL = ['partial_refund', 'partial_chargeback'];
+
+    /** The other words for one that has no money, or none yet. */
+    private const KNOWN = ['pending', 'deny', 'failure', 'expire'];
+
     /** The route that Midtrans sends its messages to. */
     public const ROUTE = 'sunrice-saas.midtrans';
 
     /** How long somebody can pay on a page, also with what they chose there. */
     private const HOURS = 24;
+
+    /** The longest that we wait before asking again, in minutes. */
+    private const DAY = 1440;
 
     /** A page isn't opened again in its last minutes. */
     private const MARGIN = 10;
@@ -68,6 +77,7 @@ final class Midtrans
     public static function why(): ?string
     {
         return MidtransApi::problem() ?? match (true) {
+            MidtransApi::isRefused() => (string) __('Midtrans doesn\'t know this server key. It can be of the other mode, or no longer in use.'),
             ! Readiness::hasMidtrans() => (string) __('Run "php artisan migrate" first.'),
             config('sunrice-saas.currency') !== self::CURRENCY => (string) __('Midtrans is only for prices in rupiah.'),
             default => null,
@@ -117,6 +127,9 @@ final class Midtrans
      */
     public static function open(Invoice $seen, string $back): string
     {
+        // Each press is work for Midtrans, whatever comes of it.
+        RateLimiter::hit($key = "saas-midtrans:{$seen->user_id}", 3600);
+        RateLimiter::attempts($key) <= self::PER_HOUR || throw ValidationException::withMessages(['midtrans' => __('You opened many payments just now. Try again in an hour.')]);
         try {
             $url = '';
             Cache::lock("saas-midtrans:{$seen->id}", 60)->block(15, function () use ($seen, $back, &$url): void {
@@ -145,8 +158,33 @@ final class Midtrans
     public static function heard(array $message): void
     {
         $payment = Payment::query()->where('method', self::METHOD)->where('reference', $message['order_id'])->first();
-        $transaction = $message['transaction_id'] ?? null;
-        $payment === null || self::check($payment, transaction: is_string($transaction) ? $transaction : null);
+        if ($payment === null) {
+            return;
+        }
+        $transaction = is_string($message['transaction_id'] ?? null) ? $message['transaction_id'] : null;
+        $second = $transaction === null ? null : self::second($payment, $transaction);
+        self::check($second ?? $payment, transaction: $transaction);
+    }
+
+    /**
+     * They come back from its page, with what Midtrans put in the address.
+     * Anybody can write that, so it proves nothing. But some ways to pay are
+     * only found by their own number: when Midtrans knows nothing later of
+     * what they say they paid, a person looks at it, as with a proof.
+     *
+     * @param  array<mixed>  $said
+     */
+    public static function returned(Payment $payment, array $said): void
+    {
+        $transaction = is_string($said['transaction_id'] ?? null) && $said['transaction_id'] !== '' ? $said['transaction_id'] : null;
+        self::check($payment, transaction: $transaction);
+        $status = is_string($said['transaction_status'] ?? null) ? strtolower($said['transaction_status']) : null;
+        if (in_array($status, ['settlement', 'capture', 'pending'], true)) {
+            DB::transaction(function () use ($payment): void {
+                $now = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+                $now->status === PaymentStatus::Pending && ! isset(self::gateway($now)['transaction']) && self::write($now, [...self::gateway($now), 'claimed' => true], []);
+            }, 3);
+        }
     }
 
     /**
@@ -159,12 +197,30 @@ final class Midtrans
     {
         // What was a test is no money in production, and this key can't ask about the other.
         if (! self::isOwnMode($payment)) {
-            self::later($payment, 60);
+            self::later($payment, self::wait($payment, 60, self::DAY));
 
             return;
         }
+        $gateway = self::gateway($payment);
+        [$order, $known] = [self::order($payment), $gateway['transaction'] ?? null];
+        // The second for an order is only found by its own number.
+        $answer = isset($gateway['order'], $known) ? MidtransApi::transaction($order, $known) : MidtransApi::status($order, $transaction ?? $known);
+        self::take($payment, $answer, $isClosed);
+        if ($transaction !== null && $answer !== null && ($answer['transaction_id'] ?? $transaction) !== $transaction) {
+            // It is about another one of the same order. That counts when it is the one we know, or when there is money.
+            $other = MidtransApi::transaction($order, $transaction);
+            ($transaction === $known || self::isMoney($other)) && self::take($payment, $other, $isClosed);
+        }
+    }
+
+    /**
+     * Writes down one answer, and does what follows from it.
+     *
+     * @param  array<mixed>|null  $answer
+     */
+    private static function take(Payment $payment, ?array $answer, bool $isClosed): void
+    {
         $was = [$payment->status, self::came($payment)];
-        $answer = MidtransApi::status($payment->reference, $transaction ?? self::gateway($payment)['transaction'] ?? null);
         $settles = self::note($payment->id, $answer, $isClosed);
         if ($settles) {
             // Another answer can be written down before this has the locks: that it was cancelled, or went back.
@@ -178,13 +234,21 @@ final class Midtrans
     /**
      * Asks about each payment for which it is time: a message can get lost,
      * and a page can be open that nobody should pay on. Whatever is turned
-     * off, since money that comes has to be known.
+     * off, since money that comes has to be known. A key that Midtrans
+     * refused is tried first: nobody can pay until it is known again.
      *
      * @return array{int, int} how many it asked about, and for how many that failed
      */
     public static function follow(): array
     {
         [$asked, $failed] = [0, 0];
+        try {
+            MidtransApi::isRefused() && MidtransApi::try();
+        } catch (MidtransException $e) {
+            report($e);
+
+            return [0, 1];
+        }
         foreach (Payment::query()->where('method', self::METHOD)->where('check_at', '<=', now())->orderBy('check_at')->orderBy('id')->limit(self::PER_RUN)->get() as $payment) {
             $asked++;
             try {
@@ -193,8 +257,8 @@ final class Midtrans
                 $failed++;
                 report($e);
                 $isOutage = $e instanceof MidtransException && $e->isOutage();
-                // Behind the others, so that one that always fails holds up none of them.
-                self::later($payment, $isOutage ? 5 : 60);
+                // Behind the others, and later each time, so that one that always fails holds up none of them.
+                self::later($payment, $isOutage ? 5 : self::wait($payment, 60, self::DAY));
                 if ($isOutage) {
                     break;
                 }
@@ -209,13 +273,21 @@ final class Midtrans
     {
         $token = self::gateway($payment)['token'] ?? null;
         if ($token === null || ! self::isOwnMode($payment)) {
-            self::later($payment, 60);
+            self::later($payment, self::wait($payment, 60, self::DAY));
 
             return true; // Nobody has the page, or this key can't ask.
         }
-        self::check($payment, MidtransApi::close($payment->reference, $token));
+        [$isClosed, $problem] = [false, null];
+        try {
+            $isClosed = MidtransApi::close($payment->reference, $token);
+        } catch (MidtransException $problem) {
+            $problem->isOutage() && throw $problem;
+        }
+        self::check($payment, $isClosed); // Also when it can't be closed: money can be there.
+        $isOver = $payment->refresh()->status !== PaymentStatus::Pending && $payment->check_at === null;
+        $isOver || $problem === null || throw $problem;
 
-        return $payment->refresh()->status !== PaymentStatus::Pending && $payment->check_at === null;
+        return $isOver;
     }
 
     /** Nobody should pay on the page of this invoice any more: they pay in another way. With the person and the invoice locked. */
@@ -236,6 +308,53 @@ final class Midtrans
         return in_array(self::gateway($payment)['status'] ?? null, ['refund', 'chargeback'], true);
     }
 
+    /** How much of it Midtrans says is gone again. Null for a part of which it doesn't say how much. */
+    public static function back(Payment $payment): ?int
+    {
+        $status = self::gateway($payment)['status'] ?? null;
+
+        return match (true) {
+            ! self::came($payment) => 0,
+            in_array($status, self::FINAL, true) => $payment->received(),
+            in_array($status, self::PARTIAL, true) => ($back = self::whole(self::gateway($payment)['refunded'] ?? '')) ? min($back, $payment->received()) : null,
+            default => 0,
+        };
+    }
+
+    /** What it is called at Midtrans. A second payment has the order of the first. */
+    public static function order(Payment $payment): string
+    {
+        return self::gateway($payment)['order'] ?? $payment->reference;
+    }
+
+    /** Whether staff have yet to record that. */
+    public static function isUnrecorded(Payment $payment): bool
+    {
+        return $payment->status === PaymentStatus::Paid && isset(self::gateway($payment)['unrecorded']);
+    }
+
+    /** Staff recorded that money went back. Not saved. It stays open while Midtrans says that it was more. */
+    public static function recorded(Payment $payment): void
+    {
+        if (isset(self::gateway($payment)['unrecorded']) && (self::back($payment) ?? 0) <= $payment->refunded_amount) {
+            $gateway = self::gateway($payment);
+            unset($gateway['unrecorded']);
+            $payment->details = [...$payment->details, 'midtrans' => $gateway];
+        }
+    }
+
+    /** Whether Midtrans can't say what becomes of one that waits, so that staff may end it: it doesn't know it any more, or says something new, or can't be asked. */
+    public static function isStuck(Payment $payment): bool
+    {
+        return $payment->status === PaymentStatus::Review && ! self::came($payment) && (self::doubt($payment) !== 'card' || ! self::isOwnMode($payment) || MidtransApi::problem() !== null);
+    }
+
+    /** @return 'card'|'lost'|'unknown' why one waits of which the money isn't there: a doubted card, one that Midtrans no longer knows, or an answer that we don't know */
+    public static function doubt(Payment $payment): string
+    {
+        return self::gateway($payment)['doubt'] ?? 'card';
+    }
+
     /** How much came, or null when that can't be said in whole amounts of the payment's own currency. */
     public static function received(Payment $payment): ?int
     {
@@ -244,14 +363,18 @@ final class Midtrans
         return self::came($payment) && ($gateway['currency'] ?? null) === $payment->currency ? self::whole($gateway['amount'] ?? '') : null;
     }
 
-    /** It waits for a person. In single tenant nobody sees it here, so the seller always hears of it. */
-    private static function tell(Payment $payment): void
+    /**
+     * It waits for a person. In single tenant nobody sees it here, so the seller always hears of it.
+     *
+     * @param  'waits'|'back'|'new'  $about  the last two are once for each change
+     */
+    private static function tell(Payment $payment, string $about = 'waits'): void
     {
         $settings = app(BillingSettings::class);
         $to = Saas::multiTenant() ? $settings->proofEmail : $settings->sellerEmail;
         // Two answers at once are one mail.
-        if ($to !== '' && Cache::add("saas-midtrans-told:{$payment->id}:".(int) self::came($payment), true, 3600)) {
-            rescue(fn () => Notification::route('mail', $to)->notify(new MidtransMail($payment)));
+        if ($to !== '' && ($about !== 'waits' || Cache::add("saas-midtrans-told:{$payment->id}:".(int) self::came($payment), true, 3600))) {
+            rescue(fn () => Notification::route('mail', $to)->notify(new MidtransMail($payment, $about)));
         }
     }
 
@@ -275,7 +398,7 @@ final class Midtrans
                 return $last;
             }
             self::isOn() || $refuse(__('This is not possible now. Load the page again.'));
-            $last?->forceFill(['status' => PaymentStatus::Failed, 'check_at' => null])->save();
+            $last?->forceFill(['status' => PaymentStatus::Failed])->save(); // Of the other mode. It is asked about again when that is back.
             $payment = Payment::for($seen, self::METHOD, ['midtrans' => ['sandbox' => MidtransApi::isSandbox(), 'until' => self::until()->toIso8601String()]]);
             $payment->forceFill(['reference' => self::prefix().'-'.$payment->reference])->save();
 
@@ -286,9 +409,6 @@ final class Midtrans
     /** Without a lock: this waits for Midtrans. */
     private static function make(Payment $payment, string $back): string
     {
-        $user = $payment->invoice->user_id;
-        RateLimiter::hit($key = "saas-midtrans:{$user}", 3600);
-        RateLimiter::attempts($key) <= self::PER_HOUR || throw ValidationException::withMessages(['midtrans' => __('You opened many payments just now. Try again in an hour.')]);
         $until = self::until();
         try {
             // Asked again after no answer, it is the same payment there: only the last page counts, and nobody saw the one before.
@@ -325,20 +445,34 @@ final class Midtrans
         return DB::transaction(function () use ($id, $answer, $isClosed): bool {
             $payment = Payment::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $said = fn (string $key): ?string => is_string($answer[$key] ?? null) ? $answer[$key] : null;
-            [$status, $fraud, $was] = [$said('transaction_status'), $said('fraud_status'), self::gateway($payment)];
+            $code = fn (string $key): ?string => $said($key) === null ? null : strtolower($said($key)); // Some ways to pay have them in capitals.
+            [$status, $fraud, $was] = [$code('transaction_status'), $code('fraud_status'), self::gateway($payment)];
             $until = CarbonImmutable::parse($was['until']);
-            $now = [...$was, ...array_filter(['status' => $status, 'type' => $said('payment_type'), 'transaction' => $said('transaction_id'), 'amount' => $said('gross_amount'), 'currency' => $said('currency')], fn (?string $value): bool => $value !== null)];
+            $back = is_numeric($answer['refund_amount'] ?? null) ? (string) $answer['refund_amount'] : null;
+            $isMore = self::whole($back ?? '') > self::whole($was['refunded'] ?? '');
+            $now = [...$was, ...array_filter(['status' => $status, 'type' => $said('payment_type'), 'transaction' => $said('transaction_id'), 'amount' => $said('gross_amount'), 'currency' => $said('currency'), 'refunded' => $isMore ? $back : null], fn (?string $value): bool => $value !== null)];
             $isMoney = in_array($status, ['settlement', 'capture'], true);
             $came = $isMoney && in_array($fraud, [null, 'accept'], true);
             $isDoubted = $isMoney && $fraud === 'challenge';
-            $isGone = in_array($status, ['expire', 'cancel'], true) || ($isMoney && $fraud === 'deny');
             $isRefused = in_array($status, ['deny', 'failure'], true);
-            $wentBack = in_array($status, ['refund', 'partial_refund', 'chargeback', 'partial_chargeback'], true);
+            $wentBack = in_array($status, ['refund', 'chargeback', ...self::PARTIAL], true);
+            // What was doubted before and is refused now ends it too: they pay in another way.
+            $isGone = in_array($status, ['expire', 'cancel'], true) || ($isMoney && $fraud === 'deny') || ($isRefused && $payment->status === PaymentStatus::Review);
 
             // Once it came, only this takes it away again, for the same transaction. Another answer was slow, and is from before.
             $isTaken = $wentBack || $status === 'cancel';
             $isOther = isset($was['transaction']) && ! in_array($said('transaction_id'), [null, $was['transaction']], true);
+            if (self::came($payment) && $came && $isOther) {
+                self::another($payment, $now);
+
+                return false;
+            }
             if (self::came($payment) && ! $came && (! $isTaken || $isOther)) {
+                // A word that is new to us can be about money that is gone. Staff look at it once.
+                if ($status !== null && ! $isOther && ! $isMoney && ! in_array($status, self::KNOWN, true) && ($was['heard'] ?? null) !== $status) {
+                    self::write($payment, [...$was, 'heard' => $status], []);
+                    DB::afterCommit(fn () => self::tell($payment, 'new'));
+                }
                 self::later($payment, 60);
 
                 return false;
@@ -353,33 +487,108 @@ final class Midtrans
             // It was settled, or waits for staff: with `check_at` settling it went wrong, and that is tried again. What went back they should see.
             $isSettled = in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true);
             if ($isSettled || ($payment->status === PaymentStatus::Review && self::came($payment) && $payment->check_at === null)) {
-                self::write($payment, $isTaken ? [...$now, 'came' => $isSettled || $wentBack] : $was, $isTaken && ! $isSettled && ! $wentBack ? ['status' => PaymentStatus::Failed] : ['check_at' => null]);
+                $isTaken ? self::gone($payment, $now, $isMore) : self::write($payment, $was, ['check_at' => null]);
 
                 return false;
             }
             if ($came || $wentBack) {
                 $now['came'] = true;
                 $fits = $came && self::whole($said('gross_amount') ?? '') === $payment->amount && $said('currency') === $payment->currency;
+                $wentBack && $now['unrecorded'] = now()->toIso8601String(); // For if they approve it: only the rest was paid.
                 // Asked again if settling it goes wrong. What doesn't fit is for staff.
                 self::write($payment, $now, $fits ? ['check_at' => now()->addMinutes(5)] : ['status' => PaymentStatus::Review, 'check_at' => null]);
 
                 return $fits;
             }
+            $isOver = $isClosed || $until->isPast();
+            // Never in silence: a way to pay that we know, and Midtrans doesn't any more, or an answer that is new to us. Unless staff ended it.
+            $doubt = match (true) {
+                $payment->reviewed_at !== null || $status === 'pending' || $isRefused => null,
+                $status !== null => 'unknown',
+                (isset($was['transaction']) || isset($was['claimed'])) && ! in_array($was['status'] ?? null, ['deny', 'failure', 'expire', 'cancel'], true) => 'lost',
+                default => null,
+            };
             if ($isDoubted) {
-                self::write($payment, $now, ['status' => PaymentStatus::Review, 'check_at' => now()->addHour()]);
+                self::write($payment, [...$now, 'doubt' => 'card'], ['status' => PaymentStatus::Review, 'check_at' => now()->addHour()]);
             } elseif ($isGone) {
-                self::write($payment, [...$now, 'came' => false], ['status' => PaymentStatus::Failed, 'check_at' => null]);
+                // What they chose there is over, and the page can still be open for something else.
+                $wasDoubted = $payment->status === PaymentStatus::Review;
+                self::write($payment, [...$now, 'came' => false], ['status' => PaymentStatus::Failed, ...($wasDoubted ? ['reviewed_at' => now()] : []), 'check_at' => match (true) {
+                    $isOver => null,
+                    $payment->status === PaymentStatus::Failed => self::next($payment, $until),
+                    default => now(),
+                }]);
             } elseif ($payment->status === PaymentStatus::Review) {
-                // Refused after the doubt. They could try something else on the page, so that has to be closed.
-                self::write($payment, $now, $isRefused ? ['status' => PaymentStatus::Failed, 'check_at' => $isClosed ? null : now()] : ['check_at' => now()->addHour()]);
+                $doubt ??= self::doubt($payment);
+                self::write($payment, [...$now, 'doubt' => $doubt], ['check_at' => now()->addMinutes($doubt === 'card' ? 60 : self::wait($payment, 60, self::DAY))]);
+            } elseif ($isOver && $doubt !== null) {
+                self::write($payment, [...$now, 'doubt' => $doubt], ['status' => PaymentStatus::Review, 'check_at' => now()->addHour()]);
             } else {
                 // Refused, or nothing chosen: they can still pay on the page, for as long as it is there.
-                $isOver = $status !== 'pending' && ($isClosed || $until->isPast());
-                self::write($payment, $now, $isOver ? ['status' => PaymentStatus::Failed, 'check_at' => null] : ['check_at' => self::next($payment, $until)]);
+                self::write($payment, $now, $isOver && $status !== 'pending' ? ['status' => PaymentStatus::Failed, 'check_at' => null] : ['check_at' => self::next($payment, $until)]);
             }
 
             return false;
         }, 3);
+    }
+
+    /**
+     * Money that came is gone again, or a part of it. Staff hear of each
+     * change. Of a payment that was settled they have to record it: until
+     * then nobody gets something for that money.
+     *
+     * @param  Gateway  $now
+     * @param  bool  $isMore  whether more went back than Midtrans said before
+     */
+    private static function gone(Payment $payment, array $now, bool $isMore): void
+    {
+        $before = self::gateway($payment)['status'] ?? null;
+        $isNews = $isMore || $before !== ($now['status'] ?? null);
+        $isPaid = $payment->status === PaymentStatus::Paid;
+        // Cancelled before anybody decided: then there is no money, and nothing to decide.
+        $isOver = $payment->status === PaymentStatus::Review && ($now['status'] ?? null) === 'cancel';
+        self::write($payment, [...$now, 'came' => ! $isOver], ['check_at' => null, ...($isOver ? ['status' => PaymentStatus::Failed, 'reviewed_at' => now()] : [])]);
+        $back = self::back($payment);
+        // Who recorded it first knows it already. Two kinds of parts can each be another part.
+        $isOpen = $back === null || $back > $payment->refunded_amount || (in_array($before, self::PARTIAL, true) && $before !== ($now['status'] ?? null));
+        if ($isNews && $isOpen && ! $isOver) {
+            self::write($payment, [...self::gateway($payment), 'unrecorded' => now()->toIso8601String()], []);
+        }
+        if ($isNews && ($isPaid ? $isOpen : $payment->status !== PaymentStatus::Refunded)) {
+            DB::afterCommit(fn () => self::tell($payment, 'back'));
+        }
+    }
+
+    /**
+     * Money came a second time for the same order. That is a payment of its
+     * own, for staff to give back. With the first one locked.
+     *
+     * @param  Gateway  $now
+     */
+    private static function another(Payment $first, array $now): void
+    {
+        if (self::second($first, $now['transaction'] ?? '') !== null) {
+            return;
+        }
+        unset($now['token'], $now['url'], $now['unrecorded'], $now['refunded'], $now['doubt']);
+        $payment = Payment::for($first->invoice, self::METHOD, ['midtrans' => [...$now, 'order' => self::order($first), 'came' => true]]);
+        $payment->forceFill(['amount' => $first->amount, 'currency' => $first->currency, 'status' => PaymentStatus::Review])->save();
+        DB::afterCommit(fn () => self::tell($payment));
+    }
+
+    /** The other payment for the same order with this number at Midtrans, if there is one. */
+    private static function second(Payment $first, string $transaction): ?Payment
+    {
+        return self::of($first->invoice)->whereKeyNot($first->id)->get()
+            ->first(fn (Payment $other): bool => (self::gateway($other)['order'] ?? null) === $first->reference && (self::gateway($other)['transaction'] ?? null) === $transaction);
+    }
+
+    /** @param  array<mixed>|null  $answer */
+    private static function isMoney(?array $answer): bool
+    {
+        $said = fn (string $key): ?string => is_string($answer[$key] ?? null) ? strtolower($answer[$key]) : null;
+
+        return in_array($said('transaction_status'), ['settlement', 'capture'], true) && in_array($said('fraud_status'), [null, 'accept'], true);
     }
 
     /**
@@ -391,11 +600,16 @@ final class Midtrans
         $payment->forceFill(['details' => [...$payment->details, 'midtrans' => $gateway], ...$values])->save();
     }
 
-    /** Often while they are likely to pay, then each hour, and once the page is over. */
+    /** So many minutes: longer for what is older. */
+    private static function wait(Payment $payment, int $least, int $most): int
+    {
+        return (int) max($least, min($most, ($payment->created_at ?? now())->diffInMinutes(now()) / 4));
+    }
+
+    /** Often while they are likely to pay, then each hour, and once the page is over. After that less and less. */
     private static function next(Payment $payment, CarbonImmutable $until): CarbonImmutable
     {
-        $now = now()->toImmutable();
-        $next = $now->addMinutes((int) max(5, min(60, ($payment->created_at ?? $now)->diffInMinutes($now) / 4)));
+        $next = now()->toImmutable()->addMinutes(self::wait($payment, 5, $until->isPast() ? self::DAY : 60));
         $end = $until->addMinutes(5);
 
         return $end->isFuture() ? $next->min($end) : $next;
@@ -428,7 +642,8 @@ final class Midtrans
         return $payment->details['midtrans'] ?? ['sandbox' => true, 'until' => ''];
     }
 
-    private static function isOwnMode(Payment $payment): bool
+    /** Whether it was made in the mode that we are in. What was a test is no money in production. */
+    public static function isOwnMode(Payment $payment): bool
     {
         return self::gateway($payment)['sandbox'] === MidtransApi::isSandbox();
     }

@@ -258,8 +258,8 @@ final class Subscriptions
                 return true;
             }
             $end = $plan->end()?->getTimestamp();
-            // Nobody could pay for the next one while billing was off. An invoice from before that is for another day.
-            $wasHeld = $end <= app(BillingSettings::class)->resumedAt && $plan->invoice_id !== null && $plan->cancelled_at === null;
+            // Nobody could pay for the next one until then. An invoice from before that is for another day.
+            $wasHeld = $plan->invoice_id !== null && $plan->cancelled_at === null && $end <= max((int) app(BillingSettings::class)->resumedAt, HeldSettings::until($plan));
             $wasHeld && Invoices::withdraw($plan->user_id);
             $unseen = $wasHeld || $end <= app(PlanSettings::class)->resumedAt || ($plan->extended_at === null && $end <= Tick::late()->getTimestamp());
             if ($plan->goesOnForFree(locked: true) && ! ($unseen && $plan->next_product_id !== null)) {

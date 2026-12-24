@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
@@ -107,7 +110,7 @@ it('asks first what came of a page that is over, and only then makes another', f
 it('says it when Midtrans can\'t be reached, and lets them transfer', function (int $down) {
     $this->midtrans->down = $down;
     $this->post("{$this->url}/midtrans")->assertSessionHasErrors(['midtrans' => 'We can\'t reach Midtrans now, and you have paid nothing. Try again in a few minutes, or pay by bank transfer.']);
-    expect(($this->props)())->takesProof->toBeTrue()->and(($this->props)()['midtrans'])->toBe(['offered' => true, 'state' => null]);
+    expect(($this->props)())->takesProof->toBeTrue()->and(($this->props)()['midtrans'])->toBe(['offered' => $down !== 401, 'state' => null]); // With a key that Midtrans doesn't know nobody can pay.
 
     // The same attempt goes on when it is back.
     $this->midtrans->down = null;
@@ -147,7 +150,7 @@ it('closes the page when they send a proof, and opens none while somebody looks 
         ->and(($this->props)()['midtrans'])->toBe(['offered' => false, 'state' => null])->and(($this->pay)())->toBeNull()->and(($this->rows)())->toHaveCount(1);
 })->with([
     'nothing chosen' => [null, ['POST /v2/ID/expire', 'POST /snap/v1/transactions/TOKEN/cancel', 'GET /v2/ID/status']],
-    'a virtual account' => ['pending', ['POST /v2/ID/expire', 'GET /v2/ID/status']],
+    'a virtual account' => ['pending', ['POST /v2/ID/expire', 'POST /snap/v1/transactions/TOKEN/cancel', 'GET /v2/ID/status']],
 ]);
 
 it('counts what was paid on the page a moment before the proof, and leaves the proof to staff', function () {
@@ -299,4 +302,39 @@ it('makes no invoice for a next period in another currency when it is the only w
 it('is only for rupiah', function () {
     DB::table('saas_invoices')->update(['currency' => 'USD']);
     expect(Midtrans::state($this->invoice->refresh())['offered'])->toBeFalse()->and(fn () => Midtrans::open($this->invoice, 'https://x.test'))->toThrow(ValidationException::class);
+});
+
+it('counts each press, also when the page can\'t be closed or is there already', function () {
+    foreach (range(1, 20) as $ignored) {
+        ($this->pay)();
+    }
+    $this->post("{$this->url}/midtrans")->assertSessionHasErrors(['midtrans' => 'You opened many payments just now. Try again in an hour.']);
+    $this->travel(23 * 60 + 55)->minutes();
+    $this->midtrans->forbidden = ['expire', 'cancel'];
+    $this->midtrans->asked = [];
+    foreach (range(1, 60) as $ignored) {
+        ($this->pay)();
+    }
+    expect(count($this->midtrans->asked))->toBeLessThanOrEqual(60);
+    // Once that page is over by itself there is another.
+    $this->midtrans->forbidden = [];
+    $this->travel(61)->minutes();
+    expect(($this->pay)())->toContain('token-');
+});
+
+it('sends them nowhere but to Midtrans', function (string $url, bool $isFine) {
+    Http::swap(new HttpFactory);
+    Http::fake(['*' => Http::response(['token' => 'a', 'redirect_url' => $url], 201)]);
+    $this->post("{$this->url}/midtrans", [], ['X-Inertia' => 'true'])->{$isFine ? 'assertSessionHasNoErrors' : 'assertSessionHasErrors'}('midtrans');
+})->with([
+    ['https://app.sandbox.midtrans.com/snap/v4/redirection/a', true], ['https://app.midtrans.com/snap/v4/redirection/a', false], ['https://app.sandbox.midtrans.com.example.com/a', false],
+    ['https://app.sandbox.midtrans.com@example.com/a', false], ['https://example.com/app.sandbox.midtrans.com/', false], ['http://app.sandbox.midtrans.com/a', false],
+]);
+
+it('follows Midtrans to no other address, so the key stays with it', function () {
+    Http::swap(new HttpFactory);
+    Http::fake(fn (Request $request) => str_contains($request->url(), 'example.com') ? Http::response(['token' => 'a', 'redirect_url' => 'https://app.sandbox.midtrans.com/a'], 201) : Http::response('', 307, ['Location' => 'https://example.com/elsewhere']));
+    $this->post("{$this->url}/midtrans")->assertSessionHasErrors('midtrans');
+    Http::assertSentCount(1);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'example.com'));
 });

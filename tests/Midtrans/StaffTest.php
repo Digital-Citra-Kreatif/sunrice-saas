@@ -49,7 +49,7 @@ it('says whether the keys are there and which mode, and never the keys', functio
     expect([$said['hasKey'], $said['sandbox'], $said['problem'] === null])->toBe($is)->and($page->content())->not->toContain('not-a-real');
 })->with([
     'the sandbox' => [true, FakeMidtrans::KEY, [true, true, true]], 'production' => [false, 'Mid-server-not-a-real-key', [true, false, true]],
-    'none' => [true, null, [false, true, false]], 'of the other mode' => [true, 'Mid-server-not-a-real-key', [true, true, false]],
+    'none' => [true, null, [false, true, false]], 'of the other mode' => [false, FakeMidtrans::KEY, [true, false, false]], 'one that only looks odd' => [true, 'Mid-server-not-a-real-key', [true, true, true]],
 ]);
 
 it('says in the language of staff that "migrate" has yet to run', function () {
@@ -87,12 +87,12 @@ it('shows staff what Midtrans said, and nowhere the page to pay on', function ()
     $page = $this->get("/admin/saas/payments/{$this->payment->id}")->assertOk();
     $gateway = $this->payment->details['midtrans'];
     expect($page->content())->not->toContain($gateway['token'])->not->toContain('redirection');
-    $page->assertInertia(fn (Page $page) => $page->where('payment.method', 'midtrans')->where('payment.proof', null)->where('payment.midtrans', ['order' => $this->payment->reference, 'came' => false, 'wentBack' => false, 'sandbox' => true]));
+    $page->assertInertia(fn (Page $page) => $page->where('payment.method', 'midtrans')->where('payment.proof', null)->where('payment.midtrans', ['order' => $this->payment->reference, 'came' => false, 'wentBack' => false, 'back' => 0, 'unrecorded' => false, 'stuck' => false, 'ownMode' => true, 'sandbox' => true]));
 
     $shown = ($this->shown)('settlement', ['payment_type' => 'qris']);
-    expect($shown['payment']['midtrans'])->toEqual(['order' => $this->payment->reference, 'came' => true, 'wentBack' => false, 'sandbox' => true, 'status' => 'settlement', 'type' => 'qris', 'transaction' => 'mt-0', 'amount' => '100000.00', 'currency' => 'IDR'])
+    expect($shown['payment']['midtrans'])->toEqual(['order' => $this->payment->reference, 'came' => true, 'wentBack' => false, 'back' => 0, 'unrecorded' => false, 'stuck' => false, 'ownMode' => true, 'sandbox' => true, 'status' => 'settlement', 'type' => 'qris', 'transaction' => 'mt-0', 'amount' => '100000.00', 'currency' => 'IDR'])
         ->and($shown['payment']['status'])->toBe('paid')->and($shown['payment']['left'])->toBe(100_000);
-    $this->get('/admin/saas/payments')->assertInertia(fn (Page $page) => $page->where('payments.rows.0.method', 'midtrans')->where('payments.rows.1.method', 'transfer'));
+    $this->get('/admin/saas/payments')->assertInertia(fn (Page $page) => $page->where('payments.total', 1)->where('payments.rows.0.method', 'midtrans'));
     $this->get("/admin/saas/invoices/{$this->payment->invoice_id}")->assertInertia(fn (Page $page) => $page->where('payments.0.method', 'midtrans'));
 });
 
@@ -124,4 +124,22 @@ it('warns on the dashboard when a server for customers takes test money', functi
     expect($texts())->toContain($text);
     ($this->mode)(false, 'Mid-server-not-a-real-key');
     expect($texts())->not->toContain($text);
+});
+
+it('lists what something came of, and the ways that weren\'t taken only when somebody looks for them', function () {
+    ($this->pay)();
+    $total = fn (string $query = ''): int => $this->get("/admin/saas/payments{$query}")->assertOk()->viewData('page')['props']['payments']['total'];
+    $onInvoice = fn (): array => array_column($this->get("/admin/saas/invoices/{$this->payment->invoice_id}")->viewData('page')['props']['payments'], 'status');
+    expect([$total(), $total('?status=pending'), $onInvoice()])->toBe([0, 2, []]);
+
+    ($this->shown)('deny'); // Midtrans knows this one, so it can be found there.
+    expect([$total(), $onInvoice()])->toBe([0, ['pending']]);
+    ($this->shown)('settlement');
+    expect([$total(), $total('?status=failed'), $total('?status=back'), $onInvoice()])->toBe([1, 1, 0, ['paid']]);
+});
+
+it('shows a proof that was rejected, and money that waits', function () {
+    $invoice = payment(user('Olga'), proof: picture())->invoice;
+    $this->post('/admin/saas/payments/'.Payment::query()->sole()->id.'/reject', ['note' => 'Not there'])->assertSessionHasNoErrors();
+    expect($this->get('/admin/saas/payments')->viewData('page')['props']['payments']['total'])->toBe(1)->and($this->get("/admin/saas/invoices/{$invoice->id}")->viewData('page')['props']['payments'])->toHaveCount(1);
 });

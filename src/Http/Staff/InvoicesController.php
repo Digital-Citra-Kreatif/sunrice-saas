@@ -63,7 +63,8 @@ final class InvoicesController
         $staff = $request->user();
         StaffPermission::ViewInvoices->require($staff);
         $invoice = Invoice::query()->findOrFail($invoice);
-        $payments = Payment::query()->where('invoice_id', $invoice->id)->latest('id')->get();
+        // Of a way that they didn't take only what Midtrans knows of it: it can be found there.
+        $payments = Payment::query()->where('invoice_id', $invoice->id)->where(fn (Builder $says) => $says->happened()->orWhereNotNull('details->midtrans->transaction'))->latest('id')->get();
         $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
 
         return Inertia::render('Saas/Invoices/Show', [

@@ -119,7 +119,7 @@ it('makes none while a proof waits', function () {
 it('makes an open one void, and nobody pays it any more', function () {
     $payment = payment($this->ana);
     $void = fn (Invoice $invoice): TestResponse => $this->post("/admin/saas/invoices/{$invoice->id}/void", ['reason' => 'Wrong plan']);
-    $this->get("/admin/saas/invoices/{$payment->invoice_id}")->assertInertia(fn (Page $page) => $page->component('Saas/Invoices/Show')->where('may.void', true)->where('payments.0.status', 'pending'));
+    $this->get("/admin/saas/invoices/{$payment->invoice_id}")->assertInertia(fn (Page $page) => $page->component('Saas/Invoices/Show')->where('may.void', true)->where('payments', [])); // Nothing came of it yet.
     $void($payment->invoice)->assertSessionHasNoErrors()->assertSessionHas('success');
     expect($payment->refresh()->status)->toBe(PaymentStatus::Failed)->and($payment->invoice->refresh()->status)->toBe(InvoiceStatus::Void)->and(SettlePayment::run($payment->id))->toBeFalse();
     $void($payment->invoice)->assertSessionHasErrors('reason');

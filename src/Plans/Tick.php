@@ -38,6 +38,7 @@ final class Tick
     public function run(): array
     {
         Pause::ticked();
+        app(PlanSettings::class)->plans && HeldSettings::note();
         [$last, $done, $failed] = [0, 0, 0];
         do {
             $people = self::due(now(), after: $last)->orderBy('user_id')->limit(self::CHUNK)->pluck('user_id')->all();
