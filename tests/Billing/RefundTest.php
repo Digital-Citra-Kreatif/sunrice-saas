@@ -147,6 +147,18 @@ it('gives an upgrade that waits for its payment no money that went back meanwhil
         ->and(Invoice::query()->latest('id')->first()->worth)->toBe(110_000);
 });
 
+it('remembers what went back of a period that was paid early, also when it has begun', function (int $back, int $credit) {
+    ($this->buy)($this->studio);
+    $this->travelTo('2027-04-25 02:00');
+    $early = ($this->buy)($this->studio, renews: true);
+    ($this->refund)($early, ['amount' => $back, 'end' => false])->assertSessionHasNoErrors();
+    $this->travelTo('2027-05-02 00:01');
+    $this->artisan('saas:tick')->assertSuccessful();
+
+    expect(($this->plan)()->invoice_id)->toBe($early->invoice_id)->and($early->invoice->refresh()->worth)->toBe(90_000 - $back)
+        ->and(Credit::sum(Credit::of(($this->plan)(), 'IDR', 0, false)))->toBe($credit);
+})->with(['a part' => [60_000, 29_032], 'all of it' => [90_000, 0]]);
+
 it('sends money back that nobody approved, all of it, and gives nothing for it', function (bool $void) {
     $payment = payment($this->ana, 90_000, picture());
     $void && Invoice::query()->toBase()->update(['status' => 'void']);

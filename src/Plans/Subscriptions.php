@@ -294,7 +294,9 @@ final class Subscriptions
         if ($plan->next_invoice_id !== null) {
             $paid = Invoice::query()->lockForUpdate()->findOrFail($plan->next_invoice_id);
             $cancelled = $plan->cancelled_at; // They want none after this one, and keep what they paid.
+            $worth = $paid->worth; // Some of it can have gone back since.
             self::paid($plan, $paid, $follows);
+            $paid->worth = $worth;
             $plan->forceFill(['next_invoice_id' => null, 'cancelled_at' => $cancelled]);
             $paid->save();
 

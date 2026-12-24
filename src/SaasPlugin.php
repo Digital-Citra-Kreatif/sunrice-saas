@@ -22,6 +22,7 @@ use Sunrice\Saas\Http\Staff\PlanRulesController;
 use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
 use Sunrice\Saas\Plans\Pause;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Tick;
 use Sunrice\Saas\Staff\Customers;
 use Sunrice\Saas\Staff\StaffPermission;
@@ -149,7 +150,7 @@ final class SaasPlugin extends BasePlugin
     /** @return array{text: string, url: string, label: string}|null */
     private static function held(): ?array
     {
-        $count = Customers::held()->count();
+        $count = Subscription::holds() ? Customers::held()->count() : 0;
 
         return $count === 0 ? null : [
             'text' => $count === 1 ? __('1 paid plan is over and doesn\'t end, because billing is off and nobody can pay.') : __(':count paid plans are over and don\'t end, because billing is off and nobody can pay.', ['count' => $count]),

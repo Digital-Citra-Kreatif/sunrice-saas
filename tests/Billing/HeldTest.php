@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Page;
@@ -20,6 +22,7 @@ use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
+use Sunrice\Saas\Readiness;
 
 /** Nobody can pay while billing is off, so what they paid doesn't end either (SPEC 10.1). */
 beforeEach(function () {
@@ -149,4 +152,16 @@ it('still takes the money that was under way', function () {
     ($this->turn)(false);
     ($this->tick)('2027-05-02 00:05');
     expect(($this->pay)())->toBeTrue()->and(($this->has)())->toBe(['active', '2027-06-01'])->and(Payment::query()->count())->toBe(2);
+});
+
+it('asks nothing about columns that aren\'t there yet', function () {
+    billing(['billing' => false]);
+    app()->instance(Readiness::INVOICES, false); // Before `migrate`.
+    $asked = [];
+    DB::listen(function (QueryExecuted $query) use (&$asked): void {
+        $asked[] = $query->sql;
+    });
+    $this->actingAs($this->rina)->get('/admin')->assertOk();
+    $this->get('/admin/saas/customers?show=held')->assertOk();
+    expect(array_filter($asked, fn (string $sql): bool => str_contains($sql, 'invoice')))->toBe([]);
 });

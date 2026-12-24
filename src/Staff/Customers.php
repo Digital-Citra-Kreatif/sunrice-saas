@@ -50,7 +50,7 @@ final class Customers
     {
         $over = now()->toImmutable()->utc();
 
-        return Subscription::query()->when(! Subscription::holds(), fn (Builder $none) => $none->whereRaw('1 = 0'))->held()->where('ends_at', '<', $over);
+        return Subscription::query()->when(Subscription::holds(), fn (Builder $held) => $held->held()->where('ends_at', '<', $over), fn (Builder $none) => $none->whereRaw('1 = 0'));
     }
 
     /**
