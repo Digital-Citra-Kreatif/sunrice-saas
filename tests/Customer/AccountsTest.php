@@ -84,4 +84,12 @@ describe('taking away the personal data', function () {
         expect(app(AnonymizeAccount::class)->handle($mia))->toBeTrue()
             ->and($mia->fresh()->email)->not->toBe('mia@example.com')->and($this->bakery->roleOf($mia->fresh()))->toBeNull();
     });
+
+    it('leaves an invoice as it was issued', function () {
+        rules(['plans' => true]);
+        billing();
+        $invoice = invoice($mia = user('Mia'));
+        app(AnonymizeAccount::class)->handle($mia);
+        expect($invoice->fresh()->customer)->toMatchArray(['name' => 'Mia', 'email' => 'mia@example.com']);
+    });
 });

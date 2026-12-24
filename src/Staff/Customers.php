@@ -8,10 +8,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Readiness;
 
 /**
  * Whom staff see as customers: everyone with a workspace, a membership, a
- * plan or a limit of their own, and every other account that can't open the panel. A
+ * plan, an invoice or a limit of their own, and every other account that can't open the panel. A
  * colleague without any of these isn't one.
  *
  * @internal
@@ -30,6 +31,7 @@ final class Customers
             ->orWhereIn($key, DB::table('saas_members')->whereNotNull('user_id')->select('user_id'))
             ->orWhereIn($key, DB::table('saas_overrides')->select('user_id'))
             ->orWhereIn($key, DB::table('saas_subscriptions')->select('user_id'))
+            ->when(Readiness::hasInvoices(), fn (Builder $billed) => $billed->orWhereIn($key, DB::table('saas_invoices')->select('user_id')))
             ->orWhere(fn (Builder $outsider) => $outsider
                 ->whereDoesntHave('permissions', fn (Builder $given) => $given->where('name', Panel::ACCESS))
                 ->whereDoesntHave('roles', fn (Builder $role) => $role->where('name', $super)
@@ -43,7 +45,7 @@ final class Customers
      * @template TModel of Model
      *
      * @param  Builder<covariant TModel>  $query
-     * @param  list<'name'|'email'|'slug'>  $columns
+     * @param  list<'name'|'email'|'slug'|'number'>  $columns
      * @return Builder<covariant TModel>
      */
     public static function search(Builder $query, string $text, array $columns = ['name', 'email']): Builder

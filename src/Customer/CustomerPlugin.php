@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Customer;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use LogicException;
@@ -18,6 +20,7 @@ use Sunrice\Saas\CustomerTool;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Customer\InvitationController;
+use Sunrice\Saas\Http\Customer\InvoicesController;
 use Sunrice\Saas\Http\Customer\PeopleController;
 use Sunrice\Saas\Http\Customer\PlanController;
 use Sunrice\Saas\Http\Customer\UsageController;
@@ -26,7 +29,7 @@ use Sunrice\Saas\SaasPlugin;
 use Sunrice\Saas\Workspaces\EntityAbility;
 
 /**
- * The pages every customer has: their workspaces, their plan, and what they use.
+ * The pages every customer has: their workspaces, their plan, their invoices, and what they use.
  * CustomerPanelProvider adds it.
  *
  * @internal
@@ -35,10 +38,20 @@ final class CustomerPlugin extends BasePlugin
 {
     private ?string $planPage = null;
 
+    private ?string $invoicesPage = null;
+
     /** Where the page about somebody's own plan is, null for nowhere. */
     public function planPage(?string $path): self
     {
         $this->planPage = $path;
+
+        return $this;
+    }
+
+    /** Where the page with somebody's own invoices is, null for nowhere. */
+    public function invoicesPage(?string $path): self
+    {
+        $this->invoicesPage = $path;
 
         return $this;
     }
@@ -63,6 +76,16 @@ final class CustomerPlugin extends BasePlugin
                     Route::get('/', 'show')->name('show');
                     Route::post('{what}', 'change')->name('change');
                     Route::post('{what}/impact', 'impact')->name('impact');
+                });
+            });
+        }
+        if ($this->invoicesPage !== null) {
+            $path = trim($this->invoicesPage, '/');
+            $panel->navigation(NavigationItem::make('saas-customer.invoices')->label('Invoices')->url($path)->icon('receipt')->sort(207)->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && OwnInvoices::isOpen($user)));
+            $panel->routes(function () use ($path): void {
+                Route::controller(InvoicesController::class)->prefix($path)->name('invoices.')->where(['invoice' => SaasPlugin::ID])->group(function (): void {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('{invoice}/print', 'print')->name('print');
                 });
             });
         }

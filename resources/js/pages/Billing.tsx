@@ -1,0 +1,140 @@
+import { adminUrl, t } from '@imajiner/admin-sdk';
+import {
+    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SettingsLayout, Textarea,
+    useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry,
+} from '@imajiner/admin-sdk/ui';
+import { Head, useForm } from '@inertiajs/react';
+import type { ChangeEvent } from 'react';
+import { Choice, Field, Problem, Reason, useAnswer, Warning, whole } from '../form';
+
+interface Values {
+    billing: boolean;
+    sellerName: string; sellerAddress: string; sellerTaxNumber: string; sellerEmail: string;
+    /** In percent: "11" or "11.5". */
+    taxRate: string; taxIncluded: boolean;
+    numberFormat: string; numberDigits: number; numberYearly: boolean;
+}
+
+interface Props {
+    /** What the settings were when this page was loaded: nobody saves over a change they haven't seen. */
+    version: string;
+    values: Values;
+    /** Whether plans are on. Billing needs them. */
+    plans: boolean;
+    /** How many invoices are still to be paid. */
+    open: number;
+    settingsNav: SettingsNavEntry[];
+}
+
+/** Starts afresh with what was saved: the version is another one then. */
+export default function Billing(props: Props) {
+    return <BillingForm key={props.version} {...props} />;
+}
+
+type Text = 'sellerName' | 'sellerAddress' | 'sellerTaxNumber' | 'sellerEmail' | 'taxRate' | 'numberFormat' | 'numberDigits';
+
+function BillingForm({ version, values, plans, open, settingsNav }: Props) {
+    useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Billing') }]);
+    const form = useForm({ ...values, numberDigits: String(values.numberDigits), reason: '' });
+    const { data } = form;
+    const errors = form.errors as Record<string, string | undefined>;
+    const number = { numberFormat: data.numberFormat, numberDigits: whole(data.numberDigits), numberYearly: data.numberYearly };
+    const answer = useAnswer<{ next: string; problem: string }>(adminUrl('saas/billing/number'), number, form.errors);
+    const save = () => {
+        form.transform((now) => ({ ...now, version, taxRate: now.taxRate.trim().replace(',', '.'), numberDigits: whole(now.numberDigits) }) as unknown as typeof data);
+        form.put(adminUrl('settings/billing'), { preserveScroll: true });
+    };
+    useUnsavedChanges(form.isDirty, save);
+    const text = (id: Text) => ({
+        id, value: data[id], 'aria-invalid': errors[id] !== undefined,
+        onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => form.setData(id, e.target.value),
+    });
+
+    return (
+        <SettingsLayout items={settingsNav} current="billing">
+            <Head title={t('Billing')} />
+            <form className="saas:flex saas:flex-col saas:gap-6" onSubmit={(event) => { event.preventDefault(); save(); }}>
+                <PageHeader title={t('Billing')} description={t('What is on an invoice. An invoice that was issued stays as it is, whatever you change here.')} />
+
+                <Card>
+                    <CardContent className="saas:grid saas:gap-5">
+                        <Choice id="billing" label={t('Billing')} help={t('On: invoices can be made for plans that have a price. Off: no new ones. Those there are stay, and customers still see theirs.')}
+                            checked={data.billing} onChange={(checked) => form.setData('billing', checked)} />
+                        <Problem message={errors.billing} />
+                        {!plans && <Warning>{t('Plans are off. Turn them on first, under Plan rules.')}</Warning>}
+                        {values.billing && !data.billing && open > 0 && <Warning>{open === 1 ? t('1 invoice is still to be paid, and stays.') : t(':count invoices are still to be paid, and stay.', { count: open })}</Warning>}
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t('Who sells')}</CardTitle>
+                        <CardDescription>{t('It is on every invoice, so billing needs all of it.')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
+                        <Field id="sellerName" label={t('Name')} error={errors.sellerName}><Input maxLength={100} {...text('sellerName')} /></Field>
+                        <Field id="sellerTaxNumber" label={t('Tax number')} error={errors.sellerTaxNumber}><Input maxLength={50} {...text('sellerTaxNumber')} /></Field>
+                        <Field id="sellerAddress" label={t('Address')} error={errors.sellerAddress}><Textarea rows={3} maxLength={500} {...text('sellerAddress')} /></Field>
+                        <Field id="sellerEmail" label={t('Email address')} help={t('Where customers can ask about an invoice.')} error={errors.sellerEmail}><Input type="email" maxLength={255} {...text('sellerEmail')} /></Field>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader><CardTitle>{t('Tax')}</CardTitle></CardHeader>
+                    <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
+                        <Field id="taxRate" label={t('Rate in percent')} help={t('0: no tax on the invoice.')} error={errors.taxRate}>
+                            <Input inputMode="decimal" maxLength={6} className="saas:w-28" {...text('taxRate')} />
+                        </Field>
+                        <Field id="taxIncluded" label={t('The price of a plan')} help={t('The tax is counted over the whole invoice. Half a unit goes up.')}>
+                            <Select value={data.taxIncluded ? 'included' : 'added'} onValueChange={(value: string) => form.setData('taxIncluded', value === 'included')}>
+                                <SelectTrigger id="taxIncluded" className="saas:w-full"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="added">{t('Is without tax: it is added')}</SelectItem>
+                                    <SelectItem value="included">{t('Has the tax in it')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t('Invoice number')}</CardTitle>
+                        <CardDescription>{t('The counter goes on when you change the format.')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
+                        <Field id="numberFormat" label={t('Format')} error={errors.numberFormat ?? answer?.problem}>
+                            <Input maxLength={40} spellCheck={false} autoComplete="off" {...text('numberFormat')} />
+                            <p className="saas:text-sm" aria-live="polite">{t('The next one:')} <strong className="saas:font-medium saas:[overflow-wrap:anywhere]">{answer?.next ?? '…'}</strong></p>
+                        </Field>
+                        <dl className="saas:grid saas:content-start saas:gap-1.5 saas:text-sm saas:text-muted-foreground">
+                            {[['{number}', t('the counter')], ['{year}', t('the year it is issued in, such as 2027')], ['{month}', t('the month, such as 03')]].map(([place, meaning]) => (
+                                <div key={place} className="saas:flex saas:gap-2"><dt className="saas:font-mono saas:text-foreground">{place}</dt><dd>{meaning}</dd></div>
+                            ))}
+                        </dl>
+                        <Field id="numberDigits" label={t('Digits of the counter')} help={t('With zeros in front. It gets longer when it has to.')} error={errors.numberDigits}>
+                            <Input type="number" min={1} max={10} step={1} inputMode="numeric" required className="saas:w-28" {...text('numberDigits')} />
+                        </Field>
+                        <Field id="numberYearly" label={t('Start again from 1')} help={t('It counts from the next new year. Until then the counter goes on.')}>
+                            <Select value={data.numberYearly ? 'yearly' : 'never'} onValueChange={(value: string) => form.setData('numberYearly', value === 'yearly')}>
+                                <SelectTrigger id="numberYearly" className="saas:w-full"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="yearly">{t('Each year')}</SelectItem>
+                                    <SelectItem value="never">{t('Never')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardContent className="saas:grid saas:gap-4">
+                        <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
+                        <Problem message={errors.version} />
+                        <div><Button type="submit" disabled={form.processing}>{t('Save')}</Button></div>
+                    </CardContent>
+                </Card>
+            </form>
+        </SettingsLayout>
+    );
+}

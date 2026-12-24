@@ -25,6 +25,14 @@ final class Readiness
         return app(self::PLANS) === true;
     }
 
+    /** The same for the tables of invoices. Until they are there nobody can have one, and all the rest works. */
+    public const INVOICES = 'sunrice-saas.has-invoices';
+
+    public static function hasInvoices(): bool
+    {
+        return app(self::INVOICES) === true;
+    }
+
     /** Not when saas:on was skipped: something is missing, or there are entities and not one workspace. */
     public static function isReady(): bool
     {
@@ -34,7 +42,13 @@ final class Readiness
         ));
     }
 
-    /** @return list<string> the tables and columns that `migrate` has yet to make */
+    /** @return list<string> all that `migrate` has yet to make: for the commands, which ask for everything */
+    public static function toMigrate(): array
+    {
+        return [...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices'], fn (string $table): bool => ! Schema::hasTable($table)))];
+    }
+
+    /** @return list<string> the tables and columns without which there are no customers and no pages about them */
     public static function missing(): array
     {
         $missing = array_filter(['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions'], fn (string $table): bool => ! Schema::hasTable($table));

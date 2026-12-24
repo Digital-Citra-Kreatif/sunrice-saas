@@ -13,7 +13,9 @@ use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Http\Staff\AccessController;
+use Sunrice\Saas\Http\Staff\BillingController;
 use Sunrice\Saas\Http\Staff\CustomersController;
+use Sunrice\Saas\Http\Staff\InvoicesController;
 use Sunrice\Saas\Http\Staff\PlanRulesController;
 use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
@@ -44,17 +46,19 @@ final class SaasPlugin extends BasePlugin
         $panel->permissions(...StaffPermission::all());
         // Admin's "administrator" gets every permission there is. These wait until someone gives them.
         $panel->defaultRole('administrator', ['!saas.*']);
-        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.products.*', 'saas.settings.*');
+        $panel->privilegedPermissions('saas.customers.*', 'saas.workspaces.*', 'saas.products.*', 'saas.invoices.*', 'saas.settings.*');
 
         $hasTables = fn (): bool => Readiness::missing() === [];
         $panel->navigation(
             NavigationItem::make('saas.customers')->label('Customers')->url('saas/customers')->icon('users')->group('SaaS')->permission(StaffPermission::ViewCustomers->value)->visible($hasTables),
             NavigationItem::make('saas.workspaces')->label('Workspaces')->url('saas/workspaces')->icon('briefcase')->group('SaaS')->permission(StaffPermission::ViewWorkspaces->value)->visible($hasTables),
             NavigationItem::make('saas.products')->label('Plans')->url('saas/products')->icon('package')->group('SaaS')->permission(StaffPermission::ViewProducts->value)->visible($hasTables),
+            NavigationItem::make('saas.invoices')->label('Invoices')->url('saas/invoices')->icon('receipt')->group('SaaS')->permission(StaffPermission::ViewInvoices->value)->visible(Readiness::hasInvoices(...)),
         );
         // Without `fields`, or an AI agent could change them without a reason.
         $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
         $panel->settingsPage('plans', 'Plan rules', PlanRulesController::class, StaffPermission::PlanRules->value, after: 'access');
+        $panel->settingsPage('billing', 'Billing', BillingController::class, StaffPermission::Billing->value, after: 'plans');
         $panel->routes(self::routes(...));
         $panel->userContent('saas.workspaces', 'workspaces', OwnerStays::count(...), OwnerStays::refuse(...));
         $panel->bundle(self::bundle());
@@ -95,6 +99,11 @@ final class SaasPlugin extends BasePlugin
             Route::post('workspaces/{workspace}/transfer/impact', [WorkspacesController::class, 'transferImpact'])->where('workspace', self::ID)->name('workspaces.impact');
             Route::post('workspaces/{workspace}/{entity}/{item}/switch', [WorkspacesController::class, 'switchItem'])->where('workspace', self::ID)->name('workspaces.switch-item');
             Route::post('access/impact', [AccessController::class, 'impact'])->name('access.impact');
+        });
+        Route::prefix('saas')->name('saas.')->middleware(EnsureTables::class.':invoices')->group(function (): void {
+            Route::get('invoices', [InvoicesController::class, 'index'])->name('invoices.index');
+            Route::get('invoices/{invoice}/print', [InvoicesController::class, 'print'])->where('invoice', self::ID)->name('invoices.print');
+            Route::post('billing/number', [BillingController::class, 'number'])->name('billing.number');
         });
     }
 

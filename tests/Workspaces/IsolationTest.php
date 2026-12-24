@@ -125,6 +125,19 @@ it('catches a planted leak', function (Closure $plant, string $message) {
     'a count shown to a member of nothing' => [fn (Isolation $i) => $i->read('total', fn (?User $user) => $user === null ? DB::table('sites')->count() : 0), 'changes with what is in another workspace'],
     'the plan of the owner' => [fn (Isolation $i) => $i->read('plan', fn (?User $user) => DB::table('saas_products')
         ->whereIn('id', DB::table('saas_subscriptions')->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->select('product_id'))->pluck('name')), 'shows the plan of the owner'],
+    'a limit of the owner' => [fn (Isolation $i) => $i->read('limits', fn (?User $user) => DB::table('saas_products')
+        ->whereIn('id', DB::table('saas_subscriptions')->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->select('product_id'))->pluck('includes')), 'shows a limit of the owner'],
+    'a limit of somebody else' => [fn (Isolation $i) => $i->read('limits', fn () => DB::table('saas_subscriptions')->pluck('includes')), 'shows a limit of someone they have nothing to do with'],
+    'the invoice of the owner' => [fn (Isolation $i) => $i->read('invoices', fn (?User $user) => DB::table('saas_invoices')
+        ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->pluck('number')), 'shows an invoice or the billing details of the owner'],
+    'the billing details of the owner' => [fn (Isolation $i) => $i->read('invoices', fn (?User $user) => DB::table('saas_invoices')
+        ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->pluck('customer')->map(fn (string $customer): mixed => json_decode($customer)->address)), 'shows an invoice or the billing details of the owner'],
+    'what the owner pays' => [fn (Isolation $i) => $i->read('invoices', fn (?User $user) => DB::table('saas_invoices')
+        ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->pluck('total')), 'or what they pay'],
+    'an action that voids the invoice of the owner' => [fn (Isolation $i) => $i->action('rename', Ability::Rename, function (?User $user, Workspace $w) {
+        DB::table('saas_invoices')->where('user_id', $w->owner_id)->update(['status' => 'void']);
+        throw (new ModelNotFoundException)->setModel(Workspace::class, [$w->id]);
+    }), 'changes a workspace they don\'t belong to'],
     'an address shown to a member' => [fn (Isolation $i) => $i->read('people', fn (?User $user) => Member::query()
         ->whereIn('workspace_id', Workspace::query()->accessibleTo($user)->select('id'))->get()), 'shows an email address or invitation'],
     'a former member who still gets in' => [fn (Isolation $i) => $i->read('cached', function (?User $user) {

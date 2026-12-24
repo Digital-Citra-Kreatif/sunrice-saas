@@ -11,12 +11,13 @@ use Illuminate\Validation\ValidationException;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
+use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 
 /**
  * Nobody who owns a workspace is deleted, or it would be nobody's, and
- * nobody who has or had a plan: that stays on record. The
+ * nobody who has or had a plan or an invoice: that stays on record. The
  * panel's Delete, one or many, hears why from refuse(), any other code from
  * the model itself. The foreign key is there for what goes around the model.
  * Nor does Sunrice Account take away their personal data meanwhile.
@@ -68,6 +69,9 @@ final class OwnerStays
         $name = is_string($name) ? $name : '';
         if ($count === 0 && $called === null && Schema::hasTable('saas_subscriptions') && Subscription::query()->where('user_id', $user->getKey())->exists()) {
             return __(':name has a plan, or had one, and that is kept, so this account can\'t be deleted. Lock it instead.', ['name' => $name]);
+        }
+        if ($count === 0 && $called === null && Schema::hasTable('saas_invoices') && Invoice::query()->where('user_id', $user->getKey())->exists()) {
+            return __(':name has invoices, and those are kept, so this account can\'t be deleted. Lock it instead.', ['name' => $name]);
         }
         if ($count === 0) {
             return null;

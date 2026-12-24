@@ -39,6 +39,7 @@ use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
@@ -53,7 +54,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * @internal
  *
- * @phpstan-type Side array{marker: string, limit: int, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
+ * @phpstan-type Side array{marker: string, limit: int, invoice: int|null, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
  * @phpstan-type Ask array{name: string, method: string, url: Closure(int|string, Authenticatable|null): string, data: Closure(int|string): array<mixed>, of: string, ability: Ability|EntityAbility, which: int, always: bool, type?: string, lists?: bool, tool?: string}
  */
 final class PanelIsolation
@@ -104,7 +105,7 @@ final class PanelIsolation
         if ($only !== null) {
             [$parts, $who] = $only;
             $isAsked = fn (string $name): bool => Str::is($parts, $name);
-            $names = [...array_keys($reads), ...array_column($asks, 'name'), ...array_map(fn (array $resource): string => $this->formOf($resource[1]), $resources), 'tools', 'invitations', 'plans'];
+            $names = [...array_keys($reads), ...array_column($asks, 'name'), ...array_map(fn (array $resource): string => $this->formOf($resource[1]), $resources), 'tools', 'invitations', 'plans', 'invoices'];
             Assert::assertSame([], array_values(array_filter($parts, fn (string $part): bool => ! array_any($names, fn (string $name): bool => Str::is($part, $name)))), 'The panel has no such parts.');
             Assert::assertSame([], array_values(array_diff($who, array_keys($actors))), 'There are no such people.');
             $actors = array_intersect_key($actors, array_flip($who));
@@ -122,8 +123,7 @@ final class PanelIsolation
             $strangers = $who === 'the owner of another workspace' ? [$ours] : ($role === null ? [$theirs, $ours] : [$theirs]);
             $assertUnseen = function (string $is, string $text) use ($strangers, $role, $ours): void {
                 if ($role !== Role::Owner) {
-                    Assert::assertStringNotContainsString("plan-{$ours['marker']}", $text, "{$is}, shows the plan of the owner.");
-                    Isolation::assertNoLimit($ours['limit'], $text, "{$is}, shows a limit of the owner.");
+                    Isolation::assertNothingOfOwner($ours, $text, "{$is},");
                 }
                 foreach ($strangers as $side) {
                     Isolation::assertNoLimit($side['limit'], $text, "{$is}, shows a limit of someone they have nothing to do with.");
@@ -196,6 +196,9 @@ final class PanelIsolation
 
             if ($this->hasPlans() && ($only === null || Str::is($only[0], 'plans'))) {
                 $this->assertPlans($who, $user, $ours, $theirs, $assertUnseen);
+            }
+            if ($this->hasInvoices() && ($only === null || Str::is($only[0], 'invoices'))) {
+                $this->assertInvoices($who, $user, $ours, $theirs, $assertUnseen);
             }
             if ($only === null || Str::is($only[0], 'invitations')) {
                 $this->assertInvitations($who, $user, $ours, $theirs);
@@ -331,6 +334,35 @@ final class PanelIsolation
         } finally {
             DB::rollBack();
         }
+    }
+
+    /**
+     * An invoice is there for the person it is of, and for nobody else.
+     *
+     * @param  Side  $ours
+     * @param  Side  $theirs
+     * @param  Closure(string, string): void  $assertUnseen
+     */
+    private function assertInvoices(string $who, ?Authenticatable $user, array $ours, array $theirs, Closure $assertUnseen): void
+    {
+        $open = fn (int $id): array => $this->attempt($user, ['method' => 'GET', 'url' => fn (int|string $id): string => $this->url('invoices.print', ['invoice' => $id]), 'data' => fn (): array => []], $id, []);
+        $missing = $open(0);
+        foreach ([$ours, $theirs] as $side) {
+            $answer = $open((int) $side['invoice']);
+            if ($user instanceof Model && $side['workspace']->owner_id === $user->getKey()) {
+                Assert::assertStringContainsString("billing-{$side['marker']}", $answer['text'], "The invoice of {$who} isn't shown to them.");
+
+                continue;
+            }
+            $assertUnseen("An invoice of someone else, opened by {$who}", $answer['text']);
+            $this->assertSameAnswer($missing, $answer, "An invoice of someone else, opened by {$who}, is answered differently than one that doesn't exist.");
+        }
+    }
+
+    /** Not every app has a page for it, or has migrated yet. */
+    private function hasInvoices(): bool
+    {
+        return Router::has(self::NAME.'invoices.index') && Readiness::hasInvoices();
     }
 
     /** Not every app has a page for it. */
@@ -509,11 +541,12 @@ final class PanelIsolation
      */
     private function questions(array $ours, array $theirs): array
     {
-        $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage', ...($this->hasPlans() ? ['the plan' => 'plan.show'] : [])]);
+        $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage', ...($this->hasPlans() ? ['the plan' => 'plan.show'] : []), ...($this->hasInvoices() ? ['the invoices' => 'invoices.index'] : [])]);
         if ($this->hasPlans()) {
             $this->url('plan.change', ['what' => 'start']); // assertPlans()
             $this->url('plan.impact', ['what' => 'start']);
         }
+        $this->hasInvoices() && $this->url('invoices.print', ['invoice' => 0]); // assertInvoices()
         $asks = [
             $this->ask('workspaces.show', 'GET', 'workspaces', Ability::View),
             $this->ask('workspaces.update', 'PUT', 'workspaces', Ability::Rename, ['name' => 'Another name']),

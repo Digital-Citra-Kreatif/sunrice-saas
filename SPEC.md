@@ -127,7 +127,7 @@ The override comes before the entities move, and each thousand of them is one tr
 | Public site | Works. An entity without a workspace counts as active, in this state and after. Only `active()` needs the app's own column, in either mode, so the app migrates before it uses it |
 | Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
 
-**After an update, before `migrate`.** The code of a new version is there before its tables and columns are. Limits and features then answer as they did in the version before, so a site goes on, and customers can add what they may. It is looked up once for each request or job, so a worker sees it when `migrate` has run.
+**After an update, before `migrate`.** The code of a new version is there before its tables and columns are. Everything that was there then answers as it did in the version before, so a site goes on, and customers can add what they may. Only what is new has to wait: its pages are not found and not in the menu, and `saas:on` names the tables that are missing. It is looked up once for each request or job, so a worker sees it when `migrate` has run.
 
 **Turning off**
 
@@ -430,10 +430,10 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 | `product_id`, `interval` | what paying it starts |
 | `period_start`, `period_end` | null until paid, when the period starts at payment |
 | `product`, `customer`, `seller`, `lines` | JSON **snapshots**: name and what it includes; billing name, address and tax number; the same for the seller; and each line |
-| `currency`, `subtotal`, `tax_rate`, `tax`, `total` | **snapshot** |
+| `currency`, `subtotal`, `tax_rate`, `tax_included`, `tax`, `total` | **snapshot**. The rate is in hundredths of a percent: 1100 is 11% |
 | `issued_at`, `due_at`, `paid_at`, `voided_at` | |
 
-An issued invoice is never edited. To correct one, void it and issue another.
+An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. It refuses to be deleted.
 
 **`saas_payments`**: every attempt, manual or gateway
 
@@ -448,7 +448,7 @@ An issued invoice is never edited. To correct one, void it and issue another.
 | `reviewed_by`, `reviewed_at`, `note` | the note is for staff. A rejection has its own text for the customer in `details` |
 | `expires_at`, `paid_at` | |
 
-**`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`).
+**`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`). The row is locked until that transaction is over: the next one waits, and gets the number of one that is rolled back.
 
 **The app's entity table** gains `workspace_id` (nullable, FK restrict) and `inactive_reason`, with an index on both. The app adds them in its own migration. Why the first may be empty: section 2.3.
 
@@ -510,6 +510,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 - The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
 - Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused, also for what goes into the trash.
+- An invoice takes the person, the product, and then the counter of the numbers. Only after that is the one that was still open looked up and made void. The other way round, two customers without an open invoice lock the same empty place in the index and wait for each other.
 - A plan that starts, changes or ends takes the same locks: the person, their workspaces, the subscription, and last the product. Then what is in use is made to fit.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
 - **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
@@ -593,10 +594,22 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Two payments for one invoice** | The first settles. The second goes to `review` for refund |
 | **Missed webhook** | The tick asks the gateway about pending payments, then stops after they expire |
 | **Refund** | Staff refund in the bank or Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it |
-| **Tax** | 0% until staff set a rate on the Billing page, added or included. A change is for new invoices only: each has its own copy. No e-Faktur |
+| **Tax** | 0% until staff set a rate on the Billing page, added or included. A change is for new invoices only: each has its own copy. How it is rounded: below. No e-Faktur |
+| **How long to pay** | 7 days, the last one in full. A constant |
 | **Numbering** | Staff set the format (section 6.5). Void invoices keep their number |
 | **Currency** | One per app, IDR first, in config. Stored on every invoice |
 | **Time zones** | Stored in UTC. Periods end at 23:59:59 in the business time zone. One month after 31 January is the last day of February, and the month after that ends on 31 March again |
+
+**How tax is counted.** Every amount is in whole units of the currency, and so is the tax. It is counted once, over the whole invoice, in whole numbers, and half a unit goes up.
+
+| | Without tax | Tax | Total |
+|---|---|---|---|
+| Added | The price | price × rate, rounded | The two together |
+| Included | The total less the tax | price × rate ÷ (100% + rate), rounded | The price |
+
+So the three always add up, and a total is never something else than what was asked. A price of 99,999 with 11% is 110,999 when it is added (10,999.89 becomes 11,000), and when it is included the tax in it is 9,910 (9,909.81).
+
+**Who is on it.** The customer is the name and address of the account, or what they fill in as the one it is made out to. The seller is what the Billing page says. Both are copied, with the plan and the amounts. The printed page shows the copies only, so a new name, price or address changes no invoice that was issued.
 
 `saas:tick` runs every five minutes without overlap. Each step finds its own work and is safe to repeat: end periods and grace, issue invoices, remind, void old invoices, check pending gateway payments, expire overrides.
 
@@ -640,7 +653,9 @@ Staff set the format on the Billing page. The default is `INV/{year}/{number}`, 
 
 - The page lists the placeholders and shows the next number as staff type.
 - Staff choose whether counting starts again **each year** (the default) or **never**. The choice counts from the next new year: the counter goes on until then, and also when the format changes.
-- **A format that could give the same number twice is refused**: one without `{number}`, one without `{year}` when counting starts again each year, and one that would come to a number that was issued before. The unique column is the last guard.
+- **A format that could give the same number twice is refused**: one without `{number}`, one without `{year}` when counting starts again each year, and one that would come to a number that was issued before. A database can see no difference between "INV" and "inv", so this doesn't either. The unique column is the last guard.
+- A format has letters, digits, `/`, `-`, `.`, `_`, `#` and the placeholders, each once at most, and no spaces: 40 characters together.
+- The counter never goes back to an earlier year, also when the clock or the time zone does.
 - An issued invoice keeps the number it has, whatever is changed later.
 
 ## 7. Inactive
@@ -1071,9 +1086,13 @@ Added by the package's customer panel provider. The app adds its entity resource
 | Members | everyone, by role | People, leave. For admins and the owner: open invitations, invite, remove |
 | Plan | own, while plans are on | Plan, status, until when and what that end means, what would go out of use, and what they can do (section 6.4) |
 | Usage | own | Used of each limit, and features |
-| Invoices | owner's own | List, printable page, pay, proof, payment history |
+| Invoices | own, while billing is on or they have one | List, printable page, pay, proof, payment history |
 
 **The page Plan** is about a person and never about a workspace. Everyone who may open the panel has it, whichever workspaces they are in: a member of somebody else's workspace sees their own plan there, or that they have none, and nothing of the owner's. A guest is sent to sign in, somebody without a verified address to verify it, and a locked account is signed out, as on every page. An app moves it with `$planPage` in its panel provider, or leaves it out with null, and styles it with the theme and layout of its panel.
+
+**The page Invoices** is about a person too. An invoice of somebody else is not found, whoever asks and whatever id or number they try, and the answer is that of one that doesn't exist. An app moves the page with `$invoicesPage`, or leaves it out with null. Nothing on it can be changed yet.
+
+**The printed page** stands on its own, without the panel around it, and is the same for the customer and for staff. It is made from the copies in the invoice, in the language of who reads it, for A4 and for a phone. No browser or proxy may keep it (`no-store`).
 
 Staff who use the staff panel as somebody else are not signed in to the customer panel by that. When such a session signs in there too, it sees the page and changes nothing: staff change a plan on the page of the customer, with a permission, a reason and their own name in the log.
 
@@ -1090,7 +1109,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Customers | section 9 |
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
 | Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had or chose) |
-| Invoices | `saas.invoices.view`, `.create` (for a plan), `.void` |
+| Invoices: search by number or person, print | `saas.invoices.view`. With 3.4 `.create` (for a plan) and `.void` |
 | Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
 | Widgets | Payments to review, renewals due, in grace, held |
@@ -1101,7 +1120,9 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Plan rules** (Settings) has the switches and numbers of section 10 that have an effect now. It says how many people a change is about: who has a plan, is on trial or in grace, and for how many the end has passed when plans are turned on. A change needs a reason and is in the activity log.
 
-`saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
+**Billing** (Settings) has what has an effect now: billing on or off, the seller, tax, and the number of an invoice. A change needs a reason and is in the activity log with the old and new values.
+
+`saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.invoices.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 
 ## 13. Compatibility
 
@@ -1120,7 +1141,7 @@ It moves with a migration of its own: a dry run first, the same ids, one owner f
 | `sunrice/admin` with named panels, app with one panel | **Nothing** beyond the usual `composer update`, `migrate` and publishing assets. Route names, permissions, navigation, page data and container behaviour are the same |
 | Route cache made by the version before | Nothing. Routes without a panel id belong to the default panel |
 | `sunrice/cms`, `sunrice/commerce` and other plugins | Nothing. They are not changed |
-| Installing `sunrice/saas` | Nothing. Single tenant: eight empty tables |
+| Installing `sunrice/saas` | Nothing. Single tenant: its tables, empty |
 | Single to multi-tenant | `saas:on`, with dry run. Back: `saas:off` |
 | An app with workspaces of its own | Its own migration, with dry run (13.2) |
 

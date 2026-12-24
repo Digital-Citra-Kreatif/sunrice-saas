@@ -19,6 +19,7 @@ use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Users\Impersonation;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -333,6 +334,21 @@ final class StaffChanges
             $new = PlanRules::fill($input);
 
             return [$new, PlanRules::changes($now, $new), null];
+        });
+    }
+
+    /**
+     * Whether invoices are made, and what is on a new one. Those there are stay as they are.
+     *
+     * @param  array<mixed>  $input  as BillingForm has them, and version, reason
+     */
+    public function billing(?Authenticatable $staff, array $input): void
+    {
+        StaffPermission::Billing->require($staff);
+        $this->saveSettings(BillingSettings::class, 'billing', 'Billing', $input, function (BillingSettings $now) use ($input): array {
+            $new = BillingForm::fill($input);
+
+            return [$new, BillingForm::changes($now, $new), null];
         });
     }
 

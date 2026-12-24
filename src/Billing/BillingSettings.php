@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Billing;
+
+use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Settings\Settings;
+use Sunrice\Saas\Plans\PlanSettings;
+use Sunrice\Saas\Readiness;
+
+/**
+ * What staff decide about invoices: Settings → Billing. An invoice has a copy
+ * of it, so a change is for new ones only.
+ *
+ * @internal
+ */
+final class BillingSettings extends Settings
+{
+    /** Off: no new invoices. Those there are stay, and can be read. */
+    public bool $billing = false;
+
+    /** Who sells. All four are on every invoice, and billing can't be on without them. */
+    public string $sellerName = '';
+
+    public string $sellerAddress = '';
+
+    public string $sellerTaxNumber = '';
+
+    public string $sellerEmail = '';
+
+    /** In hundredths of a percent: 1100 is 11%. */
+    public int $taxRate = 0;
+
+    /** Whether the price of a plan has the tax in it. Else it is added. */
+    public bool $taxIncluded = false;
+
+    public string $numberFormat = 'INV/{year}/{number}';
+
+    /** With zeros in front up to so many digits. */
+    public int $numberDigits = 4;
+
+    /** Whether counting starts again with a new year. */
+    public bool $numberYearly = true;
+
+    public static function key(): string
+    {
+        return 'saas_billing';
+    }
+
+    public static function form(Form $form): Form
+    {
+        return $form;
+    }
+
+    /** Whether invoices are made now. What they are for needs plans. */
+    public static function isOn(): bool
+    {
+        return app(self::class)->billing && app(PlanSettings::class)->plans && Readiness::hasInvoices();
+    }
+}

@@ -5,26 +5,32 @@ declare(strict_types=1);
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\ReconcileOwners;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\User;
 
 /*
- * An app with customers on 0.1 that installs this version and migrates. In a
- * database of its own, in memory: MySQL ends the transaction of the test when
- * a table is made.
+ * An app with customers on an older version that installs this one and
+ * migrates. In a database of its own, in memory: MySQL ends the transaction of
+ * the test when a table is made.
  */
 beforeEach(function () {
     [$this->made, $this->usual] = [self::$migrations, DB::getDefaultConnection()];
     config(['database.connections.old' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
     DB::setDefaultConnection('old');
-    $files = array_merge(...array_map(fn (string $path): array => glob("{$path}/*.php"), app('migrator')->paths()));
-    $this->artisan('migrate', ['--realpath' => true, '--path' => array_values(array_filter($files, fn (string $file): bool => ! str_contains($file, 'saas_products') && ! str_contains($file, 'paused_at')))])->assertSuccessful();
-    expect(Schema::hasTable('saas_products'))->toBeFalse();
+    /** The tables as that version had them: of ours only the first so many. */
+    $this->from = function (int $migrations): void {
+        $files = array_merge(...array_map(fn (string $path): array => is_file($path) ? [$path] : glob("{$path}/*.php"), app('migrator')->paths()));
+        $ours = array_values(array_filter($files, fn (string $file): bool => str_contains($file, '_saas_')));
+        sort($ours);
+        $this->artisan('migrate', ['--realpath' => true, '--path' => array_values(array_diff($files, array_slice($ours, $migrations)))])->assertSuccessful();
+    };
 });
 
 afterEach(function () {
@@ -45,7 +51,9 @@ const CUSTOMERS = [
     'Until last year' => [2, ['value' => 9, 'expires_at' => '2026-01-01 00:00:00'], 3, 2],
 ];
 
-it('leaves everybody what they had', function () {
+it('leaves everybody what they had in 0.1', function () {
+    ($this->from)(2);
+    expect(Schema::hasTable('saas_products'))->toBeFalse();
     $this->travelTo('2027-03-01 12:00');
     settings(['freeLimits' => ['workspaces' => 1, 'sites' => 2], 'freeFeatures' => []]);
     foreach (CUSTOMERS as $name => [, $override, $sites, $inUse]) {
@@ -78,7 +86,7 @@ it('leaves everybody what they had', function () {
     expect(site('One more', $place('More'))->refresh()->isActive())->toBeTrue()
         ->and(fn () => site('One too many', $place('Until last year')))->toThrow(LimitReached::class);
     DB::rollBack();
-    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions)"|"paused_at"/', $sql) === 1);
+    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions|invoices|sequences)"|"paused_at"/', $sql) === 1);
     $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'pragma_table'));
     expect($new)->toBe([])->and($looked)->toHaveCount(1)->and($rows())->toBe($before);
 
@@ -98,4 +106,54 @@ it('leaves everybody what they had', function () {
     expect($rows())->toBe($before)
         ->and(DB::table('saas_products')->count() + DB::table('saas_subscriptions')->count())->toBe(0)
         ->and(DB::table('saas_overrides')->whereNotNull('paused_at')->count())->toBe(0);
+});
+
+it('answers as 0.2 did until it has migrated, and then too', function () {
+    ($this->from)(4);
+    expect(Schema::hasTable('saas_subscriptions'))->toBeTrue()->and(Schema::hasTable('saas_invoices'))->toBeFalse();
+    rules(['plans' => true]);
+    settings(['freeLimits' => ['workspaces' => 3, 'sites' => 1]]);
+    $olga = user('Olga');
+    $studio = product(['sites' => 3], ['monthly_price' => 100, 'trial_days' => 14]);
+    $basic = product([], ['name' => 'Basic', 'monthly_price' => 0]);
+    $bakery = workspaces()->create($olga, 'Bakery');
+    $all = ['saas.customers.view', 'saas.customers.plan', 'saas.workspaces.view', 'saas.products.view', 'saas.products.create', 'saas.products.update', 'saas.settings.access', 'saas.settings.plans', 'saas.settings.billing', 'saas.invoices.view', 'sunrice.users.view', 'sunrice.users.delete'];
+    $rina = staff('Rina', ...$all);
+    // Whoever had these pages open, or had them cached, finds them too.
+    $assertAll = function () use ($olga, $rina, $bakery, $studio, $basic): void {
+        $version = fn (): string => Subscription::version(Subscription::query()->firstWhere('user_id', $olga->id));
+        $this->actingAs($olga, 'account');
+        foreach (['', '/plan', '/usage', '/workspaces', "/workspaces/{$bakery->id}", '/sites'] as $page) {
+            $this->get("/app{$page}")->assertOk();
+        }
+        $this->post('/app/plan/trial', ['version' => $version(), 'product' => $studio->id, 'interval' => 'month'])->assertSessionHasNoErrors();
+        $this->actingAs($rina, 'web');
+        foreach (['', '/saas/customers', "/saas/customers/{$olga->id}", '/saas/workspaces', "/saas/workspaces/{$bakery->id}", '/saas/products', "/saas/products/{$studio->id}", '/settings/access', '/settings/plans'] as $page) {
+            $this->get("/admin{$page}")->assertOk();
+        }
+        $this->put('/admin/settings/plans', rulesForm(['graceDays' => random_int(8, 99)]))->assertSessionHasNoErrors();
+        $this->post("/admin/saas/customers/{$olga->id}/plan/plan", ['version' => $version(), 'product' => $basic->id, 'interval' => 'month', 'forever' => false, 'confirmed' => [], 'reason' => 'A test'])->assertSessionHasNoErrors();
+        $this->artisan('saas:tick')->assertSuccessful();
+        expect(fn () => $olga->fresh()->delete())->toThrow(ValidationException::class);
+        user('Nobody'.random_int(1, 1_000_000))->delete();
+        DB::table('saas_subscriptions')->delete();
+    };
+    $menu = fn (): array => array_column(array_merge(...array_column($this->get('/admin')->viewData('page')['props']['navigation'], 'items')), 'label');
+
+    $assertAll();
+    expect($menu())->toContain('Customers')->not->toContain('Invoices');
+    foreach (['/admin/saas/invoices', '/admin/saas/invoices/1/print', '/admin/settings/billing'] as $page) {
+        $this->get($page)->assertNotFound();
+    }
+    $this->actingAs($olga, 'account')->get('/app/invoices')->assertNotFound();
+    $this->artisan('saas:on')->expectsOutputToContain('Missing in the database: saas_sequences, saas_invoices')->assertFailed();
+
+    $this->artisan('migrate')->assertSuccessful();
+    app(SettingsStore::class)->forget();
+    app()->forgetScopedInstances();
+    $assertAll();
+    expect($menu())->toContain('Invoices')->and(DB::table('saas_invoices')->count() + DB::table('saas_sequences')->count())->toBe(0);
+    foreach (['/admin/saas/invoices', '/admin/settings/billing'] as $page) {
+        $this->get($page)->assertOk();
+    }
 });

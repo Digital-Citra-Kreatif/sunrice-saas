@@ -16,9 +16,10 @@ use Sunrice\Saas\Readiness;
  */
 final class EnsureTables
 {
-    public function handle(Request $request, Closure $next): mixed
+    /** @param  string|null  $and  "invoices", for the pages that are about them */
+    public function handle(Request $request, Closure $next, ?string $and = null): mixed
     {
-        abort_if(Readiness::missing() !== [], 404);
+        abort_if(Readiness::missing() !== [] || ($and === 'invoices' && ! Readiness::hasInvoices()), 404);
 
         return $next($request);
     }

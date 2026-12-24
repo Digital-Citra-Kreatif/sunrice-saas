@@ -25,12 +25,15 @@ use Spatie\Permission\Models\Role as StaffRole;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscriptions;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
@@ -192,12 +195,13 @@ final class Isolation
      * - a count or an id of another workspace, in the answer of what writes
      * - of what the owner of a workspace may have, whether a feature is on or
      *   off, how many they have in use, and when their plan ends. The name of
-     *   their plan and their limits are searched for in every answer to others
+     *   their plan, their limits, and the number, amount and billing details
+     *   of their invoice are searched for in every answer to others
      * - what is in $covered, and that is every resource that is no entity,
      *   with its tools and links
      * - a route of the app that isn't in the panel, such as a download
      * - a change in another table of the app: it watches the workspaces, their
-     *   people, the plans of their owners and the entities
+     *   people, the plans and invoices of their owners and the entities
      * - an action that forgot its ability: that is Sunrice Admin's "update",
      *   and it is tested as if that was meant. So is a tool or link with the
      *   wrong one
@@ -245,7 +249,7 @@ final class Isolation
 
         $clock = Date::getTestNow();
         Date::setTestNow($clock ?? Date::now()); // An answer with the time in it is the same when it is asked again.
-        // An app with plans off has routes for them that answer nobody. With them on they have to be right too.
+        // An app with plans or billing off has routes for them that answer nobody. With them on they have to be right too.
         app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true, 'trials' => true]));
         DB::beginTransaction();
         try {
@@ -267,6 +271,7 @@ final class Isolation
             $this->stored = [];
             Date::setTestNow($clock);
             app()->forgetInstance(PlanSettings::class);
+            app()->forgetInstance(BillingSettings::class);
         }
     }
 
@@ -290,13 +295,14 @@ final class Isolation
     }
 
     /**
-     * A workspace with an owner who has a plan, an admin, a member and an open
+     * A workspace with an owner who has a plan and an invoice, an admin, a member and an open
      * invitation, and of each entity one in use, one switched off and one in the trash, if
      * it has that: LIVE, OFF and TRASHED. "gone" are ids that
      * existed and don't any more. "tokens" are of an invitation for an address
-     * that nobody here has. "limit" is what the owner may have of everything.
+     * that nobody here has. "limit" is what the owner may have of everything,
+     * and what they have to pay. "invoice" is its id, null without its table.
      *
-     * @return array{marker: string, limit: int, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
+     * @return array{marker: string, limit: int, invoice: int|null, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
      */
     private function workspace(string $name): array
     {
@@ -319,6 +325,7 @@ final class Isolation
         $plan = (new Product)->forceFill(['name' => "plan-{$marker}", 'includes' => array_fill_keys(['workspaces', ...array_keys(Saas::entities())], $limit)]);
         $plan->save();
         Subscriptions::start($people['owner']->getKey(), $plan, Interval::Month);
+        $invoice = Readiness::hasInvoices() ? $this->invoice($people['owner'], $plan, $marker, $limit) : null;
 
         $ghost = $workspaces->create($people['owner'], "Gone {$marker}");
         $ids = ['workspaces' => [$workspace->id], 'members' => [$this->rowOf($people['member'], $workspace)]];
@@ -341,7 +348,20 @@ final class Isolation
         }
         $ghost->delete();
 
-        return ['marker' => $marker, 'limit' => $limit, 'workspace' => $workspace, 'people' => $people, 'ids' => $ids, 'gone' => $gone, 'ghost' => $ghost, 'tokens' => ['open' => (string) $open->plainToken, 'revoked' => (string) $revoked->plainToken]];
+        return ['marker' => $marker, 'limit' => $limit, 'invoice' => $invoice, 'workspace' => $workspace, 'people' => $people, 'ids' => $ids, 'gone' => $gone, 'ghost' => $ghost, 'tokens' => ['open' => (string) $open->plainToken, 'revoked' => (string) $revoked->plainToken]];
+    }
+
+    /** With the marker in its number and in whom it is made out to. */
+    private function invoice(Model $owner, Product $plan, string $marker, int $amount): int
+    {
+        app()->instance(BillingSettings::class, (new BillingSettings)->fill([
+            'billing' => true, 'taxRate' => 0, 'numberFormat' => "billing-{$marker}-{number}", 'sellerName' => 'Isolation', 'sellerAddress' => 'Isolation', 'sellerTaxNumber' => '0', 'sellerEmail' => 'isolation@example.com',
+        ]));
+        $plan->forceFill(['monthly_price' => $amount])->save();
+        $invoice = Invoices::issue($owner->getKey(), $plan->id, Interval::Month, ['name' => "billing-{$marker}", 'address' => "billing-{$marker}", 'tax_number' => "billing-{$marker}"]);
+        $plan->forceFill(['monthly_price' => null])->save(); // With a price everybody would see it for sale.
+
+        return $invoice->id;
     }
 
     /**
@@ -401,6 +421,18 @@ final class Isolation
         ];
     }
 
+    /**
+     * @internal What is of the owner alone, in what anybody else reads.
+     *
+     * @param  array{marker: string, limit: int}  $side
+     */
+    public static function assertNothingOfOwner(array $side, string $text, string $is): void
+    {
+        Assert::assertStringNotContainsStringIgnoringCase("plan-{$side['marker']}", $text, "{$is} shows the plan of the owner.");
+        Assert::assertStringNotContainsStringIgnoringCase("billing-{$side['marker']}", $text, "{$is} shows an invoice or the billing details of the owner.");
+        self::assertNoLimit($side['limit'], $text, "{$is} shows a limit of the owner, or what they pay.");
+    }
+
     /** @internal Not the limit, nor what is left of it, however the thousands are written: with anything between them, or its code in JSON. */
     public static function assertNoLimit(int $limit, string $text, string $message): void
     {
@@ -439,8 +471,7 @@ final class Isolation
                 Assert::assertStringNotContainsString("private-{$ours['marker']}", $answer[1], "{$is} shows an email address or invitation.");
             }
             if ($role !== Role::Owner) {
-                Assert::assertStringNotContainsString("plan-{$ours['marker']}", $answer[1], "{$is} shows the plan of the owner.");
-                self::assertNoLimit($ours['limit'], $answer[1], "{$is} shows a limit of the owner.");
+                self::assertNothingOfOwner($ours, $answer[1], $is);
             }
             foreach (array_keys($this->entities) as $key) {
                 if ($role !== null && ! $this->sees($role, $key)) {
@@ -567,8 +598,12 @@ final class Isolation
     private function rows(array $workspaces): array
     {
         $ids = array_map(fn (Workspace $workspace): int => $workspace->id, $workspaces);
+        $owners = DB::table('saas_workspaces')->whereIn('id', $ids)->select('owner_id');
         $queries = [DB::table('saas_workspaces')->whereIn('id', $ids)->orderBy('id'), DB::table('saas_members')->whereIn('workspace_id', $ids)->orderBy('id'),
-            DB::table('saas_subscriptions')->whereIn('user_id', DB::table('saas_workspaces')->whereIn('id', $ids)->select('owner_id'))->orderBy('id')];
+            DB::table('saas_subscriptions')->whereIn('user_id', $owners)->orderBy('id')];
+        if (Readiness::hasInvoices()) {
+            $queries[] = DB::table('saas_invoices')->whereIn('user_id', $owners->clone())->orderBy('id');
+        }
         foreach (Saas::entities() as $entity) {
             $model = new $entity->model;
             $queries[] = DB::table($model->getTable())->whereIn('workspace_id', $ids)->orderBy($model->getKeyName());

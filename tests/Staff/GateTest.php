@@ -8,6 +8,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
@@ -42,6 +43,7 @@ function everything(): array
         ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'sites']),
         (new AccessSettings)->toArray(),
         (new PlanSettings)->toArray(),
+        (new BillingSettings)->toArray(),
         Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings', 'plan'])->count(),
     ];
 }
@@ -70,10 +72,11 @@ function change(string $name): array
         'the owner' => ['saas.workspaces.transfer', 'post', SAAS."workspaces/{$workspace->id}/transfer", ['email' => 'ben@example.com', 'reason' => 'Sold']],
         'the settings' => ['saas.settings.access', 'put', '/admin/settings/access', accessForm(['limits' => ['sites' => ['value' => 9]]])],
         'the plan rules' => ['saas.settings.plans', 'put', '/admin/settings/plans', rulesForm(['graceDays' => 30])],
+        'billing' => ['saas.settings.billing', 'put', '/admin/settings/billing', billingForm(['taxRate' => '11'])],
     };
 }
 
-dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules']);
+dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing']);
 
 it('makes a change with its own permission and a reason, and nothing more', function (string $change) {
     [$permission, $method, $url, $form] = change($change);
@@ -131,9 +134,10 @@ it('asks for the permission itself, whichever code calls it', function () {
             fn (StaffChanges $changes, $staff) => $changes->accessImpact($staff, change('the settings')[3]),
         ],
         'saas.settings.plans' => [fn (StaffChanges $changes, $staff) => $changes->planRules($staff, change('the plan rules')[3])],
+        'saas.settings.billing' => [fn (StaffChanges $changes, $staff) => $changes->billing($staff, change('billing')[3])],
     ];
     $before = everything();
-    expect(array_values(array_diff($all, array_keys($calls))))->toEqualCanonicalizing(['saas.customers.view', 'saas.workspaces.view', 'saas.products.view']);
+    expect(array_values(array_diff($all, array_keys($calls))))->toEqualCanonicalizing(['saas.customers.view', 'saas.workspaces.view', 'saas.products.view', 'saas.invoices.view']);
     foreach ($calls as $permission => $changes) {
         $staff = staff("Without {$permission}", ...array_diff($all, [$permission]));
         foreach ($changes as $change) {
