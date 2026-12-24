@@ -1,8 +1,8 @@
 # Changelog
 
-## Next
+## 0.3.0 (2026-12-24)
 
-To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
+To update from 0.2: `composer require sunrice/saas:^0.3 -W`, then `php artisan migrate`.
 
 **Before you update, look in your app for names that this version takes:**
 
