@@ -47,7 +47,13 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
 
     final public function shouldSend(object $person): bool
     {
-        return Saas::multiTenant() && $this->isTrue($person);
+        return (Saas::multiTenant() || $this->isForSeller()) && $this->isTrue($person);
+    }
+
+    /** Whether it is about money, for the one who sells: that is sent in single tenant too. */
+    protected function isForSeller(): bool
+    {
+        return false;
     }
 
     /** @param  object  $person  who gets it: an account, or only an address */

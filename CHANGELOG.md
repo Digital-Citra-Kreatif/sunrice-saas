@@ -5,6 +5,11 @@
 - **Midtrans.** With a server key in `.env`, customers can pay an invoice on a page of Midtrans, and their plan starts by itself.
   Midtrans is asked about every message it sends, and only that answer counts. Money for another amount, or for an invoice that is no
   longer valid, waits for staff. Without a key nothing changes.
+  Staff turn it on in Settings → Billing, where they read whether the key is there and in which mode, and never the key. See the README.
+- `saas:midtrans` runs every five minutes when there is a key, and asks about payments that Midtrans told us nothing about. With `--keys` it says whether
+  the keys work, without showing them. The route for messages and this command are there in single tenant too: money that comes then
+  is recorded, mailed to the seller and listed by `saas:off`, and nobody gets a plan for it.
+- Payments say how they were paid. The address for "each new proof" on the Billing page now gets a mail for each payment that waits.
 - Run `php artisan migrate`: `saas_payments` has a new column `check_at`. Until then everything goes on as it was.
 - The customer sees only payments that came to something in the history of an invoice, not the ways to pay that they didn't take.
 

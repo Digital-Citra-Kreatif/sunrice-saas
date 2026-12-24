@@ -75,7 +75,7 @@ it('lists who pays, and goes on only for who says how many that are', function (
     $rows = ($this->rows)();
 
     [$said, $ok] = ($this->run)('saas:off --dry-run');
-    expect($ok)->toBeTrue()->and($said)->toContain('Paying customers 2', 'Ana <ana@example.com> Studio, until 2027-05-01', 'Ben <ben@example.com> Studio, until 2027-06-01', 'Invoices still to be paid, which nobody can until it is on again 1', 'Proofs of payment that wait for an answer 0', '--paying=2')
+    expect($ok)->toBeTrue()->and($said)->toContain('Paying customers 2', 'Ana <ana@example.com> Studio, until 2027-05-01', 'Ben <ben@example.com> Studio, until 2027-06-01', 'Invoices still to be paid, which nobody can until it is on again 1', 'Payments that wait for an answer 0', '--paying=2')
         ->not->toContain('dea@')->not->toContain('cas@')->not->toContain('eli@');
     foreach (['saas:off', 'saas:off --paying=1', 'saas:off --paying=3', 'saas:off --paying=02', 'saas:off --paying=', 'saas:off --paying=all'] as $command) {
         [$said, $ok] = ($this->run)($command);
@@ -94,7 +94,7 @@ it('refuses while a proof waits, whatever number is given', function () {
     Transfers::submit($payment->invoice, picture());
     foreach (['saas:off', 'saas:off --paying=0'] as $command) {
         [$said, $ok] = ($this->run)($command);
-        expect($ok)->toBeFalse()->and($said)->toContain('wait for an answer to a proof of payment: 1');
+        expect($ok)->toBeFalse()->and($said)->toContain('Payments wait for an answer: 1');
     }
     expect(($this->run)('saas:off --dry-run')[1])->toBeTrue();
     SettlePayment::run($payment->id);

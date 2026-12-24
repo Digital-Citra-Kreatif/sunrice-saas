@@ -26,7 +26,7 @@ final class BillingSettings extends Settings
     /** How long somebody has to pay a new invoice, the last day in full. */
     public int $daysToPay = 7;
 
-    /** Who hears by mail of each new proof. Nobody when it is empty. */
+    /** Who hears by mail of each payment that waits for staff. Nobody when it is empty. */
     public string $proofEmail = '';
 
     /** Who sells. It is on every invoice, and billing can't be on without it. The tax number only when there is tax. */

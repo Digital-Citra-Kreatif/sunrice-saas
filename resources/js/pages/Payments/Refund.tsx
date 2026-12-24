@@ -32,7 +32,7 @@ export function Refund({ payment, customer, plan, labels, onClose }: { payment: 
             <DialogContent className="saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{t('Money back to :customer', { customer })}</DialogTitle>
-                    <DialogDescription>{t('Send the money in your bank first. Here you only note that it went back, and the customer gets a mail.')}</DialogDescription>
+                    <DialogDescription>{payment.method === 'midtrans' ? t('Give the money back in Midtrans first. Here you only note that it went back, and the customer gets a mail.') : t('Send the money in your bank first. Here you only note that it went back, and the customer gets a mail.')}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="amount" label={t('How much went back')} error={errors.amount}

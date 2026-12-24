@@ -12,6 +12,7 @@ use Illuminate\Support\ServiceProvider;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
+use Sunrice\Saas\Console\MidtransCommand;
 use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
 use Sunrice\Saas\Console\TickCommand;
@@ -41,15 +42,19 @@ final class SaasServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         if ($this->app->runningInConsole()) {
-            $this->commands([OnCommand::class, OffCommand::class, TickCommand::class]);
+            $this->commands([OnCommand::class, OffCommand::class, TickCommand::class, MidtransCommand::class]);
             $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
         }
-        if (Mode::multiTenant() && MidtransApi::hasKey()) {
+        if (MidtransApi::hasKey()) {
+            // In both modes: money can still come after an app was turned single tenant (SPEC 2.2).
             Route::post('saas/midtrans', MidtransController::class)->name(Midtrans::ROUTE);
+            $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:midtrans')->everyFiveMinutes()->withoutOverlapping(60));
+        }
+        if (Mode::multiTenant() || MidtransApi::hasKey()) {
+            $this->loadJsonTranslationsFrom(__DIR__.'/../lang'); // The mail about that money needs them too.
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
-            $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
             Event::listen(Anonymized::class, OwnerStays::anonymized(...));
             // Two at once do no harm, so a run that was killed needn't hold up the next for a day, as Laravel's lock would.
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:tick')->everyFiveMinutes()->withoutOverlapping(60));

@@ -10,6 +10,8 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Dashboard\Widget;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Midtrans;
+use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\EnsureTables;
@@ -72,6 +74,7 @@ final class SaasPlugin extends BasePlugin
             Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)),
             Widget::notice('saas.tick')->title('Plans and limits of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::late(...)),
             Widget::notice('saas.held')->title('Plans of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::held(...)),
+            Widget::notice('saas.sandbox')->title('Payments of customers')->permission(StaffPermission::Billing->value)->data(self::sandbox(...)),
             Widget::notice('saas.payments')->title('Payments of customers')->permission(StaffPermission::ReviewPayments->value)->data(self::waiting(...)),
         );
     }
@@ -145,6 +148,18 @@ final class SaasPlugin extends BasePlugin
             'text' => $count === 1 ? __('1 payment waits for you to look at it.') : __(':count payments wait for you to look at them.', ['count' => $count]),
             'url' => 'saas/payments', 'label' => __('Open payments'),
         ];
+    }
+
+    /** On a server for customers it gives plans away.
+     *
+     * @return array{text: string, tone: string, url: string, label: string}|null
+     */
+    private static function sandbox(): ?array
+    {
+        return app()->isProduction() && Midtrans::isOn() && MidtransApi::isSandbox() ? [
+            'tone' => 'warning', 'text' => __('Midtrans is set to its sandbox, so customers get a plan without paying real money.'),
+            'url' => 'settings/billing', 'label' => __('Open Billing'),
+        ] : null;
     }
 
     /** @return array{text: string, url: string, label: string}|null */

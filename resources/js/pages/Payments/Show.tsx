@@ -8,8 +8,11 @@ import { Facts, forWhat, InvoiceState, PaymentState, PrintButton, type Account, 
 import { money } from '../../state';
 import { Refund, type Refundable } from './Refund';
 
+/** What Midtrans said when it was last asked. `came`: whether the money is there. `wentBack`: all of it did, so there is nothing to approve. */
+interface Gateway { order: string; came: boolean; wentBack: boolean; sandbox?: boolean; status?: string; type?: string; transaction?: string; amount?: string; currency?: string }
+
 interface Props {
-    payment: Refundable & { customer: string; account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
+    payment: Refundable & { midtrans: Gateway | null; customer: string; account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
     /** `renews`: it is for the period after the one they have. */
     invoice: Invoice & { end: string | null; renews: boolean };
     /** So many days of the new period they had already. */
@@ -30,6 +33,11 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
     const url = adminUrl(`saas/payments/${payment.id}`);
     const amount = money(payment.amount, payment.currency);
     const waits = payment.status === 'review';
+    const online = payment.midtrans;
+    // Midtrans says whether the money is there, so staff only say what it is for, and only while the invoice can be paid.
+    const approves = waits && may.review && (online === null || (online.came && !online.wentBack && invoice.status === 'open'));
+    const rejects = waits && may.review && online === null;
+    const refunds = payment.left > 0 && may.refund;
 
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
@@ -39,12 +47,13 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
             <div className="saas:grid saas:items-start saas:gap-6 saas:lg:grid-cols-2">
                 <Card>
                     <CardHeader>
-                        <CardTitle>{waits ? t('Is the money there?') : t('Payment')}</CardTitle>
-                        {waits && <CardDescription>{t('Look in your bank for this amount. A proof alone shows no money.')}</CardDescription>}
+                        <CardTitle>{waits && !online ? t('Is the money there?') : t('Payment')}</CardTitle>
+                        {waits && !online && <CardDescription>{t('Look in your bank for this amount. A proof alone shows no money.')}</CardDescription>}
+                        {waits && online?.came && !online.wentBack && <CardDescription>{invoice.status === 'open' ? t('The money is at Midtrans, and it could not be settled by itself. Approve it, or give it back.') : t('The money is at Midtrans, and this invoice can\'t be paid any more. Give it back.')}</CardDescription>}
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Facts facts={[
-                            [t('State'), <PaymentState status={payment.status} />],
+                            [t('State'), <PaymentState method={payment.method} status={payment.status} />],
                             [t('Amount'), amount],
                             ...(payment.refunded > 0 ? [[t('Paid back'), money(payment.refunded, payment.currency)] as [string, string]] : []),
                             ...(payment.account ? [[t('To the account'), `${payment.account.bank} ${payment.account.number}, ${payment.account.holder}`] as [string, string]] : []),
@@ -63,23 +72,23 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                         )}
                     </CardContent>
                     {shorter > 0 && <CardContent><p className="saas:text-sm">{t('The new period is :count days shorter, as they kept their plan for that long after the last one ended.', { count: shorter })}</p></CardContent>}
-                    {((waits && may.review) || (payment.left > 0 && may.refund)) && (
+                    {(approves || rejects || refunds) && (
                         <CardFooter className="saas:flex-wrap saas:gap-2">
-                            {waits && may.review && <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>}
-                            {waits && may.review && <Button variant="outline" onClick={() => setChoice('reject')}>{t('Reject')}</Button>}
-                            {payment.left > 0 && may.refund && <Button variant="outline" onClick={() => setRefunding(true)}>{t('Money went back')}</Button>}
+                            {approves && <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>}
+                            {rejects && <Button variant="outline" onClick={() => setChoice('reject')}>{t('Reject')}</Button>}
+                            {refunds && <Button variant="outline" onClick={() => setRefunding(true)}>{t('Money went back')}</Button>}
                         </CardFooter>
                     )}
                 </Card>
 
-                <Card>
+                {online ? <AtMidtrans payment={payment} online={online} waits={waits} /> : <Card>
                     <CardHeader><CardTitle>{t('Proof')}</CardTitle></CardHeader>
                     <CardContent>
                         {payment.proof === 'picture' && <a href={`${url}/proof`} target="_blank" rel="noopener"><img src={`${url}/proof`} alt={t('The proof of :customer', { customer: customer.name })} className="saas:max-h-[36rem] saas:max-w-full saas:rounded-md saas:border saas:border-border" /></a>}
                         {payment.proof === 'pdf' && <Button variant="outline" asChild><a href={`${url}/proof`}>{t('Download the PDF')}</a></Button>}
                         {payment.proof === null && <p className="saas:text-sm saas:text-muted-foreground">{payment.status === 'pending' ? t('The customer has not sent one yet.') : t('There is none. The proof of a rejected payment is not kept.')}</p>}
                     </CardContent>
-                </Card>
+                </Card>}
             </div>
 
             {refunding && <Refund payment={payment} customer={customer.name} plan={payment.plan} labels={labels} onClose={() => setRefunding(false)} />}
@@ -95,5 +104,29 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                 </Confirm>
             )}
         </div>
+    );
+}
+
+function AtMidtrans({ payment, online, waits }: { payment: Refundable; online: Gateway; waits: boolean }) {
+    // As Midtrans writes it: "111000.00".
+    const other = online.amount && (Number(online.amount) !== payment.amount || online.currency !== payment.currency) ? money(Number(online.amount), online.currency ?? payment.currency) : null;
+    const wentBack = /refund|chargeback/.test(online.status ?? '') && payment.left > 0 && (payment.refunded === 0 || !online.status?.startsWith('partial'));
+
+    return (
+        <Card>
+            <CardHeader><CardTitle>Midtrans</CardTitle></CardHeader>
+            <CardContent className="saas:grid saas:gap-5">
+                {online.sandbox && <Warning>{t('This is a test in the sandbox of Midtrans: there is no real money.')}</Warning>}
+                {waits && !online.came && <Warning>{t('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')}</Warning>}
+                {online.came && other && <Warning>{t('Another amount came than the invoice asks: :amount.', { amount: other })}</Warning>}
+                {wentBack && <Warning>{t('Midtrans says that this money went back, or a part of it. Look there how much, and note it here with "Money went back".')}</Warning>}
+                <Facts facts={[
+                    [t('Status at Midtrans'), online.status ?? t('No way to pay chosen yet')],
+                    ...(online.type ? [[t('Way to pay'), online.type.replaceAll('_', ' ')] as [string, string]] : []),
+                    [t('Order at Midtrans'), online.order],
+                    ...(online.transaction ? [[t('Transaction'), online.transaction] as [string, string]] : []),
+                ]} />
+            </CardContent>
+        </Card>
     );
 }

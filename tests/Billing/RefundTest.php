@@ -264,7 +264,7 @@ it('sends money back that nobody approved, all of it, and gives nothing for it',
 
     // They can still pay, with another transfer.
     $this->actingAs($this->ana, 'account')->get("/app/invoices/{$payment->invoice_id}")->assertInertia(fn (Page $page) => $page->where('takesProof', ! $void)
-        ->where('history', [['id' => $payment->id, 'day' => '2027-04-01', 'amount' => 90_000, 'currency' => 'IDR', 'status' => 'refunded', 'refunded' => 90_000]]));
+        ->where('history', [['id' => $payment->id, 'method' => 'transfer', 'day' => '2027-04-01', 'amount' => 90_000, 'currency' => 'IDR', 'status' => 'refunded', 'refunded' => 90_000]]));
     if (! $void) {
         $this->post("/app/invoices/{$payment->invoice_id}/proof", ['proof' => picture()])->assertSessionHasNoErrors();
         expect(SettlePayment::run(Payment::query()->latest('id')->first()->id))->toBeTrue();

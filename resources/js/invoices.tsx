@@ -31,18 +31,25 @@ export function InvoiceState({ status }: { status: string }) {
 export interface Account { bank: string; number: string; holder: string; instructions: string }
 
 /** One attempt to pay (PHP: Billing\Paper). */
-export interface Attempt { id: number; day: string; amount: number; currency: string; status: string; refunded: number }
+export interface Attempt { id: number; method: string; day: string; amount: number; currency: string; status: string; refunded: number }
 
-/** `mine`: said to who paid, not to who looks at it. */
-export function PaymentState({ status, mine = false }: { status: string; mine?: boolean }) {
-    switch (status) {
+/** `mine`: said to who paid, not to who looks at it. Nobody approves or sends a proof of what Midtrans tells us. */
+export function PaymentState({ method, status, mine = false }: { method: string; status: string; mine?: boolean }) {
+    switch (method === 'midtrans' ? `online ${status}` : status) {
+        case 'online paid': return <Badge variant="success">{t('Paid')}</Badge>;
+        case 'online failed': return <Badge variant="secondary">{t('Not paid')}</Badge>;
+        case 'online pending': return <Badge variant="outline">{t('Not paid yet')}</Badge>;
         case 'paid': return <Badge variant="success">{t('Approved')}</Badge>;
+        case 'online review':
         case 'review': return <Badge variant="warning">{mine ? t('We look at it') : t('To review')}</Badge>;
+        case 'online refunded':
         case 'refunded': return <Badge variant="secondary">{t('Paid back')}</Badge>;
         case 'failed': return <Badge variant="secondary">{t('Rejected or replaced')}</Badge>;
         default: return <Badge variant="outline">{t('No proof yet')}</Badge>;
     }
 }
+
+export const wayToPay = (method: string) => (method === 'midtrans' ? 'Midtrans' : t('Bank transfer'));
 
 /** What came of each, the last one first. */
 export function Attempts({ list, mine, link }: { list: Attempt[]; mine?: boolean; link?: (id: number) => string }) {
@@ -52,10 +59,10 @@ export function Attempts({ list, mine, link }: { list: Attempt[]; mine?: boolean
                 <li key={one.id} className="saas:flex saas:flex-wrap saas:items-center saas:justify-between saas:gap-x-4 saas:gap-y-1 saas:py-3 saas:first:pt-0 saas:last:pb-0">
                     <div>
                         {link ? <Link href={link(one.id)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{money(one.amount, one.currency)}</Link> : <span className="saas:font-medium">{money(one.amount, one.currency)}</span>}
-                        <span className="saas:text-muted-foreground"> · {day(one.day)}</span>
+                        <span className="saas:text-muted-foreground"> · {day(one.day)} · {wayToPay(one.method)}</span>
                         {one.refunded > 0 && <div className="saas:text-muted-foreground">{t('Paid back: :amount', { amount: money(one.refunded, one.currency) })}</div>}
                     </div>
-                    <PaymentState status={one.status} mine={mine} />
+                    <PaymentState method={one.method} status={one.status} mine={mine} />
                 </li>
             ))}
         </ul>
