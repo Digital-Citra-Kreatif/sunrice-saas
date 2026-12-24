@@ -38,6 +38,9 @@ final class Midtrans
 {
     public const METHOD = 'midtrans';
 
+    /** It takes no other. */
+    public const CURRENCY = 'IDR';
+
     /** The route that Midtrans sends its messages to. */
     public const ROUTE = 'sunrice-saas.midtrans';
 
@@ -63,7 +66,7 @@ final class Midtrans
     {
         return MidtransApi::problem() ?? match (true) {
             ! Readiness::hasMidtrans() => (string) __('Run "php artisan migrate" first.'),
-            config('sunrice-saas.currency') !== 'IDR' => (string) __('Midtrans is only for prices in rupiah.'),
+            config('sunrice-saas.currency') !== self::CURRENCY => (string) __('Midtrans is only for prices in rupiah.'),
             default => null,
         };
     }
@@ -93,7 +96,7 @@ final class Midtrans
         $isOpen = $last !== null && isset(self::gateway($last)['url']) && self::isOwnMode($last) && self::isOpen($last);
 
         return [
-            'offered' => $invoice->currency === 'IDR' && MidtransApi::problem() === null && ($isOpen || self::isOn()),
+            'offered' => $invoice->currency === self::CURRENCY && MidtransApi::problem() === null && ($isOpen || self::isOn()),
             'state' => match (true) {
                 ! $isOpen => null,
                 (self::gateway($last)['status'] ?? null) === 'pending' => 'chosen',
@@ -261,7 +264,7 @@ final class Midtrans
         return self::locked($seen, function (Invoice $invoice) use ($seen): Payment {
             $refuse = fn (string $why) => throw ValidationException::withMessages(['midtrans' => $why]);
             $payments = Payment::query()->where('invoice_id', $invoice->id)->orderBy('id')->lockForUpdate()->get();
-            if ($invoice->status !== InvoiceStatus::Open || $invoice->currency !== 'IDR' || $payments->contains('status', PaymentStatus::Review)) {
+            if ($invoice->status !== InvoiceStatus::Open || $invoice->currency !== self::CURRENCY || $payments->contains('status', PaymentStatus::Review)) {
                 $refuse(__('This is not possible now. Load the page again.'));
             }
             $last = $payments->where('method', self::METHOD)->where('status', PaymentStatus::Pending)->last();

@@ -839,5 +839,6 @@
     "The key is on the server, and Midtrans is set to production.": "Kunci ada di server, dan Midtrans diatur ke produksi.",
     "The sandbox is for trying out: customers get a plan without paying real money.": "Sandbox hanya untuk mencoba: pelanggan mendapat paket tanpa membayar uang sungguhan.",
     "Who has a page of Midtrans open can still pay on it, and that counts.": "Pelanggan yang sudah membuka halaman Midtrans masih bisa membayar di sana, dan pembayarannya tetap dihitung.",
-    "Midtrans says that this money went back, so it can't be approved. Record here that it went back.": "Menurut Midtrans uang ini sudah dikembalikan, jadi tidak bisa disetujui. Catat di sini bahwa uangnya sudah dikembalikan."
+    "Midtrans says that this money went back, so it can't be approved. Record here that it went back.": "Menurut Midtrans uang ini sudah dikembalikan, jadi tidak bisa disetujui. Catat di sini bahwa uangnya sudah dikembalikan.",
+    "Customers can only pay for plans in rupiah now, through Midtrans.": "Pelanggan sekarang hanya bisa membayar paket dalam rupiah, lewat Midtrans."
 }

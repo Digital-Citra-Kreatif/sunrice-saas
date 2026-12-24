@@ -69,17 +69,18 @@ final class OwnPlan
         $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
         $sells = self::sells($id);
         $next = $plan?->next_product_id === null ? null : Product::query()->find($plan->next_product_id);
+        $current = $plan === null ? null : Product::query()->find($plan->product_id);
 
         return [
             'version' => Subscription::version($plan),
             'plan' => ! $runs ? null : [
-                'product' => $plan->product_id, 'name' => Product::query()->find($plan->product_id)?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
+                'product' => $plan->product_id, 'name' => $current?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
                 'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(), 'held' => $plan->isHeldByProof(),
                 'then' => $plan->then($grace), 'paidUntil' => $day($plan->nextEnd()), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
                 'next' => $next === null ? null : ['name' => $next->name, 'free' => $next->price($plan->next_interval ?? $plan->interval) === 0],
             ],
             // Whether an invoice for the next period comes by itself.
-            'renews' => OwnInvoices::canPay(),
+            'renews' => OwnInvoices::canPay(($next ?? $current)?->currency),
             'has' => self::said($allowance->with($runs ? $plan->includes : [])),
             // What they would lose at that end as things are now, so that they can do something about it.
             'lost' => $runs && in_array($plan->then($grace), ['next', 'grace', 'end'], true) ? self::lost($id, $next !== null && $plan->cancelled_at === null ? $next->includes : []) : [],
@@ -249,7 +250,7 @@ final class OwnPlan
             }
             $isNow = $plan !== null && $plan->product_id === $product->id && $plan->interval === $interval;
             $isMore = $plan !== null && $plan->product_id === $product->id ? $interval === Interval::Year && ! $isNow : $plan !== null && Allowance::isMore($product->includes, $plan->includes);
-            if ($sells && ! $isFree && (! $isPaid || ($hasPeriod && $isMore)) && self::credit($plan, $product) < $product->price($interval)) {
+            if ($sells && ! $isFree && OwnInvoices::canPay($product->currency) && (! $isPaid || ($hasPeriod && $isMore)) && self::credit($plan, $product) < $product->price($interval)) {
                 $options[] = ['buy', $interval];
             }
             $isNext = $plan !== null && $plan->next_product_id === $product->id && $plan->next_interval === $interval;

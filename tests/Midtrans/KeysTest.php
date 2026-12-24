@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as Routes;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
+use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Billing\MidtransException;
@@ -15,6 +16,7 @@ use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Customer\OwnInvoices;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Staff\StaffChanges;
 
@@ -94,3 +96,10 @@ it('lets staff decide what money is for, and Midtrans whether it is there', func
     $decide(true);
     expect($payment->refresh()->status)->toBe(PaymentStatus::Paid);
 });
+
+it('lets staff make no invoice that nobody can pay', function (string $currency, bool $bankTransfer, bool $can) {
+    billing(['midtrans' => true, 'bankTransfer' => $bankTransfer]);
+    $product = product([], ['monthly_price' => 10, 'currency' => $currency]);
+    $make = fn (): Invoice => app(StaffChanges::class)->invoice(staff('Rina', 'saas.invoices.create'), user('Ben'), ['version' => Subscription::version(null), 'product' => $product->id, 'interval' => 'month', 'reason' => 'They asked']);
+    $can ? expect($make()->currency)->toBe($currency) : expect($make)->toThrow(ValidationException::class, 'in rupiah')->and(Invoice::query()->exists())->toBeFalse();
+})->with([['USD', false, false], ['USD', true, true], ['IDR', false, true]]);

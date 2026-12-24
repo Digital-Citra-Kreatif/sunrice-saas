@@ -19,7 +19,9 @@ use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 
 /** Paying on the page of Midtrans, as the customer sees it. */
@@ -265,6 +267,34 @@ it('is the only way to pay when transfers are off, and an invoice gets an accoun
     app()->forgetScopedInstances();
     expect(($this->props)()['payment']['account']['number'])->toBe('000-111-222')->and(($this->props)()['takesProof'])->toBeTrue()->and(Payment::query()->where('invoice_id', $this->invoice->id)->where('method', 'transfer')->count())->toBe(1);
 });
+
+it('sells nothing in another currency when it is the only way to pay', function () {
+    $dollars = product([], ['name' => 'Abroad', 'monthly_price' => 10, 'currency' => 'USD']);
+    $rupiah = product([], ['name' => 'Here', 'monthly_price' => 10]);
+    $offers = fn (Product $product): bool => in_array(['what' => 'buy', 'interval' => 'month'], collect($this->get('/app/plan')->assertOk()->original->getData()['page']['props']['products'])->firstWhere('id', $product->id)['options'], true);
+    $buy = fn (Product $product) => $this->actingAs($this->olga, 'account')->post('/app/plan/buy', ['version' => Subscription::version(null), 'product' => $product->id, 'interval' => 'month']);
+    expect([$offers($dollars), $offers($rupiah)])->toBe([true, true]);
+
+    billing(['midtrans' => true, 'bankTransfer' => false]);
+    app()->forgetScopedInstances();
+    expect([$offers($dollars), $offers($rupiah)])->toBe([false, true]);
+    $before = Invoice::query()->count();
+    $buy($dollars)->assertSessionHasErrors('to');
+    expect(Invoice::query()->count())->toBe($before);
+    $buy($rupiah)->assertSessionHasNoErrors();
+});
+
+it('makes no invoice for a next period in another currency when it is the only way to pay', function (string $currency, bool $bankTransfer, bool $comes) {
+    $product = product([], ['name' => 'Abroad', 'monthly_price' => 10, 'currency' => $currency]);
+    $ben = user('Ben');
+    Subscriptions::start($ben->id, $product, Interval::Month);
+    billing(['midtrans' => true, 'bankTransfer' => $bankTransfer]);
+    $this->travel(27)->days();
+    app()->forgetScopedInstances();
+    $this->actingAs($ben, 'account')->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('renews', $comes));
+    $this->artisan('saas:tick')->assertSuccessful();
+    expect(Invoice::query()->where('user_id', $ben->id)->exists())->toBe($comes);
+})->with([['USD', false, false], ['USD', true, true], ['IDR', false, true]]);
 
 it('is only for rupiah', function () {
     DB::table('saas_invoices')->update(['currency' => 'USD']);

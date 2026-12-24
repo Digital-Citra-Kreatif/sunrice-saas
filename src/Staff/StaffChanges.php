@@ -524,6 +524,7 @@ final class StaffChanges
             if ($product === null || (! $product->active && $renews === null) || $product->price($interval) < 1) {
                 throw ValidationException::withMessages(['product' => __('Choose a plan that is sold, and has a price for that period.')]);
             }
+            OwnInvoices::canPay($product->currency) || throw ValidationException::withMessages(['product' => __('Customers can only pay for plans in rupiah now, through Midtrans.')]);
             $last = Invoice::query()->where('user_id', $id)->latest('id')->first()?->customer;
             $invoice = Invoices::issue($id, $product->id, $interval, array_diff_key($last ?? [], ['email' => 1]), $renews);
             Transfers::isOn() && Transfers::begin($invoice);
