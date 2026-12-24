@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Billing;
 
+use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
 
@@ -43,7 +44,9 @@ final class Refund
     public static function record(Payment $seen, int $amount): Payment
     {
         $invoice = Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
-        $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+        $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail()->setRelation('invoice', $invoice);
+        // Midtrans can cancel it at any moment.
+        $amount <= self::left($payment) || throw ValidationException::withMessages(['amount' => __('Someone else changed this meanwhile. Load the page again.')]);
         if ($payment->status === PaymentStatus::Paid) {
             // Their period has cost so much less, so that is what an upgrade can take off.
             $price = $invoice->tax_included ? $amount : (int) ceil($amount * 10_000 / (10_000 + $invoice->tax_rate));
