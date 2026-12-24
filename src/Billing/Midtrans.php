@@ -332,15 +332,16 @@ final class Midtrans
             $isRefused = in_array($status, ['deny', 'failure'], true);
             $wentBack = in_array($status, ['refund', 'partial_refund', 'chargeback', 'partial_chargeback'], true);
 
-            // Once it came, only this takes it away again. Another answer was slow, and is from before.
+            // Once it came, only this takes it away again, for the same transaction. Another answer was slow, and is from before.
             $isTaken = $wentBack || $status === 'cancel';
-            if (self::came($payment) && ! $came && ! $isTaken) {
+            $isOther = isset($was['transaction']) && ! in_array($said('transaction_id'), [null, $was['transaction']], true);
+            if (self::came($payment) && ! $came && (! $isTaken || $isOther)) {
                 self::later($payment, 60);
 
                 return false;
             }
             // Cancelled is the end of it at Midtrans. Money that came some other way has another number there.
-            if (($was['status'] ?? null) === 'cancel' && ! $isTaken && $said('transaction_id') === ($was['transaction'] ?? null)) {
+            if (($was['status'] ?? null) === 'cancel' && ! $isTaken && ! $isOther) {
                 return false;
             }
             if (self::came($payment) && $isTaken) {

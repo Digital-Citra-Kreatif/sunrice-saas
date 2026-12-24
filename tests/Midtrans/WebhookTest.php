@@ -170,6 +170,14 @@ it('gives no plan for a cancelled payment when an older answer arrives late, and
     expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true]);
 })->with([['capture', ['fraud_status' => 'accept']], ['settlement', []], ['capture', ['fraud_status' => 'challenge']], ['pending', []]]);
 
+it('keeps money that came when an earlier transaction of the same order is cancelled or given back', function (string $status, array $more, PaymentStatus $is) {
+    ($this->says)('capture', ['fraud_status' => 'challenge', 'transaction_id' => 'first'])->assertOk();
+    ($this->says)('settlement', ['transaction_id' => 'second', ...$more])->assertOk();
+    $before = $this->payment->refresh()->toArray();
+    ($this->says)($status, ['transaction_id' => 'first'])->assertOk();
+    expect($this->payment->refresh()->toArray())->toBe($before)->and($this->payment->status)->toBe($is)->and(Refund::left($this->payment))->toBeGreaterThan(0);
+})->with(['cancel', 'refund', 'chargeback'])->with(['for staff' => [['gross_amount' => '99000.00'], PaymentStatus::Review], 'settled' => [[], PaymentStatus::Paid]]);
+
 it('lets staff only record money that went back already, and give no plan for it', function (string $status) {
     ($this->says)($status)->assertOk();
     $rina = staff('Rina', 'saas.payments.review', 'saas.payments.refund');
