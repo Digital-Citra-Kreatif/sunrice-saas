@@ -14,6 +14,7 @@ use stdClass;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -53,27 +54,48 @@ final readonly class Allowance
     /** @internal what they may have when staff decided nothing for them: by their plan, else as everyone */
     public function withoutOverride(string $key): ?int
     {
-        $plan = Subscription::query()->running()->where('user_id', $this->owner)
+        $plan = ! Readiness::hasPlans() ? [] : Subscription::query()->running()->where('user_id', $this->owner)
             ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->first()->includes ?? [];
 
         return self::planned($plan, $key);
     }
 
     /**
-     * @internal their limits if this were in their plan
+     * @internal their limits and features if this were in their plan
      *
      * @param  array<string, int|null>  $includes
-     * @return array<string, int|null> by key
+     * @return array<string, int|null> by key; a feature is 0 or 1
      */
     public function with(array $includes): array
     {
-        $limits = [];
-        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
-            $own = $this->override($key);
-            $limits[$key] = $own === null ? self::planned($includes, $key) : self::whole($own->value);
+        $own = $this->overrides()->pluck('value', 'key');
+        $may = [];
+        foreach (self::keys() as $key) {
+            $may[$key] = $own->has($key) ? self::whole($own[$key]) : self::planned($includes, $key);
         }
 
-        return $limits;
+        return $may;
+    }
+
+    /**
+     * @internal whether a plan with this gives more of anything than one with that
+     *
+     * @param  array<string, int|null>  $includes
+     * @param  array<string, int|null>  $than
+     */
+    public static function isMore(array $includes, array $than): bool
+    {
+        return array_any(self::keys(), fn (string $key): bool => (self::planned($includes, $key) ?? PHP_INT_MAX) > (self::planned($than, $key) ?? PHP_INT_MAX));
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<string> all that a plan can say something about
+     */
+    public static function keys(): array
+    {
+        return ['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::features())];
     }
 
     /** @param  array<string, mixed>  $includes */
@@ -217,9 +239,12 @@ final readonly class Allowance
     /** What staff gave them, while it counts. */
     private function override(string $key): ?stdClass
     {
-        return DB::table('saas_overrides')->where('user_id', $this->owner)->where('key', $key)
-            ->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
+        return $this->overrides()->where('key', $key)->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
+    }
+
+    private function overrides(): Query
+    {
+        return DB::table('saas_overrides')->where('user_id', $this->owner)->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
     }
 
     /** @internal whatever can't be read as a limit is none at all, never unlimited */

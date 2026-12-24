@@ -9,6 +9,7 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Override;
+use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 
@@ -69,14 +70,21 @@ final class ChangeLog
     /** @return array<string, string> what somebody has */
     public static function plan(Subscription $plan): array
     {
+        // With its number: two can have the same name.
+        $said = fn (int $id, Interval $interval): string => (Product::query()->find($id)->name ?? '?')." (#{$id}), by the {$interval->value}";
+
         return $plan->exists ? [
-            // With its number: two can have the same name.
-            'plan' => (Product::query()->find($plan->product_id)->name ?? '?')." (#{$plan->product_id}), by the ".$plan->interval->value,
+            'plan' => $said($plan->product_id, $plan->interval),
             'status' => $plan->status->value,
             'end' => $plan->ends_at === null ? 'none' : Calendar::day($plan->ends_at),
             'end of grace' => $plan->grace_ends_at === null ? 'none' : Calendar::day($plan->grace_ends_at),
+            'next period' => match (true) {
+                $plan->cancelled_at !== null => 'cancelled',
+                $plan->next_product_id !== null => $said($plan->next_product_id, $plan->next_interval ?? $plan->interval),
+                default => 'the same',
+            },
             'includes' => self::includes($plan->includes),
-        ] : array_fill_keys(['plan', 'status', 'end', 'end of grace', 'includes'], 'none');
+        ] : ['plan' => 'none', 'status' => 'none', 'end' => 'none', 'end of grace' => 'none', 'next period' => 'the same', 'includes' => 'none'];
     }
 
     /** @param  array<string, int|null>  $includes */

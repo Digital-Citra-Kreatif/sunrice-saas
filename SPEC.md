@@ -127,6 +127,8 @@ The override comes before the entities move, and each thousand of them is one tr
 | Public site | Works. An entity without a workspace counts as active, in this state and after. Only `active()` needs the app's own column, in either mode, so the app migrates before it uses it |
 | Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
 
+**After an update, before `migrate`.** The code of a new version is there before its tables and columns are. Limits and features then answer as they did in the version before, so a site goes on, and customers can add what they may. It is looked up once for each request or job, so a worker sees it when `migrate` has run.
+
 **Turning off**
 
 | Step | Who | What happens |
@@ -379,9 +381,9 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 | `trial_days` | 0 = no trial |
 | `includes` | JSON: limits and features by key, as in `saas_overrides`. null = unlimited, features are 0 or 1. A missing key means the free default |
 | `active` | false = no longer sold. Existing customers keep it |
-| `used_at` | when somebody first got it |
+| `used_at` | when somebody first got it, or chose it for their next period |
 
-A product that was ever used cannot be deleted, only made inactive.
+A product that somebody ever had or chose cannot be deleted, only made inactive.
 
 **`saas_subscriptions`**: one row per user, also when it is over
 
@@ -512,12 +514,12 @@ Counting and then inserting lets two requests both take the last place. So creat
 
 | From | To | When | Access |
 |---|---|---|---|
-| none, `ended` | `trialing` | First plan with a trial, once per user | Plan |
+| none, `ended`, `active` on a free plan | `trialing` | They start a trial, once per account | Plan |
 | none, `trialing`, `grace`, `ended` | `active` | Invoice paid, or staff | Plan |
-| `active` | `active` | Renewal paid, upgrade paid, or staff | Plan |
-| `active` | `grace` | `ends_at` passed, not cancelled | **Plan, unchanged** |
+| `active` | `active` | Renewal paid, upgrade paid, or staff. By itself when the next period costs nothing | Plan |
+| `active` | `grace` | `ends_at` passed, not cancelled | **Plan, unchanged**. Who chose something smaller has that from now on |
 | `active` | `ended` | `ends_at` passed, cancelled | Free default |
-| `trialing` | `ended` | Trial over. No grace: nothing was paid | Free default |
+| `trialing` | `ended` | Trial over. No grace: nothing was paid. Who has or chose a free plan gets that instead | Free default |
 | `grace` | `ended` | `grace_ends_at` passed | Free default |
 | any, `ended` | `ended`, `active` | Staff, with a reason: section 9. Never `grace` or `trialing` by hand | |
 
@@ -559,12 +561,12 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Paid after the end** | The period starts at payment |
 | **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
 | **Transfer waiting for review** | Grace does not end while a proof is waiting. The customer has done their part |
-| **Trial** | Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
+| **Trial** | Once per account, whatever plan it was of and however it ended. Its last day counts in full. Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
 | **Upgrade** | Now. The invoice has the new price and a credit for unused days of the running paid invoice, by its plan price. A new period starts at payment. Not offered when the credit exceeds the price |
-| **Downgrade** | At the end of the period. The page shows what would become inactive |
+| **Downgrade** | At the end of the period, paid or not: in grace they have the smaller one, so choosing it gives no day more of the larger. The page shows what would become inactive |
 | **Cancel** | Access until `ends_at`, then `ended` without grace. Can be undone until then |
 | **Product changed by staff** | Existing customers keep their snapshot until their next period. An invoice that was issued before the change keeps what it says, also for the period it pays for |
-| **Product retired** | Renewals continue. Staff move customers by hand if they want them off it |
+| **Product retired** | Renewals continue, of a free one by themselves. Nobody can take it any more. Staff move customers by hand if they want them off it |
 | **Wrong amount** | Never settles by itself. `review`, with both amounts shown |
 | **Duplicate webhook** | Same `method` and `reference`: no change |
 | **Out-of-order webhook** | Status only moves as in 6.2, so a late "pending" cannot undo "paid" |
@@ -585,6 +587,26 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 **When it doesn't run**, nobody loses anything. The dashboard says so to staff who may see customers, once something was over for an hour and still counts. That is looked up in the data, so no marker can be wrong. It also shows when the tick keeps failing for one person.
 
 The package schedules it itself, in multi-tenant only. In single tenant it does nothing, also when it is run by hand.
+
+**A plan that costs nothing.** A price of 0 is a price: such a plan is for sale, and customers take it themselves. No price at all is something else: only staff give that plan, and customers don't see it.
+
+| | A plan with price 0 |
+|---|---|
+| Who takes it | Who has no plan, or is in grace: at once. Who has a period or a trial running: for after it, so that days that were paid are not lost by a click |
+| Its end | The next period starts by itself, with what the plan includes then |
+| It gets a price | Who has it keeps it until the end of the period. The next one has to be paid, so grace comes |
+| It is retired | Who has it, or chose it already, goes on |
+| Cancelling | As any other |
+| A trial of another plan | Is possible beside it, and they go back to it afterwards. Not while something paid is running, also when a free plan comes after it |
+
+**What a customer does without paying.** Until there are payments (phase 3) their page offers four things: a trial, a free plan, something smaller for the next period, and cancelling. Choosing and cancelling can be undone until the end of the period.
+
+- *Smaller* means less of something and more of nothing, compared with what they have now. A plan with more of one thing and less of another is not smaller.
+- What needs payment has its price on the page and no button. One sentence says whom to ask, from `contact` in the config.
+- The page and the server go by the same list of what is possible. The server looks again under the lock of the person, reads price, period and what is included from the database, and refuses a form that was made for a plan that has changed since. A free plan that gets a price at that very moment is not given.
+- If what they chose has grown larger by the time the period ends, they don't get that before it is paid.
+- A trial ends by itself, so it can't be cancelled. A plan without an end date was given by staff, and only they end it.
+- Each change is a line in the activity log with the old and new values, "By the customer."
 
 ### 6.5 The number of an invoice
 
@@ -706,6 +728,7 @@ A workspace admin manages only people below them. So they cannot raise themselve
 | | Member | Workspace admin | Owner |
 |---|---|---|---|
 | Plan, limits, usage, plan features list | no | no | own |
+| Start a trial, take a free plan, choose something smaller, cancel, undo | no | no | own |
 | Invoices, payments, proofs, billing details | no | no | own |
 | "In grace", "invoice due" notices | no | no | own |
 | Why something is inactive | "Not in use. Ask the owner." | same | the reason, and a link to the plan |
@@ -807,7 +830,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
 | Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
 | Something the isolation test could not run: no valid input, or an action refused to everyone who may do it | `Isolation::panel()` fails and names it. It asks an action about an entity in use and one switched off, or about one in the trash if it is for that. What can't run there gets a test of its own and is named in `covered` |
-| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. What only reads has to answer the same, in any order, when there is one more workspace, so counts and ids are found there. Its docblock says what it cannot see |
+| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. What only reads has to answer the same, in any order, when there is one more workspace, so counts and ids are found there. The name of the plan of an owner and their limits, a number that is nowhere else, are searched for in every answer to others. Its docblock says what it cannot see, such as whether a feature is on for the owner |
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope, and name its resource and ability. Otherwise boot fails. `Isolation::panel()` asks each tool as everybody, with ids and texts of another workspace in each argument, and fails for an argument it was not given. The list of tools is read as each person |
 | Link to a record | Its route goes through `CustomerLink::guard()`. `Isolation::panel()` asks each as everybody, in every method of the route, with a link of their own to what isn't theirs. One made for someone else opens nothing, whatever the app does |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
@@ -843,6 +866,7 @@ Two things are visible and accepted: entity ids and invoice numbers go up by one
 | Relation ids | Looked up through the field's scope |
 | Bulk ids | Looked up through the resource's scope, then each is checked |
 | Price, product limits, invoice total | Read from the database, never from the page |
+| Whose plan it is | Always that of who is signed in. No address and no form of that page has a person or a workspace in it |
 
 ### 8.7 When someone is removed
 
@@ -902,7 +926,8 @@ Everything is done from one **Customers** screen: plan, dates, limits with where
 - **The status by hand** is one of two things. "Ended" is at once. "Running" starts the next period: after grace it follows on the last period, after a trial or an ended plan it starts now. Nobody is put into grace or a trial by hand: for more time, staff change the date.
 - **The dates by hand** are the last day of the period or trial, or of the grace that is running. Only a period can be without one.
 - **The days of grace** of one person are kept with their overrides, under the key `grace_days`, from 0 to 365. They count for grace that begins later.
-- **A plan that is not what they saw is not changed.** The form sends a version of the subscription. When the tick, a colleague or the customer changed it meanwhile, it is refused and they look again.
+- **Whoever makes or changes plans decides what customers can take, and for what price.** With `saas.products.create` or `.update` alone, a plan at price 0 is there for every customer, with whatever it includes. The names of the permissions say so. It is not refused: a price of 1 would do nearly the same once customers can pay.
+- **A plan that is not what they saw is not changed.** The form sends a version of the subscription, a keyed hash of what is stored, without any id. When the tick, a colleague or the customer changed it meanwhile, it is refused and they look again.
 - **A reason is required** for each, checked on the server. No reason, no change.
 - **Not for yourself.** Nobody changes their own limits, switches their own workspace or gives one to themselves here, super admins included, and not while using the panel as someone else. A colleague does it. The free limits are for everyone, so they also count for staff who are customers.
 - **No role gets these permissions by itself.** Only super admins start with them.
@@ -932,7 +957,7 @@ One rule covers every switch: **off stops new use and never takes away what exis
 | **Transfer** | on | Customers cannot offer or accept. Staff can | Open offers stop working |
 | **Each entity type** | open | Closed: no new ones, for everyone | Existing ones stay in use and can be edited |
 | **Each feature** | on | Off for everyone, before overrides and plans | **Is taken away.** The page shows how many people lose it, and saving is refused if it became more. To retire it gently, take it out of the plans instead |
-| **Plans** | off | Everything freezes: no expiry, trials or changes | Subscriptions keep granting what they grant |
+| **Plans** | off | Everything freezes: nothing ends or renews, and nobody starts or changes a plan, staff included. Customers have no page for it | Subscriptions keep granting what they grant |
 | **Trials** (needs Plans) | on | No new trials | Running trials finish |
 | **Billing** (needs Plans) | off | No new invoices or payments | Payments under way still settle. Paid subscriptions are **held** |
 | **Bank transfer**, **Midtrans** (need Billing) | off | Not offered | Proofs and webhooks under way are still handled |
@@ -944,6 +969,10 @@ Routes stay registered, and a switched-off action answers 404, so cached routes 
 **Held.** A subscription that was paid by invoice cannot be renewed while Billing is off, so it does not expire either. Staff see these in a list and can decide each one. Subscriptions given by hand still follow their dates.
 
 **Turning Plans or Billing back on.** Held and frozen subscriptions whose date has passed enter grace from that moment, with a fresh invoice and reminder. Nobody loses access the same day.
+
+For plans that means: whatever was over by the moment they were turned on again gets the days of grace from then, and at least one day, also a trial, a cancelled plan, and grace that had been running. What they chose for the next period begins after those days. Only a free plan simply goes on. What ends later follows the usual rules. Still possible while plans are off: making products, setting somebody's days of grace, and the limits that staff gave until a day still end on that day, because they are no plans.
+
+Staff can't give or change a plan while plans are off, because it would then not end, and nobody would see why. The page of the customer says so.
 
 ### 10.2 Defaults staff can change
 
@@ -979,8 +1008,8 @@ Trial length belongs to each product.
 | Staff settings | Developer config or code |
 |---|---|
 | **Access** page (`saas.settings.access`): entity types, features, free limits and features. Creating workspaces, inviting and transfer | The mode, `SUNRICE_MULTI_TENANT` |
-| **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
-| **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, invoice number, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
+| **Plan rules** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
+| **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, invoice number, seller | Currency, and whom customers ask for a plan (`contact`). The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |
 | | Proof disk and maximum size |
 | | Customer panel: path, brand, theme (provider) |
@@ -1020,9 +1049,13 @@ Added by the package's customer panel provider. The app adds its entity resource
 |---|---|---|
 | Workspaces | everyone | List, create, and by role: rename, switch active, transfer, delete |
 | Members | everyone, by role | People, leave. For admins and the owner: open invitations, invite, remove |
-| Plan and usage | owner's own | Plan, status, dates, used of limit, features, change, cancel |
-| Downgrade check | owner's own | What fits, what would become inactive, choose |
+| Plan | own, while plans are on | Plan, status, until when and what that end means, what would go out of use, and what they can do (section 6.4) |
+| Usage | own | Used of each limit, and features |
 | Invoices | owner's own | List, printable page, pay, proof, payment history |
+
+**The page Plan** is about a person and never about a workspace. Everyone who may open the panel has it, whichever workspaces they are in: a member of somebody else's workspace sees their own plan there, or that they have none, and nothing of the owner's. A guest is sent to sign in, somebody without a verified address to verify it, and a locked account is signed out, as on every page. An app moves it with `$planPage` in its panel provider, or leaves it out with null, and styles it with the theme and layout of its panel.
+
+Staff who use the staff panel as somebody else are not signed in to the customer panel by that. When such a session signs in there too, it sees the page and changes nothing: staff change a plan on the page of the customer, with a permission, a reason and their own name in the log.
 
 A notice for the owner covers grace, inactive items and an invoice due. The invoice prints from the browser. There is no PDF library.
 
@@ -1036,7 +1069,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 |---|---|
 | Customers | section 9 |
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
-| Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had) |
+| Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had or chose) |
 | Invoices | `saas.invoices.view`, `.create` (for a plan), `.void` |
 | Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
@@ -1044,7 +1077,9 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 
-**The Plans page** is about products. Staff read "plan" everywhere, and "product" is the word of the code: an app that sells things has products of its own. It says that an edit reaches customers with their next period, and how many have the plan now. An edit needs no reason, because it changes nobody's limits at that moment, and is in the activity log with the old and new values. Somebody whose plan has no end date has no next period: staff give them the plan again.
+**The Plans page** is about products. Staff read "plan" everywhere, and "product" is the word of the code: an app that sells things has products of its own. It says that an edit reaches customers with their next period, and how many have the plan now. An edit needs no reason, because it changes nobody's limits at that moment, and is in the activity log with the old and new values. Somebody whose plan has no end date has no next period: staff give them the plan again. The days of trial belong to a plan and are in its form.
+
+**Plan rules** (Settings) has the switches and numbers of section 10 that have an effect now. It says how many people a change is about: who has a plan, is on trial or in grace, and for how many the end has passed when plans are turned on. A change needs a reason and is in the activity log.
 
 `saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 

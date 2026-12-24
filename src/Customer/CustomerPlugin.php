@@ -19,19 +19,30 @@ use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Customer\InvitationController;
 use Sunrice\Saas\Http\Customer\PeopleController;
+use Sunrice\Saas\Http\Customer\PlanController;
 use Sunrice\Saas\Http\Customer\UsageController;
 use Sunrice\Saas\Http\Customer\WorkspacesController;
 use Sunrice\Saas\SaasPlugin;
 use Sunrice\Saas\Workspaces\EntityAbility;
 
 /**
- * The pages every customer has: their workspaces, and what they use.
+ * The pages every customer has: their workspaces, their plan, and what they use.
  * CustomerPanelProvider adds it.
  *
  * @internal
  */
 final class CustomerPlugin extends BasePlugin
 {
+    private ?string $planPage = null;
+
+    /** Where the page about somebody's own plan is, null for nowhere. */
+    public function planPage(?string $path): self
+    {
+        $this->planPage = $path;
+
+        return $this;
+    }
+
     public function id(): string
     {
         return 'saas-customer';
@@ -44,6 +55,17 @@ final class CustomerPlugin extends BasePlugin
             NavigationItem::make('saas-customer.usage')->label('Usage')->url('usage')->icon('chart-column')->sort(210),
         );
         $panel->routes(self::routes(...));
+        if ($this->planPage !== null) {
+            $path = trim($this->planPage, '/');
+            $panel->navigation(NavigationItem::make('saas-customer.plan')->label('Plan')->url($path)->icon('package')->sort(205)->visible(OwnPlan::isOpen(...)));
+            $panel->routes(function () use ($path): void {
+                Route::controller(PlanController::class)->prefix($path)->name('plan.')->where(['what' => implode('|', OwnPlan::ACTIONS)])->group(function (): void {
+                    Route::get('/', 'show')->name('show');
+                    Route::post('{what}', 'change')->name('change');
+                    Route::post('{what}/impact', 'impact')->name('impact');
+                });
+            });
+        }
         $panel->bundle(SaasPlugin::bundle());
     }
 

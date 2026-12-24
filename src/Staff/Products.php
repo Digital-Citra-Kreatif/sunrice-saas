@@ -37,7 +37,7 @@ final class Products
 
         return array_map(fn (Product $product): array => [
             ...self::choice($product), 'description' => $product->description, 'currency' => $product->currency,
-            'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price,
+            'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price, 'trial' => $product->trial_days,
             'active' => $product->active, 'used' => $product->used_at !== null, 'customers' => $has[$product->id] ?? 0,
         ], self::ordered());
     }
@@ -55,7 +55,7 @@ final class Products
     /**
      * The form of one, or of a new one. What an app doesn't declare now isn't in it.
      *
-     * @return array{version: string, name: string, description: string, monthly: int|null, yearly: int|null, currency: string, active: bool, includes: list<array{key: string, label: string, feature: bool, to: string, value: int|null, everyone: int|null}>}
+     * @return array{version: string, name: string, description: string, monthly: int|null, yearly: int|null, trial: int, currency: string, active: bool, includes: list<array{key: string, label: string, feature: bool, to: string, value: int|null, everyone: int|null}>}
      */
     public static function form(?Product $product): array
     {
@@ -65,7 +65,7 @@ final class Products
         return [
             'version' => self::version($product),
             'name' => $product->name, 'description' => $product->description ?? '',
-            'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price,
+            'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price, 'trial' => $product->trial_days ?? 0,
             'currency' => $product->currency ?? config()->string('sunrice-saas.currency'),
             'active' => $product->active,
             'includes' => array_map(fn (string $key): array => [
@@ -97,11 +97,11 @@ final class Products
             $names["includes.{$key}.to"] = $names["includes.{$key}.value"] = Words::key($key);
         }
         $price = ['present', 'nullable', 'integer:strict', 'min:0', 'max:999999999999'];
-        /** @var array{name: string, description: string|null, monthly: int|null, yearly: int|null, active: bool, includes: array<string, array{to: string, value?: int}>} $valid */
+        /** @var array{name: string, description: string|null, monthly: int|null, yearly: int|null, trial: int, active: bool, includes: array<string, array{to: string, value?: int}>} $valid */
         $valid = Validator::validate($input, [
             'name' => ['required', 'string', 'max:100'], 'description' => ['present', 'nullable', 'string', 'max:1000'],
-            'monthly' => $price, 'yearly' => $price, 'active' => ['required', 'boolean:strict'], 'includes' => ['required', 'array'], ...$rules,
-        ], [], ['name' => __('name'), 'description' => __('description'), 'monthly' => __('price'), 'yearly' => __('price'), ...$names]);
+            'monthly' => $price, 'yearly' => $price, 'trial' => ['required', 'integer:strict', 'min:0', 'max:365'], 'active' => ['required', 'boolean:strict'], 'includes' => ['required', 'array'], ...$rules,
+        ], [], ['name' => __('name'), 'description' => __('description'), 'monthly' => __('price'), 'yearly' => __('price'), 'trial' => __('days of trial'), ...$names]);
 
         return DB::transaction(function () use ($product, $input, $valid): Product {
             $now = $product === null ? null : Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
@@ -117,7 +117,7 @@ final class Products
             $before = $now === null ? null : self::said($now);
             $new = $now ?? (new Product)->forceFill(['sort' => (Product::query()->orderByDesc('sort')->lockForUpdate()->first()->sort ?? 0) + 1]);
             $new->forceFill([
-                'name' => $valid['name'], 'description' => $valid['description'], 'monthly_price' => $valid['monthly'], 'yearly_price' => $valid['yearly'], 'active' => $valid['active'], 'includes' => $includes,
+                'name' => $valid['name'], 'description' => $valid['description'], 'monthly_price' => $valid['monthly'], 'yearly_price' => $valid['yearly'], 'trial_days' => $valid['trial'], 'active' => $valid['active'], 'includes' => $includes,
             ])->save();
 
             $after = self::said($new);
@@ -155,7 +155,7 @@ final class Products
         }, 3);
     }
 
-    /** Only one that nobody ever had: the model refuses the others. */
+    /** Only one that nobody ever had or chose: the model refuses the others. */
     public function delete(?Authenticatable $staff, Product $product): void
     {
         StaffPermission::DeleteProducts->require($staff);
@@ -180,7 +180,7 @@ final class Products
         return [
             'name' => $product->name, 'description' => $product->description ?? 'none',
             'price per month' => $price($product->monthly_price), 'price per year' => $price($product->yearly_price),
-            'sold' => $product->active ? 'yes' : 'no', 'includes' => ChangeLog::includes($product->includes),
+            'days of trial' => (string) ($product->trial_days ?? 0), 'sold' => $product->active ? 'yes' : 'no', 'includes' => ChangeLog::includes($product->includes),
         ];
     }
 

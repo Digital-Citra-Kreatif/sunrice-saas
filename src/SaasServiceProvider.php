@@ -6,6 +6,7 @@ namespace Sunrice\Saas;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Saas\Console\OffCommand;
@@ -25,6 +26,7 @@ final class SaasServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/sunrice-saas.php', 'sunrice-saas');
         $this->app->singleton(Saas::class);
+        $this->app->scoped(Readiness::PLANS, fn (): bool => Schema::hasTable('saas_subscriptions'));
         $this->app->booting($this->guardAccounts(...));
     }
 

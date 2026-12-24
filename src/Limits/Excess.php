@@ -7,6 +7,7 @@ namespace Sunrice\Saas\Limits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -99,6 +100,22 @@ final class Excess
         $active = Reconcile::oldest($theirs->clone()->whereNull('inactive_reason'))->pluck('id')->all();
 
         return array_slice([...array_values($active), ...array_values(Reconcile::waiting($theirs)->pluck('id')->all())], 0, $room);
+    }
+
+    /**
+     * Refuses to take more out of use than the person saw.
+     *
+     * @param  array<string, int>  $excess  how many, by key
+     * @param  array<mixed>  $input  `confirmed`: how many of each they saw
+     */
+    public static function confirm(array $excess, array $input): void
+    {
+        $confirmed = is_array($input['confirmed'] ?? null) ? $input['confirmed'] : [];
+        foreach ($excess as $key => $count) {
+            if ($count > (int) filter_var($confirmed[$key] ?? 0, FILTER_VALIDATE_INT)) {
+                throw ValidationException::withMessages(['confirmed' => __('This takes away more than was shown: it has changed meanwhile. Look at it again, then save.')]);
+            }
+        }
     }
 
     /** An override without an end. What it replaces is kept in its reason. */

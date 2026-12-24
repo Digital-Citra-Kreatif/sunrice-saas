@@ -1,5 +1,5 @@
 import { t } from '@imajiner/admin-sdk';
-import { Label, Textarea } from '@imajiner/admin-sdk/ui';
+import { Label, Switch, Textarea } from '@imajiner/admin-sdk/ui';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 
@@ -19,6 +19,19 @@ export function Field({ id, label, help, error, children }: { id: string; label:
 
 export function Problem({ message }: { message?: string }) {
     return message ? <p role="alert" className="saas:text-sm saas:text-destructive">{message}</p> : null;
+}
+
+/** A switch with its meaning. */
+export function Choice({ id, label, help, checked, onChange }: { id: string; label: string; help: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <div className="saas:flex saas:items-start saas:gap-3">
+            <Switch id={id} checked={checked} onCheckedChange={onChange} />
+            <div className="saas:grid saas:gap-0.5">
+                <Label htmlFor={id} className="saas:font-normal">{label}</Label>
+                <p className="saas:text-[13px] saas:text-muted-foreground">{help}</p>
+            </div>
+        </div>
+    );
 }
 
 /** Every change needs one. */

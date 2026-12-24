@@ -30,6 +30,7 @@ enum StaffPermission: string
     case UpdateProducts = 'saas.products.update';
     case DeleteProducts = 'saas.products.delete';
     case Access = 'saas.settings.access';
+    case PlanRules = 'saas.settings.plans';
 
     /** The days of grace are kept with the limits of a customer, and are not for everyone who may change those. */
     public static function forOverride(mixed $key): self
@@ -71,10 +72,11 @@ enum StaffPermission: string
             Permission::make(self::SwitchWorkspaces->value, 'Switch workspaces, and what is in them, off and on', 'SaaS')->short('Switch off and on'),
             Permission::make(self::Transfer->value, 'Give a workspace to another owner', 'SaaS')->short('Transfer'),
             Permission::make(self::ViewProducts->value, 'View plans', 'SaaS'),
-            Permission::make(self::CreateProducts->value, 'Make plans', 'SaaS'),
-            Permission::make(self::UpdateProducts->value, 'Change plans, their order, and whether they are sold', 'SaaS')->short('Change plans'),
-            Permission::make(self::DeleteProducts->value, 'Delete plans nobody ever had', 'SaaS')->short('Delete plans'),
+            Permission::make(self::CreateProducts->value, 'Make plans, and with that decide what customers can take and for what price', 'SaaS')->short('Make plans'),
+            Permission::make(self::UpdateProducts->value, 'Change plans, and with that decide what customers can take and for what price', 'SaaS')->short('Change plans'),
+            Permission::make(self::DeleteProducts->value, 'Delete plans nobody ever had or chose', 'SaaS')->short('Delete plans'),
             Permission::make(self::Access->value, 'Change what all customers may have', 'SaaS')->short('Access settings'),
+            Permission::make(self::PlanRules->value, 'Turn plans and trials on and off, and change the days of grace', 'SaaS')->short('Plan rules'),
         ];
     }
 }

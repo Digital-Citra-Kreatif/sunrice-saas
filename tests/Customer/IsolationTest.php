@@ -27,6 +27,7 @@ use Sunrice\Saas\CustomerLink;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\CustomerResource;
 use Sunrice\Saas\CustomerTool;
+use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Testing\Isolation;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -61,6 +62,18 @@ final class SitesWithAPlan extends PlainSites
     public static function aside(Model $record, Authorizable $user): array
     {
         return [Card::make('Plan')->rows(['Name' => DB::table('saas_products')->whereIn('id', DB::table('saas_subscriptions')->where('user_id', $record->workspace->owner_id)->select('product_id'))->value('name')])];
+    }
+}
+final class SitesWithTheLimits extends PlainSites
+{
+    /** @var 'limit'|'remaining' */
+    public static string $what = 'limit';
+
+    public static Closure $said;
+
+    public static function aside(Model $record, Authorizable $user): array
+    {
+        return [Card::make('Room')->rows(['Sites' => (self::$said)(Saas::for($record->workspace->owner)->{self::$what}('sites'))])];
     }
 }
 final class SitesWithAChoice extends PlainSites
@@ -514,6 +527,20 @@ describe('a leak in an app', function () {
     it('is found when it tells someone else what plan the owner has', function (string $who) {
         expect(fn () => ($this->isolate)(SitesWithAPlan::class, ['sites.edit'], who: [$who]))->toThrow(AssertionFailedError::class, "asked by {$who} about an own one, shows the plan of the owner");
     })->with(['a workspace admin', 'a member']);
+
+    it('is found when it tells someone else what the owner may have', function (string $who, string $what, Closure $said) {
+        [SitesWithTheLimits::$what, SitesWithTheLimits::$said] = [$what, $said];
+        expect(fn () => ($this->isolate)(SitesWithTheLimits::class, ['sites.edit'], who: [$who]))->toThrow(AssertionFailedError::class, "asked by {$who} about an own one, shows a limit of the owner");
+    })->with([
+        'a workspace admin' => ['a workspace admin', 'limit', fn (?int $limit): string => $limit === null ? 'unlimited' : "3 of {$limit}"],
+        'a member, what is left of it' => ['a member', 'remaining', fn (?int $left): string => number_format((float) $left)],
+        'a member, as in another language' => ['a member', 'limit', fn (?int $limit): string => number_format((float) $limit, 0, ',', "\u{202f}")],
+    ]);
+
+    it('is right that the owner sees it', function () {
+        [SitesWithTheLimits::$what, SitesWithTheLimits::$said] = ['limit', strval(...)];
+        ($this->isolate)(SitesWithTheLimits::class, ['sites.edit']);
+    });
 
     it('is found in a tool', function (string $tool, string $why, array $input = ['name'], array $gives = []) {
         expect(fn () => ($this->isolate)(PlainSites::class, ['tools.*'], $input, tools: [$tool], gives: $gives))->toThrow(AssertionFailedError::class, $why);

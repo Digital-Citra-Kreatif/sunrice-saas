@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Calendar;
@@ -60,22 +61,49 @@ final class Subscriptions
     public static function renew(mixed $user, ?Closure $changed = null): Subscription
     {
         return self::change($user, function (Subscription $plan): void {
-            $ended = $plan->status === SubscriptionStatus::Ended;
-            if (! $plan->exists || (! $ended && $plan->ends_at?->isPast() !== true)) {
+            if (! $plan->exists || ($plan->status !== SubscriptionStatus::Ended && $plan->ends_at?->isPast() !== true)) {
                 throw new LogicException('Only a period that is over is followed by the next.');
             }
-            $interval = $plan->next_interval ?? $plan->interval;
+            self::follow($plan);
+        }, $changed);
+    }
+
+    /**
+     * Their only trial, from now until the end of the last of its days. When
+     * they have a plan that costs nothing, they go back to it afterwards.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Interval  $interval  what the period after it would be
+     * @param  Changed  $changed
+     */
+    public static function trial(mixed $user, Product $product, Interval $interval, ?Closure $changed = null): Subscription
+    {
+        return self::change($user, function (Subscription $plan) use ($product, $interval): void {
+            $plan->trialed_at === null || throw ValidationException::withMessages(['to' => __('You had your trial already.')]);
             $now = now()->toImmutable();
-            $from = $ended ? $now : $plan->ends_at ?? $now;
-            // The periods are counted from the first that isn't a trial.
-            $began = $ended || $plan->status === SubscriptionStatus::Trialing ? $from : $plan->starts_at;
-            $ends = Calendar::endOfPeriod($from, $interval, $began);
-            if ($ends->isPast()) {
-                [$began, $ends] = [$now, Calendar::endOfPeriod($now, $interval, $now)];
-            }
-            self::period($plan, $plan->next_product_id ?? $plan->product_id, $interval);
-            $plan->starts_at = $began;
-            $plan->ends_at = $ends;
+            $back = $plan->exists && $plan->status === SubscriptionStatus::Active && $plan->goesOnForFree(locked: true) ? [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] : [null, null];
+            $product = self::period($plan, $product->id, $interval);
+            $plan->forceFill([
+                'status' => SubscriptionStatus::Trialing, 'starts_at' => $now, 'ends_at' => Calendar::endOf(Calendar::day($now->addDays($product->trial_days))), 'trialed_at' => $now,
+                'next_product_id' => $back[0], 'next_interval' => $back[1],
+            ]);
+        }, $changed, first: true);
+    }
+
+    /**
+     * What comes after this period: another product, nothing at all, or with
+     * neither the same again.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Changed  $changed
+     */
+    public static function next(mixed $user, ?Product $product = null, ?Interval $interval = null, bool $cancel = false, ?Closure $changed = null): void
+    {
+        self::change($user, function (Subscription $plan) use ($product, $interval, $cancel): bool {
+            $product === null || self::used($product->id);
+            $plan->forceFill(['next_product_id' => $product?->id, 'next_interval' => $interval, 'cancelled_at' => $cancel ? now() : null]);
+
+            return $plan->exists;
         }, $changed);
     }
 
@@ -112,10 +140,13 @@ final class Subscriptions
     }
 
     /**
-     * What a date does that has passed, if it has: after a period grace
-     * begins, counted from now and not from that date, so that it is never
-     * shorter than it should be. Its end is fixed then: who changes the
-     * length later changes the next. A trial and a cancelled plan have none.
+     * What a date does that has passed, if it has. A next period that costs
+     * nothing starts. After any other grace begins, counted from now and not
+     * from that date, so that it is never shorter than it should be. Its end
+     * is fixed then: who changes the length later changes the next. Who chose
+     * something smaller has that from then on, also in grace. A trial and a
+     * cancelled plan have no grace, unless they ended while plans were off:
+     * nobody loses something on the day they are turned on again.
      *
      * @param  mixed  $user  the key of a user
      * @param  Changed  $changed
@@ -129,8 +160,15 @@ final class Subscriptions
             if (! $over) {
                 return false;
             }
-            $days = $plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null ? (new Allowance($user, locked: true))->graceDays() : 0;
+            $wasOff = $plan->end()?->getTimestamp() <= (app(PlanSettings::class)->resumedAt ?? 0);
+            if ($plan->goesOnForFree(locked: true) && ! ($wasOff && $plan->next_product_id !== null)) {
+                self::follow($plan);
+
+                return true;
+            }
+            $days = $wasOff || ($plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null) ? max((int) $wasOff, (new Allowance($user, locked: true))->graceDays()) : 0;
             if ($days > 0) {
+                $wasOff || self::shrink($plan);
                 $plan->status = SubscriptionStatus::Grace;
                 $plan->grace_ends_at = Calendar::endOf(Calendar::day(now()->addDays($days)));
             } else {
@@ -143,15 +181,52 @@ final class Subscriptions
         return $over;
     }
 
-    /** What begins with a period: what they have is fixed until the next. */
-    private static function period(Subscription $plan, int $id, Interval $interval): void
+    /** The next period, in place of the one that is over. */
+    private static function follow(Subscription $plan): void
     {
-        $product = Product::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-        $product->used_at === null && $product->forceFill(['used_at' => now()])->save();
+        $ended = $plan->status === SubscriptionStatus::Ended;
+        $interval = $plan->next_interval ?? $plan->interval;
+        $now = now()->toImmutable();
+        $from = $ended ? $now : $plan->ends_at ?? $now;
+        // The periods are counted from the first that isn't a trial.
+        $began = $ended || $plan->status === SubscriptionStatus::Trialing ? $from : $plan->starts_at;
+        $ends = Calendar::endOfPeriod($from, $interval, $began);
+        if ($ends->isPast()) {
+            [$began, $ends] = [$now, Calendar::endOfPeriod($now, $interval, $now)];
+        }
+        self::period($plan, $plan->next_product_id ?? $plan->product_id, $interval);
+        $plan->starts_at = $began;
+        $plan->ends_at = $ends;
+    }
+
+    /** To what they chose for the period that would begin now, paid or not. Never to more: that has to be paid first. */
+    private static function shrink(Subscription $plan): void
+    {
+        $next = $plan->next_product_id === null ? null : Product::query()->findOrFail($plan->next_product_id);
+        if ($next !== null && ! Allowance::isMore($next->includes, $plan->includes)) {
+            self::period($plan, $next->id, $plan->next_interval ?? $plan->interval);
+        }
+    }
+
+    /** What begins with a period: what they have is fixed until the next. Gives the product as it is now, locked. */
+    private static function period(Subscription $plan, int $id, Interval $interval): Product
+    {
+        $product = self::used($id);
         $plan->forceFill([
             'product_id' => $id, 'interval' => $interval, 'status' => SubscriptionStatus::Active, 'includes' => array_map(Allowance::whole(...), $product->includes),
             'grace_ends_at' => null, 'cancelled_at' => null, 'next_product_id' => null, 'next_interval' => null,
         ]);
+
+        return $product;
+    }
+
+    /** As it is now. From here on it can't be deleted: somebody has it, or chose it. */
+    private static function used(int $id): Product
+    {
+        $product = Product::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+        $product->used_at === null && $product->forceFill(['used_at' => now()])->save();
+
+        return $product;
     }
 
     /**

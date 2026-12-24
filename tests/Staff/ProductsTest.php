@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
@@ -41,12 +42,26 @@ it('never takes a field that is empty, missing or odd for unlimited, free or sol
     'a feature\'s choice' => [['includes' => ['sites' => ['to' => 'on']]], 'includes.sites.to'], 'a number for a feature' => [['includes' => ['custom_domain' => ['to' => 'number']]], 'includes.custom_domain.to'],
 ]);
 
+it('has days to try it, which count for who starts from now on', function () {
+    $this->post($this->url, productForm(['trial' => 14]))->assertSessionHasNoErrors();
+    $studio = Product::query()->sole();
+    expect($studio->trial_days)->toBe(14)->and(($this->values)()['days of trial'])->toEqual(['from' => 'none', 'to' => '14']);
+    $this->get("{$this->url}/{$studio->id}")->assertInertia(fn ($page) => $page->where('product.trial', 14));
+
+    $trial = Subscriptions::trial(user('Olga')->id, $studio, Interval::Month);
+    ($this->save)($studio, ['trial' => 3])->assertSessionHasNoErrors();
+    expect(($this->values)()['days of trial'])->toEqual(['from' => '14', 'to' => '3'])->and($trial->refresh()->ends_at)->toEqual($trial->ends_at);
+    foreach ([null, '3', -1, 1.5, 366] as $days) {
+        ($this->save)($studio, ['trial' => $days])->assertSessionHasErrors('trial');
+    }
+});
+
 it('asks for every price and every limit', function (string $missing) {
     $form = productForm();
     data_forget($form, $missing);
     $this->post($this->url, $form)->assertSessionHasErrors();
     expect(Product::query()->count())->toBe(0);
-})->with(['monthly', 'yearly', 'description', 'active', 'includes', 'includes.workspaces', 'includes.custom_domain']);
+})->with(['monthly', 'yearly', 'trial', 'description', 'active', 'includes', 'includes.workspaces', 'includes.custom_domain']);
 
 it('changes nobody\'s limits before their next period, and says so', function () {
     $olga = user('Olga');
@@ -76,11 +91,11 @@ it('saves over nothing that was not seen, and nothing twice', function () {
     // Somebody gets it and it is moved: neither is in the form.
     plan(user('Olga'), []);
     $studio->forceFill(['used_at' => now(), 'sort' => 3])->save();
-    $this->put("{$this->url}/{$studio->id}", productForm(['version' => $seen]))->assertSessionHasNoErrors();
+    $this->put("{$this->url}/{$studio->id}", productForm(['version' => $seen, 'trial' => 14]))->assertSessionHasNoErrors();
     expect($studio->refresh()->trial_days)->toBe(14);
 
     $this->put("{$this->url}/{$studio->id}", productForm(['version' => $seen, 'name' => 'Mine']))->assertSessionHasErrors('version');
-    ($this->save)($studio, [])->assertSessionHasErrors('version');
+    ($this->save)($studio, ['trial' => 14])->assertSessionHasErrors('version');
     expect($studio->refresh()->name)->toBe('Studio');
 });
 
@@ -105,7 +120,7 @@ it('puts them in another order, only when it is about all of them', function () 
     expect(($this->names)())->toBe(['C', 'A', 'B']);
 });
 
-it('deletes only one that nobody ever had', function () {
+it('deletes only one that nobody ever had or chose', function () {
     plan(user('Olga'), ['sites' => 5]);
     $studio = Product::query()->sole();
     Subscription::query()->delete(); // Even then.

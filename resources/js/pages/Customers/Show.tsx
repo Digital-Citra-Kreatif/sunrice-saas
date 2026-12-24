@@ -32,14 +32,16 @@ interface Props {
     may: { override: boolean; plan: boolean; dates: boolean; status: boolean; grace: boolean; log: boolean };
     /** It is the account of whoever looks: a colleague has to change it. */
     self: boolean;
+    /** Then nothing about a plan can be changed. */
+    plansOff: boolean;
 }
 
-export default function CustomersShow({ customer, plan, version, products, grace, limits, features, suggested, workspaces, may, self }: Props) {
+export default function CustomersShow({ customer, plan, version, products, grace, limits, features, suggested, workspaces, may, self, plansOff }: Props) {
     useBreadcrumbs([{ label: t('Customers'), href: adminUrl('saas/customers') }, { label: customer.name }]);
     const [changing, setChanging] = useState<Limit | Feature | Days | null>(null);
     const [planning, setPlanning] = useState<What | null>(null);
     const labels = Object.fromEntries(limits.map((limit) => [limit.key, limit.label]));
-    const change = (item: Limit | Feature) => <ChangeButton shown={may.override && !self} name={item.label} onClick={() => setChanging(item)} />;
+    const change = (item: Limit | Feature) => <ChangeButton shown={may.override && !self} name={t('Change :name', { name: item.label })} onClick={() => setChanging(item)} />;
     const days: Days = { key: 'grace_days', label: t('Days of grace'), ...grace };
 
     return (
@@ -49,7 +51,7 @@ export default function CustomersShow({ customer, plan, version, products, grace
                 menu={may.log ? [{ label: t('What staff changed'), href: adminUrl(`activity?type=customer&subject=${customer.id}`), icon: <History /> }] : undefined} />
             {self && (may.override || may.plan || may.dates || may.status || may.grace) && <Warning>{t('This is your own account. A colleague has to change its plan, limits and features.')}</Warning>}
 
-            <PlanCard plan={plan} products={products} grace={grace} may={may} self={self} onChange={setPlanning} onGrace={() => setChanging(days)} />
+            <PlanCard plan={plan} off={plansOff} products={products} grace={grace} may={may} self={self} onChange={setPlanning} onGrace={() => setChanging(days)} />
 
             <Card>
                 <CardHeader>

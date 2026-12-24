@@ -10,8 +10,8 @@ import { included, type Included } from '../../state';
 
 /** What staff decided for this customer. A null value is unlimited, a null until has no end. */
 export interface Own { value: number | null; until: string | null; reason: string; by: string | null; on: string | null }
-/** `next` is the id of the product of the next period. */
-export interface Plan { name: string | null; interval: string; status: string; end: string | null; graceEnd: string | null; next: number }
+/** `next` is the id of the product of the next period, `chosen` its name when they chose another. */
+export interface Plan { name: string | null; interval: string; status: string; end: string | null; graceEnd: string | null; next: number; chosen: string | null; then: string; cancelled: boolean }
 export interface Product { id: number; name: string; active: boolean; intervals: string[]; includes: Included[] }
 /** What a dialog changes: it is the last part of its address. */
 export type What = 'plan' | 'status' | 'dates';
@@ -40,8 +40,8 @@ export function Row({ label, value, action, children }: { label: string; value: 
     );
 }
 
-export function ChangeButton({ shown, name, onClick }: { shown: boolean; name: string; onClick: () => void }) {
-    return shown ? <Button variant="outline" size="sm" aria-label={t('Change :name', { name })} onClick={onClick}>{t('Change')}</Button> : null;
+export function ChangeButton({ shown, name, label = t('Change'), onClick }: { shown: boolean; name: string; label?: string; onClick: () => void }) {
+    return shown ? <Button variant="outline" size="sm" aria-label={name} onClick={onClick}>{label}</Button> : null;
 }
 
 export function Decision({ own, said }: { own: Own; said: string }) {
@@ -55,10 +55,11 @@ export function Decision({ own, said }: { own: Own; said: string }) {
     );
 }
 
-export function PlanCard({ plan, products, grace, may, self, onChange, onGrace }: {
-    plan: Plan | null; products: Product[]; grace: { days: number; own: Own | null }; may: Record<What | 'grace', boolean>; self: boolean; onChange: (what: What) => void; onGrace: () => void;
+export function PlanCard({ plan, off, products, grace, may, self, onChange, onGrace }: {
+    plan: Plan | null; off: boolean; products: Product[]; grace: { days: number; own: Own | null }; may: Record<What | 'grace', boolean>; self: boolean; onChange: (what: What) => void; onGrace: () => void;
 }) {
-    const running = plan !== null && plan.status !== 'ended';
+    const can = (what: What) => may[what] && !self && !off;
+    const running = has(plan);
     const none = may.plan && !products.some((product) => product.active);
     const now = status(plan?.status ?? '');
 
@@ -69,28 +70,45 @@ export function PlanCard({ plan, products, grace, may, self, onChange, onGrace }
                 <CardDescription>{t('What they have for all the workspaces they own.')}</CardDescription>
             </CardHeader>
             <CardContent className="saas:divide-y saas:divide-border/60">
+                {off && <p className="saas:pb-4 saas:text-sm saas:text-muted-foreground">{t('Plans are off. What somebody has stays as it is, and nothing about it can be changed. Turn them on under Settings → Plan rules.')}</p>}
                 <Row label={t('Plan')} value={plan ? <>{plan.name}<span className="saas:text-muted-foreground"> · {per(plan.interval)}</span></> : t('None')}
-                    action={<ChangeButton shown={may.plan && !self && !none} name={t('Plan')} onClick={() => onChange('plan')} />}>
+                    action={<ChangeButton shown={can('plan') && !none} name={planTitle(plan)} label={has(plan) ? undefined : t('Give a plan')} onClick={() => onChange('plan')} />}>
                     {none ? t('There is no plan to give yet. Make one on the Plans page.') : !running && t('They have what everyone has.')}
                 </Row>
                 {plan && (
-                    <Row label={t('Status')} value={<Badge variant={now.variant}>{now.label}</Badge>} action={<ChangeButton shown={may.status && !self} name={t('Status')} onClick={() => onChange('status')} />}>
+                    <Row label={t('Status')} value={<Badge variant={now.variant}>{now.label}</Badge>} action={<ChangeButton shown={can('status')} name={change(t('Status'))} onClick={() => onChange('status')} />}>
                         {plan.status === 'grace' && t('The period is over. They keep what they have until the grace ends.')}
                     </Row>
                 )}
                 {plan && running && (
                     <Row label={plan.status === 'grace' ? t('End of grace') : t('End date')} value={lastDay(plan) === null ? t('No end date') : day(lastDay(plan) ?? '')}
-                        action={<ChangeButton shown={may.dates && !self} name={t('End date')} onClick={() => onChange('dates')} />}>
-                        {plan.status === 'grace' ? plan.end && t('The period ended on :day.', { day: day(plan.end) })
-                            : plan.status === 'active' && plan.end && (grace.days > 0 ? t('Then the days of grace begin.') : t('Then the plan ends.'))}
+                        action={<ChangeButton shown={can('dates')} name={change(t('End date'))} onClick={() => onChange('dates')} />}>
+                        {plan.status === 'grace' && plan.end && `${t('The period ended on :day.', { day: day(plan.end) })} `}
+                        {plan.cancelled && `${t('Cancelled by the customer.')} `}
+                        {then(plan)}
                     </Row>
                 )}
-                <Row label={t('Days of grace')} value={String(grace.days)} action={<ChangeButton shown={may.grace && !self} name={t('Days of grace')} onClick={onGrace} />}>
+                <Row label={t('Days of grace')} value={String(grace.days)} action={<ChangeButton shown={may.grace && !self} name={change(t('Days of grace'))} onClick={onGrace} />}>
                     {grace.own ? <Decision own={grace.own} said={String(grace.own.value)} /> : t('Same as everyone')}
                 </Row>
             </CardContent>
         </Card>
     );
+}
+
+const change = (name: string) => t('Change :name', { name });
+const has = (plan: Plan | null): plan is Plan => plan !== null && plan.status !== 'ended';
+const planTitle = (plan: Plan | null) => (has(plan) ? change(t('Plan')) : t('Give a plan'));
+
+/** What comes at the end. */
+function then({ then, chosen }: Plan): string | null {
+    switch (then) {
+        case 'same': return t('Then the next period begins by itself, since it costs nothing.');
+        case 'next': return t('Then they get what they chose: :plan.', { plan: chosen ?? '' });
+        case 'grace': return t('Then the days of grace begin.');
+        case 'end': return t('Then the plan ends.');
+        default: return null;
+    }
 }
 
 /** Of the grace that is running, else of the period. */
@@ -132,7 +150,7 @@ export function PlanDialog({ what, customer, plan, version, products, suggested,
         <Dialog open onOpenChange={(open: boolean) => open || onClose()}>
             <DialogContent className="saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>{t('Change :name', { name: title })}</DialogTitle>
+                    <DialogTitle>{what === 'plan' ? planTitle(plan) : change(title)}</DialogTitle>
                     <DialogDescription>
                         {plan ? t('For :customer. Now: :state.', { customer: customer.name, state: `${plan.name} (${status(plan.status).label})` }) : t('For :customer, who has no plan now.', { customer: customer.name })}
                     </DialogDescription>

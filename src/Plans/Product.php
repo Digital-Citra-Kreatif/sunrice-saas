@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * A plan that can be sold. Whoever has it goes by the copy in their
  * subscription, so a change here reaches them with their next period. One
- * that was ever used can't be deleted, only made inactive.
+ * that somebody ever had or chose can't be deleted, only made inactive.
  *
  * @property int $id
  * @property string $name
@@ -35,10 +35,16 @@ final class Product extends Model
         'sort' => 'integer', 'monthly_price' => 'integer', 'yearly_price' => 'integer', 'trial_days' => 'integer', 'includes' => 'array', 'active' => 'boolean', 'used_at' => 'datetime',
     ];
 
+    /** What a period of it costs. 0 is free, null is not offered. */
+    public function price(Interval $interval): ?int
+    {
+        return $interval === Interval::Year ? $this->yearly_price : $this->monthly_price;
+    }
+
     /** @return list<Interval> what it can be had for: by its prices, or anything when it has none and is only given */
     public function intervals(): array
     {
-        $sold = array_values(array_filter(Interval::cases(), fn (Interval $interval): bool => ($interval === Interval::Year ? $this->yearly_price : $this->monthly_price) !== null));
+        $sold = array_values(array_filter(Interval::cases(), fn (Interval $interval): bool => $this->price($interval) !== null));
 
         return $sold === [] ? Interval::cases() : $sold;
     }
@@ -50,7 +56,7 @@ final class Product extends Model
         // The foreign keys only see who has it now.
         self::deleting(function (self $product): void {
             if (self::query()->whereKey($product->id)->whereNotNull('used_at')->exists()) {
-                throw ValidationException::withMessages(['product' => __('Somebody has or had this plan, so it can\'t be deleted. Stop selling it instead.')]);
+                throw ValidationException::withMessages(['product' => __('Somebody has, had or chose this plan, so it can\'t be deleted. Stop selling it instead.')]);
             }
         });
     }

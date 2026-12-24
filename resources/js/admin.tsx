@@ -7,6 +7,8 @@ import Home from './pages/Home';
 import Invitation from './pages/Invitation';
 import MyWorkspacesIndex from './pages/MyWorkspaces/Index';
 import MyWorkspacesShow from './pages/MyWorkspaces/Show';
+import Plan from './pages/Plan';
+import PlanRules from './pages/PlanRules';
 import ProductsEdit from './pages/Products/Edit';
 import ProductsIndex from './pages/Products/Index';
 import Usage from './pages/Usage';
@@ -22,11 +24,13 @@ definePlugin({
         'Saas/Workspaces/Index': WorkspacesIndex,
         'Saas/Workspaces/Show': WorkspacesShow,
         'Saas/Access': Access,
+        'Saas/PlanRules': PlanRules,
 
         // Customers
         'Saas/Home': Home,
         'Saas/MyWorkspaces/Index': MyWorkspacesIndex,
         'Saas/MyWorkspaces/Show': MyWorkspacesShow,
+        'Saas/Plan': Plan,
         'Saas/Usage': Usage,
         'Saas/Invitation': Invitation,
     },

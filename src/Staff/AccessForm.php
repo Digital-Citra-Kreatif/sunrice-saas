@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Staff;
 
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Sunrice\Admin\Settings\Settings;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
@@ -40,7 +41,7 @@ final class AccessForm
     }
 
     /** What the settings are now, so that nobody saves over what they have not seen. */
-    public static function version(AccessSettings $settings): string
+    public static function version(Settings $settings): string
     {
         return hash('xxh128', (string) json_encode($settings->toArray()));
     }

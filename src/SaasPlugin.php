@@ -14,6 +14,7 @@ use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Http\Staff\AccessController;
 use Sunrice\Saas\Http\Staff\CustomersController;
+use Sunrice\Saas\Http\Staff\PlanRulesController;
 use Sunrice\Saas\Http\Staff\ProductsController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
 use Sunrice\Saas\Plans\Tick;
@@ -52,6 +53,7 @@ final class SaasPlugin extends BasePlugin
         );
         // Without `fields`, or an AI agent could change them without a reason.
         $panel->settingsPage('access', 'Access', AccessController::class, StaffPermission::Access->value);
+        $panel->settingsPage('plans', 'Plan rules', PlanRulesController::class, StaffPermission::PlanRules->value, after: 'access');
         $panel->routes(self::routes(...));
         $panel->userContent('saas.workspaces', 'workspaces', OwnerStays::count(...), OwnerStays::refuse(...));
         $panel->bundle(self::bundle());

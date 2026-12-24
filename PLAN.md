@@ -92,7 +92,7 @@ Needs the owner's go-ahead, because that repository's `AGENTS.md` now says multi
 | 2.1 | Products, subscriptions, snapshots, resolution order | Editing a product changes nobody's limits until their next period |
 | 2.2 | `saas:tick`: expiry, grace, trials, override expiry: remove, log and reconcile | Running it twice changes nothing. After a week without it, nobody lost access early and grace is full length |
 | 2.3 | Staff actions: plan, dates, status, grace per user | Each needs its own permission and a reason |
-| 2.4 | Customer page: plan, downgrade, cancel. The Plans page: plans, trials, grace, reminders | Off and on again loses nothing and ends nobody that day. Members and workspace admins see nothing of it |
+| 2.4 | Customer page: plan, trial, free plan, downgrade, cancel. The page Plan rules: plans, trials, grace. Reminders come with 3.3 | Off and on again loses nothing and ends nobody that day. Members and workspace admins see nothing of it |
 | 2.5 | `saas:off` pauses, `saas:on` moves the dates | Thirty days left before, thirty days left after, whatever the time between. Changing only the config value ends nobody |
 
 ## Phase 3: invoices and bank transfer
