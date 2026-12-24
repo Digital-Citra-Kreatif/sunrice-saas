@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3 (2026-12-25)
 
 - **`Saas::amount()`** declares so much of something a month, such as exports: `Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => …)`.
   Your app or package says how much is used. Staff put it in plans, in Settings → Access or on the page of a customer, and customers see it in their plan and under Usage.
