@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\State;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Listing;
@@ -35,12 +36,16 @@ final class UsageController
         $owned = $allowance->workspaces();
         $all = ['workspaces' => Workspace::query()->whereKey($owned), ...array_map(fn ($entity): Builder => $entity->existing($owned), Saas::entities())];
 
-        return Inertia::render('Saas/Usage', ['usage' => array_map(fn (string $key, Builder $items): array => [
+        $usage = array_map(fn (string $key, Builder $items): array => [
             'key' => $key, 'label' => Words::key($key), 'limit' => $allowance->limit($key), 'total' => (clone $items)->count(),
             'inUse' => (clone $items)->whereNull('inactive_reason')->count(),
             'waiting' => Listing::of((clone $items)->whereNotNull('inactive_reason')->orderBy($items->getModel()->getKeyName()), fn (Collection $page): array => $page->map(fn (Model $item): array => [
                 'id' => $item->getKey(), 'title' => Words::title($item), 'why' => State::of($item->getAttributes()['inactive_reason'], Role::Owner)['why'],
             ])->all(), $key.'_page'),
-        ], array_keys($all), $all)]);
+        ], array_keys($all), $all);
+
+        return Inertia::render('Saas/Usage', ['usage' => $usage, 'amounts' => array_map(fn (string $key): array => [
+            'key' => $key, 'label' => Words::key($key), 'limit' => $allowance->limit($key), 'used' => $allowance->used($key), 'again' => Calendar::day(Calendar::month(1)),
+        ], array_keys(Saas::amounts()))]);
     }
 }

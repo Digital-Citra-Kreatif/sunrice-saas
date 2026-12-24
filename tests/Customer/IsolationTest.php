@@ -69,11 +69,13 @@ final class SitesWithTheLimits extends PlainSites
     /** @var 'limit'|'remaining' */
     public static string $what = 'limit';
 
+    public static string $of = 'sites';
+
     public static Closure $said;
 
     public static function aside(Model $record, Authorizable $user): array
     {
-        return [Card::make('Room')->rows(['Sites' => (self::$said)(Saas::for($record->workspace->owner)->{self::$what}('sites'))])];
+        return [Card::make('Room')->rows(['Sites' => (self::$said)(Saas::for($record->workspace->owner)->{self::$what}(self::$of))])];
     }
 }
 final class SitesWithAChoice extends PlainSites
@@ -536,6 +538,19 @@ describe('a leak in an app', function () {
         'a member, what is left of it' => ['a member', 'remaining', fn (?int $left): string => number_format((float) $left)],
         'a member, as in another language' => ['a member', 'limit', fn (?int $limit): string => number_format((float) $limit, 0, ',', "\u{202f}")],
     ]);
+
+    it('is found of an amount a month too', function () {
+        [SitesWithTheLimits::$what, SitesWithTheLimits::$of, SitesWithTheLimits::$said] = ['limit', 'exports', strval(...)];
+        [PanelWithSites::$sites, PanelWithSites::$tools, PanelWithSites::$download] = [SitesWithTheLimits::class, [], null];
+        $this->customerPanel = PanelWithSites::class;
+        $this->deploy(multiTenant: true);
+        Saas::amount('exports', 'Exports', used: fn (): int => 0);
+        try {
+            expect(fn () => panelIsolation(['notes.*'], ['name'], [])->only(['sites.edit'], ['a member'])->assertIsolated())->toThrow(AssertionFailedError::class, 'asked by a member about an own one, shows a limit of the owner');
+        } finally {
+            SitesWithTheLimits::$of = 'sites';
+        }
+    });
 
     it('is right that the owner sees it', function () {
         [SitesWithTheLimits::$what, SitesWithTheLimits::$said] = ['limit', strval(...)];

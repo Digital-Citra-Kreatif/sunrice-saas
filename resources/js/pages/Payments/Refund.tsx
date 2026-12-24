@@ -11,7 +11,7 @@ import type { Payment } from './Index';
 export interface Refundable extends Payment { left: number; has: 'now' | 'next' | 'credit' | null }
 
 /** Keeps that money went back, and asks what becomes of the plan. */
-export function Refund({ payment, customer, plan, labels, onClose }: { payment: Refundable; customer: string; plan: string; labels: Record<string, string>; onClose: () => void }) {
+export function Refund({ payment, customer, plan, labels, amounts, onClose }: { payment: Refundable; customer: string; plan: string; labels: Record<string, string>; amounts: string[]; onClose: () => void }) {
     const url = adminUrl(`saas/payments/${payment.id}/refund`);
     // Nothing was given for it yet, so there is no part to keep.
     const entire = payment.status === 'review';
@@ -48,7 +48,7 @@ export function Refund({ payment, customer, plan, labels, onClose }: { payment: 
                                 : [['no', t('They keep the plan')], ['yes', t('The plan ends now')]]} />
                         </Field>
                     )}
-                    {(payment.has === 'now' || payment.has === 'credit') && data.end === 'yes' && <Lost impact={impact} labels={labels} />}
+                    {(payment.has === 'now' || payment.has === 'credit') && data.end === 'yes' && <Lost impact={impact} labels={labels} amounts={amounts} />}
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
                     <Problem message={errors.confirmed ?? errors.refunded} />
                     <DialogFooter>

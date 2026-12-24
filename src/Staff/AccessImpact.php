@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
+use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Plans\Subscription;
 
@@ -33,6 +34,9 @@ final class AccessImpact
                 $people[$key] = self::over($key, $limit);
             }
         }
+        foreach (array_keys(Saas::amounts()) as $key) {
+            $people[$key] = Allowance::less([$key => $now->limit($key)], [$key => $new->limit($key)]) === [] ? 0 : self::byDefault($key)->getCountForPagination();
+        }
         foreach (array_keys(Saas::features()) as $key) {
             $people[$key] = self::without($key, AccessForm::feature($now, $key), AccessForm::feature($new, $key));
         }
@@ -51,7 +55,7 @@ final class AccessImpact
     {
         $limits = [];
         foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
-            $limits[$key] = array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1;
+            $limits[$key] = $settings->limit($key);
         }
 
         return $limits;
@@ -74,11 +78,16 @@ final class AccessImpact
         if ($now === 'off' || $now === $new || $new === 'everyone') {
             return 0;
         }
-        $owners = self::owners(DB::table('saas_workspaces'), $key);
 
         return ($new === 'off'
-            ? $owners->havingRaw(self::MAY.' = 1', [(int) ($now === 'everyone')]) // Whoever was given it loses it too, whoever was refused it had nothing.
-            : $owners->havingRaw('max(own.user_id) is null and max(plan.user_id) is null'))->getCountForPagination();
+            ? self::owners(DB::table('saas_workspaces'), $key)->havingRaw(self::MAY.' = 1', [(int) ($now === 'everyone')]) // Whoever was given it loses it too, whoever was refused it had nothing.
+            : self::byDefault($key))->getCountForPagination();
+    }
+
+    /** Owners who have what everyone has: staff and their plan say nothing about this key. */
+    private static function byDefault(string $key): Query
+    {
+        return self::owners(DB::table('saas_workspaces'), $key)->havingRaw('max(own.user_id) is null and max(plan.user_id) is null');
     }
 
     /** One row for each owner, with what staff and their plan say about this key. */

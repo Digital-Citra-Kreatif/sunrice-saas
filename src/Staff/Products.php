@@ -45,7 +45,7 @@ final class Products
     /**
      * What staff can give somebody, and what is there no more but may be what somebody has.
      *
-     * @return list<array{id: int, name: string, active: bool, intervals: list<string>, prices: list<int|null>, currency: string, includes: list<array{label: string, feature: bool, value: int|null}>}>
+     * @return list<array{id: int, name: string, active: bool, intervals: list<string>, prices: list<int|null>, currency: string, includes: list<array{label: string, feature: bool, value: int|null, monthly?: true}>}>
      */
     public static function choices(): array
     {
@@ -55,7 +55,7 @@ final class Products
     /**
      * The form of one, or of a new one. What an app doesn't declare now isn't in it.
      *
-     * @return array{version: string, name: string, description: string, monthly: int|null, yearly: int|null, trial: int, currency: string, active: bool, includes: list<array{key: string, label: string, feature: bool, to: string, value: int|null, everyone: int|null}>}
+     * @return array{version: string, name: string, description: string, monthly: int|null, yearly: int|null, trial: int, currency: string, active: bool, includes: list<array{key: string, label: string, feature: bool, to: string, value: int|null, everyone: int|null, monthly?: true}>}
      */
     public static function form(?Product $product): array
     {
@@ -76,8 +76,8 @@ final class Products
                     default => $includes[$key] === null ? 'unlimited' : 'number',
                 },
                 'value' => isset($includes[$key]) ? Allowance::whole($includes[$key]) : null,
-                'everyone' => Allowance::free($key),
-            ], self::keys()),
+                'everyone' => Allowance::free($key), ...Words::monthly($key),
+            ], Allowance::keys()),
         ];
     }
 
@@ -90,7 +90,7 @@ final class Products
     {
         ($product === null ? StaffPermission::CreateProducts : StaffPermission::UpdateProducts)->require($staff);
         $rules = $names = [];
-        foreach (self::keys() as $key) {
+        foreach (Allowance::keys() as $key) {
             $feature = isset(Saas::features()[$key]);
             $rules["includes.{$key}.to"] = ['required', 'string', Rule::in($feature ? ['default', 'on', 'off'] : ['default', 'number', 'unlimited'])];
             $rules["includes.{$key}.value"] = ["exclude_unless:includes.{$key}.to,number", 'required', 'integer:strict', 'min:0', 'max:1000000'];
@@ -108,7 +108,7 @@ final class Products
             if ($now !== null && ($input['version'] ?? null) !== self::version($now)) {
                 throw ValidationException::withMessages(['version' => __('Someone else changed this meanwhile. Load the page again.')]);
             }
-            $includes = array_diff_key($now->includes ?? [], array_flip(self::keys()));
+            $includes = array_diff_key($now->includes ?? [], array_flip(Allowance::keys()));
             foreach ($valid['includes'] as $key => $of) {
                 if ($of['to'] !== 'default') {
                     $includes[$key] = $of['to'] === 'unlimited' ? null : ($of['value'] ?? (int) ($of['to'] === 'on'));
@@ -190,22 +190,16 @@ final class Products
         return array_values(Product::query()->orderBy('sort')->orderBy('id')->get()->all());
     }
 
-    /** @return array{id: int, name: string, active: bool, intervals: list<string>, prices: list<int|null>, currency: string, includes: list<array{label: string, feature: bool, value: int|null}>} */
+    /** @return array{id: int, name: string, active: bool, intervals: list<string>, prices: list<int|null>, currency: string, includes: list<array{label: string, feature: bool, value: int|null, monthly?: true}>} */
     private static function choice(Product $product): array
     {
-        $keys = array_values(array_filter(self::keys(), fn (string $key): bool => array_key_exists($key, $product->includes)));
+        $keys = array_values(array_filter(Allowance::keys(), fn (string $key): bool => array_key_exists($key, $product->includes)));
 
         return [
             'id' => $product->id, 'name' => $product->name, 'active' => $product->active,
             'intervals' => array_map(fn (Interval $interval): string => $interval->value, $product->intervals()),
             'prices' => array_map($product->price(...), $product->intervals()), 'currency' => $product->currency,
-            'includes' => array_map(fn (string $key): array => ['label' => Words::key($key), 'feature' => isset(Saas::features()[$key]), 'value' => Allowance::whole($product->includes[$key])], $keys),
+            'includes' => array_map(fn (string $key): array => Words::included($key, Allowance::whole($product->includes[$key])), $keys),
         ];
-    }
-
-    /** @return list<string> */
-    private static function keys(): array
-    {
-        return ['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::features())];
     }
 }

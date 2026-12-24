@@ -66,7 +66,7 @@ final class Override extends Model
         return $this;
     }
 
-    /** Whether it says how much they may have in use: not a feature, nor the days of grace. */
+    /** Whether it says how much they may have in use: not a feature, an amount a month or the days of grace. */
     public function isLimit(): bool
     {
         return $this->key === 'workspaces' || isset(Saas::entities()[$this->key]);

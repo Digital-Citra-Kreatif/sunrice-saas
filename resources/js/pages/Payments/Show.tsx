@@ -26,10 +26,12 @@ interface Props {
     has: { name: string; status: string; held: boolean; end: string | null } | null;
     /** Of what a plan includes, for what goes out of use. */
     labels: Record<string, string>;
+    /** Which of those are an amount a month. */
+    amounts: string[];
     may: { review: boolean; refund: boolean; invoices: boolean; customers: boolean };
 }
 
-export default function PaymentsShow({ payment, invoice, shorter, customer, has, labels, may }: Props) {
+export default function PaymentsShow({ payment, invoice, shorter, customer, has, labels, amounts, may }: Props) {
     useBreadcrumbs([{ label: t('Payments'), href: adminUrl('saas/payments') }, { label: payment.invoice }]);
     const [choice, setChoice] = useState<'approve' | 'reject' | null>(null);
     const [refunding, setRefunding] = useState(false);
@@ -95,7 +97,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                 </Card>}
             </div>
 
-            {refunding && <Refund payment={payment} customer={customer.name} plan={payment.plan} labels={labels} onClose={() => setRefunding(false)} />}
+            {refunding && <Refund payment={payment} customer={customer.name} plan={payment.plan} labels={labels} amounts={amounts} onClose={() => setRefunding(false)} />}
             {choice && (
                 <Confirm title={choice === 'approve' ? t('Approve :amount?', { amount }) : t('Reject this payment?')} action={choice === 'approve' ? t('Yes, the money is there') : t('Reject')} destructive={choice === 'reject'} onClose={() => setChoice(null)}
                     more={(

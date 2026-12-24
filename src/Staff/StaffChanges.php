@@ -95,11 +95,12 @@ final class StaffChanges
             if ($from === $to) {
                 throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
             }
+            $had = (new Allowance($id))->amounts();
             $before?->delete();
             $after?->save();
 
             $isLimit = self::isLimit($key);
-            $isLimit && Excess::confirm(Excess::of($id), $input);
+            Excess::confirm(($isLimit ? Excess::of($id) : []) + Allowance::less($had, (new Allowance($id))->amounts()), $input);
             $this->log->record('changed the limits of', 'customer', $id, Words::person($customer)['name'], $reason, [$key => [$from, $to]]);
             $isLimit && Reconcile::owner($id);
         }, 3);
@@ -116,7 +117,9 @@ final class StaffChanges
         StaffPermission::forOverride($input['key'] ?? null)->require($staff);
         [$key, $value] = $this->wanted($customer, $input);
 
-        return self::isLimit($key) ? Excess::of($customer->getKey(), instead: [$key => $value]) : [];
+        $id = $customer->getKey();
+
+        return self::isLimit($key) ? Excess::of($id, instead: [$key => $value]) : Allowance::less((new Allowance($id))->amounts(), [$key => $value]);
     }
 
     /**
@@ -141,12 +144,13 @@ final class StaffChanges
             }
             app(PlanSettings::class)->plans || throw ValidationException::withMessages(['to' => __('Plans are off, so nobody gets or changes one. Turn them on under Settings → Plan rules.')]);
             [, $change] = $this->wantedPlan($id, $what, $now, $input);
-            $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason): void {
+            $had = (new Allowance($id))->amounts();
+            $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason, $had): void {
                 $changes = ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan));
                 if ($changes === []) {
                     throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
                 }
-                Excess::confirm(Excess::of($id), $input);
+                Excess::confirm(Excess::of($id) + Allowance::less($had, (new Allowance($id))->amounts()), $input);
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($customer)['name'], $reason, $changes);
             });
         }, 3);
@@ -165,7 +169,7 @@ final class StaffChanges
         $id = $customer->getKey();
         [$includes] = $this->wantedPlan($id, $what, Subscription::of($id), $input);
 
-        return Excess::of($id, instead: (new Allowance($id))->with($includes));
+        return self::lost($id, $includes);
     }
 
     /**
@@ -216,6 +220,20 @@ final class StaffChanges
         return [$paid->product['includes'] ?? $product->includes, fn (Closure $changed) => $now->status === SubscriptionStatus::Trialing
             ? Subscriptions::start($id, $product, $now->next_interval ?? $now->interval, changed: $changed)
             : Subscriptions::renew($id, $changed)];
+    }
+
+    /**
+     * What this plan would take away: what goes out of use, and what there is less of each month.
+     *
+     * @param  array<string, int|null>  $includes
+     * @return array<string, int> how much, by key
+     */
+    private static function lost(mixed $id, array $includes): array
+    {
+        $allowance = new Allowance($id);
+        $then = $allowance->with($includes);
+
+        return Excess::of($id, instead: $then) + Allowance::less($allowance->amounts(), $then);
     }
 
     /** Whether it is about how much they may have in use. */
@@ -463,8 +481,9 @@ final class StaffChanges
             /** @var array{end?: bool} $choice */
             $choice = $has === null ? [] : Validator::validate($input, ['end' => ['required', 'boolean:strict']], ['end.required' => __('Choose what happens with the plan.')]);
             if ($choice['end'] ?? false) {
-                $changed = function (Subscription $before, Subscription $plan) use ($customer, $input, $reason): void {
-                    Excess::confirm(Excess::of($customer), $input);
+                $had = (new Allowance($customer))->amounts();
+                $changed = function (Subscription $before, Subscription $plan) use ($customer, $input, $reason, $had): void {
+                    Excess::confirm(Excess::of($customer) + Allowance::less($had, (new Allowance($customer))->amounts()), $input);
                     $this->log->record('changed the plan of', 'customer', $customer, Words::person(app(Panel::class)->getUserModel()::query()->findOrFail($customer))['name'], $reason, ChangeLog::changes(ChangeLog::plan($before), ChangeLog::plan($plan)));
                 };
                 $has === 'next' ? Subscriptions::forgo($customer, $changed) : Subscriptions::end($customer, $changed);
@@ -492,7 +511,7 @@ final class StaffChanges
     {
         StaffPermission::Refund->require($staff);
 
-        return ($input['end'] ?? false) === true && in_array(Refund::has($payment), ['now', 'credit'], true) ? Excess::of($payment->invoice->user_id, instead: (new Allowance($payment->invoice->user_id))->with([])) : [];
+        return ($input['end'] ?? false) === true && in_array(Refund::has($payment), ['now', 'credit'], true) ? self::lost($payment->invoice->user_id, []) : [];
     }
 
     /**
@@ -632,7 +651,7 @@ final class StaffChanges
         $isGrace = ($input['key'] ?? null) === 'grace_days';
         /** @var array{key: string, to: string, value?: int, until?: string|null} $wanted */
         $wanted = Validator::validate($input, [
-            'key' => ['required', 'string', Rule::in(['workspaces', 'grace_days', ...array_keys(Saas::entities()), ...array_keys(Saas::features())])],
+            'key' => ['required', 'string', Rule::in([...Allowance::keys(), 'grace_days'])],
             'to' => ['required', 'string', Rule::in(match (true) {
                 $isFeature => ['on', 'off', 'default'],
                 $isGrace => ['number', 'default'],

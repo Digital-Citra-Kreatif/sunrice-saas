@@ -61,10 +61,7 @@ final class ChangeLog
     /** What staff gave. */
     public static function override(?Override $own): string
     {
-        return $own === null ? 'the default' : (match (true) {
-            isset(Saas::features()[$own->key]) => $own->value === 1 ? 'on' : 'off',
-            default => $own->value ?? 'unlimited',
-        }).' '.($own->expires_at === null ? 'without an end' : 'until '.Calendar::day($own->expires_at));
+        return $own === null ? 'the default' : self::value($own->key, $own->value).' '.($own->expires_at === null ? 'without an end' : 'until '.Calendar::day($own->expires_at));
     }
 
     /** @return array<string, string> what somebody has */
@@ -93,9 +90,16 @@ final class ChangeLog
     {
         ksort($includes); // MySQL keeps the keys of JSON in an order of its own.
 
-        return $includes === [] ? 'the same as everyone' : implode(', ', array_map(fn (string $key): string => $key.': '.match (true) {
-            isset(Saas::features()[$key]) => $includes[$key] === 1 ? 'on' : 'off',
-            default => $includes[$key] ?? 'unlimited',
-        }, array_keys($includes)));
+        return $includes === [] ? 'the same as everyone' : implode(', ', array_map(fn (string $key): string => $key.': '.self::value($key, $includes[$key]), array_keys($includes)));
+    }
+
+    /** One of those. */
+    public static function value(string $key, ?int $value): string
+    {
+        return match (true) {
+            isset(Saas::features()[$key]) => $value === 1 ? 'on' : 'off',
+            $value === null => 'unlimited',
+            default => $value.(isset(Saas::amounts()[$key]) ? ' per month' : ''),
+        };
     }
 }

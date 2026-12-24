@@ -33,8 +33,8 @@ final class AccessForm
             'version' => self::version($settings),
             'limits' => array_map(fn (string $key): array => [
                 'key' => $key, 'label' => Words::key($key), 'value' => Allowance::free($key),
-                'open' => $key === 'workspaces' ? null : ! in_array($key, $settings->closedEntities, true),
-            ], ['workspaces', ...array_keys(Saas::entities())]),
+                'open' => isset(Saas::entities()[$key]) ? ! in_array($key, $settings->closedEntities, true) : null, ...Words::monthly($key),
+            ], Allowance::limits()),
             'features' => array_map(fn (string $key): array => ['key' => $key, 'label' => Words::key($key), 'state' => self::feature($settings, $key)], $features),
             'customers' => array_map(fn (string $property): mixed => $settings->{$property}, self::CUSTOMERS),
         ];
@@ -58,7 +58,7 @@ final class AccessForm
             $rules["customers.{$key}"] = ['required', 'boolean:strict'];
         }
         $names = [];
-        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
+        foreach (Allowance::limits() as $key) {
             $rules["limits.{$key}.to"] = ['required', 'string', Rule::in(['number', 'unlimited'])];
             $rules["limits.{$key}.value"] = ["exclude_unless:limits.{$key}.to,number", 'required', 'integer:strict', 'min:0', 'max:1000000'];
             $names["limits.{$key}.to"] = $names["limits.{$key}.value"] = Words::key($key);
@@ -94,8 +94,8 @@ final class AccessForm
     public static function changes(AccessSettings $now, AccessSettings $new): array
     {
         $changes = [];
-        foreach (['workspaces', ...array_keys(Saas::entities())] as $key) {
-            $changes['free '.$key] = array_map(fn (AccessSettings $settings): string => (string) (array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] ?? 'unlimited' : 1), [$now, $new]);
+        foreach (Allowance::limits() as $key) {
+            $changes['free '.$key] = array_map(fn (AccessSettings $settings): string => ChangeLog::value($key, $settings->limit($key)), [$now, $new]);
         }
         foreach (array_keys(Saas::entities()) as $key) {
             $changes['new '.$key] = array_map(fn (AccessSettings $settings): string => in_array($key, $settings->closedEntities, true) ? 'closed' : 'open', [$now, $new]);

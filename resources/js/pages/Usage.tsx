@@ -1,7 +1,9 @@
 import { t } from '@imajiner/admin-sdk';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head } from '@inertiajs/react';
+import { day } from '../form';
 import { List, type Listing } from '../list';
+import { amount } from '../state';
 
 interface Used {
     key: string;
@@ -13,7 +15,10 @@ interface Used {
     waiting: Listing<{ id: number | string; title: string; why: string }>;
 }
 
-export default function Usage({ usage }: { usage: Used[] }) {
+/** So much a month. `again`: the day a new month begins. */
+interface Monthly { key: string; label: string; limit: number | null; used: number; again: string }
+
+export default function Usage({ usage, amounts }: { usage: Used[]; amounts: Monthly[] }) {
     useBreadcrumbs([{ label: t('Usage') }]);
 
     return (
@@ -22,6 +27,7 @@ export default function Usage({ usage }: { usage: Used[] }) {
             <PageHeader title={t('Usage')} description={t('What you use in the workspaces you own. What you do in the workspaces of others counts for their owner.')} />
             <div className="saas:grid saas:gap-4 saas:md:grid-cols-2">
                 {usage.map(({ key, ...used }) => <Meter key={key} {...used} />)}
+                {amounts.map(({ key, ...used }) => <MonthMeter key={key} {...used} />)}
             </div>
             {usage.filter(({ waiting }) => waiting.total > 0).map(({ key, label, waiting }) => (
                 <Card key={key} className="saas:gap-0 saas:overflow-hidden saas:pb-0">
@@ -40,9 +46,6 @@ export default function Usage({ usage }: { usage: Used[] }) {
 }
 
 function Meter({ label, limit, total, inUse }: Omit<Used, 'key'>) {
-    const share = limit === null ? 0 : limit === 0 ? 100 : Math.min(100, (total / limit) * 100);
-    const full = limit !== null && total >= limit;
-
     return (
         <Card>
             <CardHeader>
@@ -50,18 +53,44 @@ function Meter({ label, limit, total, inUse }: Omit<Used, 'key'>) {
                 {total !== inUse && <CardDescription>{t(':used in use, :waiting not in use', { used: inUse, waiting: total - inUse })}</CardDescription>}
             </CardHeader>
             <CardContent className="saas:grid saas:gap-3">
-                <p className="saas:text-2xl saas:font-medium saas:tabular-nums">{limit === null ? total : t(':used of :limit', { used: total, limit })}</p>
-                {limit === null ? <p className="saas:text-sm saas:text-muted-foreground">{t('No limit')}</p> : (
-                    <>
-                        <div aria-hidden="true" className="saas:h-1.5 saas:overflow-hidden saas:rounded-full saas:bg-muted">
-                            <div className={`saas:h-full saas:rounded-full ${full ? 'saas:bg-amber-500' : 'saas:bg-foreground/70'}`} style={{ width: `${share}%` }} />
-                        </div>
-                        <p className="saas:text-sm saas:text-muted-foreground">
-                            {!full ? t('Room for :count more', { count: limit - total }) : total > limit ? t('More than your limit. The newest are not in use.') : t('No room for more. Delete one you do not need, or ask us for more room.')}
-                        </p>
-                    </>
-                )}
+                <Bar used={total} limit={limit} />
+                <p className="saas:text-sm saas:text-muted-foreground">
+                    {limit === null ? t('No limit') : total < limit ? t('Room for :count more', { count: limit - total }) : total > limit ? t('More than your limit. The newest are not in use.') : t('No room for more. Delete one you do not need, or ask us for more room.')}
+                </p>
             </CardContent>
         </Card>
+    );
+}
+
+function MonthMeter({ label, limit, used, again }: Omit<Monthly, 'key'>) {
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{label}</CardTitle>
+                <CardDescription>{amount(limit, true)}</CardDescription>
+            </CardHeader>
+            <CardContent className="saas:grid saas:gap-3">
+                <Bar used={used} limit={limit} />
+                <p className="saas:text-sm saas:text-muted-foreground">
+                    {limit === null ? t('Used this month') : limit === 0 ? t('What you have now does not include this.') : used < limit ? t(':count left this month. It starts again on :day.', { count: limit - used, day: day(again) }) : t('Used up for this month. It starts again on :day.', { day: day(again) })}
+                </p>
+            </CardContent>
+        </Card>
+    );
+}
+
+/** "3 of 5", with a bar. Without a limit only the number. */
+function Bar({ used, limit }: { used: number; limit: number | null }) {
+    const share = limit === null ? 0 : limit === 0 ? 100 : Math.min(100, (used / limit) * 100);
+
+    return (
+        <>
+            <p className="saas:text-2xl saas:font-medium saas:tabular-nums">{limit === null ? used : t(':used of :limit', { used, limit })}</p>
+            {limit !== null && (
+                <div aria-hidden="true" className="saas:h-1.5 saas:overflow-hidden saas:rounded-full saas:bg-muted">
+                    <div className={`saas:h-full saas:rounded-full ${used >= limit ? 'saas:bg-amber-500' : 'saas:bg-foreground/70'}`} style={{ width: `${share}%` }} />
+                </div>
+            )}
+        </>
     );
 }

@@ -15,7 +15,7 @@ interface Props {
         /** What it was when this page was loaded: nobody saves over a change they haven't seen. */
         version: string;
         name: string; description: string; monthly: number | null; yearly: number | null; trial: number; currency: string; active: boolean;
-        includes: { key: string; label: string; feature: boolean; to: string; value: number | null; everyone: number | null }[];
+        includes: { key: string; label: string; feature: boolean; to: string; value: number | null; everyone: number | null; monthly?: boolean }[];
     };
     /** How many have it now. */
     customers: number;
@@ -99,14 +99,14 @@ function ProductForm({ id, product, customers, list }: Props) {
                     <CardDescription>{t('For all the workspaces a customer owns. A limit set on a customer\'s own page comes before the one here.')}</CardDescription>
                 </CardHeader>
                 <CardContent className="saas:divide-y saas:divide-border/60">
-                    {product.includes.map(({ key, label, feature, everyone }) => (
+                    {product.includes.map(({ key, label, feature, everyone, monthly }) => (
                         <div key={key} className="saas:grid saas:gap-2 saas:py-5 saas:first:pt-0 saas:last:pb-0">
                             <Label htmlFor={`include-${key}`}>{label}</Label>
                             <div className="saas:flex saas:flex-wrap saas:gap-2">
                                 <Select value={data.includes[key]?.to} onValueChange={(to: string) => include(key, { to })}>
                                     <SelectTrigger id={`include-${key}`} className="saas:w-full saas:sm:w-72"><SelectValue /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="default">{t('Same as everyone (:default)', { default: feature ? onOff(everyone === 1) : amount(everyone) })}</SelectItem>
+                                        <SelectItem value="default">{t('Same as everyone (:default)', { default: feature ? onOff(everyone === 1) : amount(everyone, monthly) })}</SelectItem>
                                         {feature ? <>
                                             <SelectItem value="on">{t('On')}</SelectItem>
                                             <SelectItem value="off">{t('Off')}</SelectItem>
@@ -120,6 +120,7 @@ function ProductForm({ id, product, customers, list }: Props) {
                                     <Input type="number" min={0} step={1} inputMode="numeric" required className="saas:w-28" aria-label={t('How many :things', { things: label })} value={data.includes[key]?.value ?? ''}
                                         aria-invalid={errors[`includes.${key}.value`] !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => include(key, { value: e.target.value })} />
                                 )}
+                                {monthly && data.includes[key]?.to === 'number' && <span className="saas:self-center saas:text-sm saas:text-muted-foreground">{t('per month')}</span>}
                             </div>
                             <Problem message={errors[`includes.${key}.to`] ?? errors[`includes.${key}.value`]} />
                         </div>

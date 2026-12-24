@@ -461,6 +461,14 @@ A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes 
 - Create, restore and move an entity in `DB::transaction(fn () => …, 3)`, made or loaded inside it. `Sunrice\Saas\Limits\LimitReached` says that there is no room.
 - Mail, jobs and uploads in a hook wait for `DB::afterCommit()`, because a save can be tried again.
 - `Saas::for($owner)->allows('custom_domain')` answers for a feature you declared with `Saas::feature('custom_domain', 'Custom domain')`.
+- So much of something each month is an amount. Declare it with the count of what an owner used since the month began. It is then in plans, in Settings → Access, on the page of a customer and under Usage:
+
+  ```php
+  Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => Export::query()
+      ->where('owner_id', $owner)->where('created_at', '>=', $since)->count());
+  ```
+
+  Nobody has any until you put it in a plan or in Settings → Access. **Refusing what is too much is yours**: ask `Saas::for($owner)->remaining('exports')`, null for unlimited. Write the owner down with each use, so that it stays theirs after a transfer. The count runs on every page that shows it, so give it an index.
 - `Saas::isCustomer($user)` says whether somebody may be a customer now: verified, not locked, multi-tenant. A job or a mail can ask it. It says nothing about a workspace; `$workspace->roleOf($user)` does.
 - `Saas::only($workspace, null, fn () => …)` runs something as if there were no other workspace, and `Saas::only($workspace, ['sites' => [12, 15]], fn () => …)` with nothing but those sites. It gives no right, only takes away, and ends with the closure. With things chosen nothing can be added. It holds for `accessibleTo()`, `allows()`, customer resources and tools, and wherever an entity is created, restored or moved. **It can't hold a query that starts from the model or `DB::table()`, or a job that runs later:** give a job the ids of what you found. SPEC 8.10 has the whole list.
 - `Saas::for($owner)->planName()` is the name of the plan they have, or null. Show it to them and to staff only.

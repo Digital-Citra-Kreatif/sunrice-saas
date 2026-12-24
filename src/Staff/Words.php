@@ -67,9 +67,25 @@ final class Words
         return '#'.(is_scalar($key) ? $key : '?');
     }
 
+    /**
+     * What a plan says about one thing, for a page. `monthly` is only there for an amount.
+     *
+     * @return array{label: string, feature: bool, value: int|null, monthly?: true}
+     */
+    public static function included(string $key, ?int $value): array
+    {
+        return ['label' => self::key($key), 'feature' => isset(Saas::features()[$key]), 'value' => $value, ...self::monthly($key)];
+    }
+
+    /** @return array{monthly?: true} */
+    public static function monthly(string $key): array
+    {
+        return isset(Saas::amounts()[$key]) ? ['monthly' => true] : [];
+    }
+
     public static function key(string $key): string
     {
-        return __(Saas::entities()[$key]->label ?? Saas::features()[$key] ?? 'Workspaces');
+        return __(Saas::entities()[$key]->label ?? Saas::amounts()[$key]->label ?? Saas::features()[$key] ?? 'Workspaces');
     }
 
     public static function state(mixed $reason): string
