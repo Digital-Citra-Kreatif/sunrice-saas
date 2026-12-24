@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
 
 /**
- * Whom staff see as customers: everyone with a workspace, a membership or a
- * limit of their own, and every other account that can't open the panel. A
+ * Whom staff see as customers: everyone with a workspace, a membership, a
+ * plan or a limit of their own, and every other account that can't open the panel. A
  * colleague without any of these isn't one.
  *
  * @internal
@@ -29,6 +29,7 @@ final class Customers
             ->whereIn($key, DB::table('saas_workspaces')->select('owner_id'))
             ->orWhereIn($key, DB::table('saas_members')->whereNotNull('user_id')->select('user_id'))
             ->orWhereIn($key, DB::table('saas_overrides')->select('user_id'))
+            ->orWhereIn($key, DB::table('saas_subscriptions')->select('user_id'))
             ->orWhere(fn (Builder $outsider) => $outsider
                 ->whereDoesntHave('permissions', fn (Builder $given) => $given->where('name', Panel::ACCESS))
                 ->whereDoesntHave('roles', fn (Builder $role) => $role->where('name', $super)

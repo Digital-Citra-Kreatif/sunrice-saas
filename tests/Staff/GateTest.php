@@ -35,7 +35,7 @@ function everything(): array
     $rows = fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all();
 
     return [
-        ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'sites']),
+        ...array_map($rows, ['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'sites']),
         (new AccessSettings)->toArray(),
         Activity::query()->whereIn('subject_type', ['customer', 'workspace', 'sites', 'settings'])->count(),
     ];

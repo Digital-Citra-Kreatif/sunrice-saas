@@ -11,9 +11,12 @@ use Illuminate\Validation\ValidationException;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\Subscriptions;
 
 /**
- * Nobody who owns a workspace is deleted, or it would be nobody's. The
+ * Nobody who owns a workspace is deleted, or it would be nobody's, and
+ * nobody who has or had a plan: that stays on record. The
  * panel's Delete, one or many, hears why from refuse(), any other code from
  * the model itself. The foreign key is there for what goes around the model.
  * Nor does Sunrice Account take away their personal data meanwhile.
@@ -52,20 +55,27 @@ final class OwnerStays
     {
         $why = $event->user instanceof Model ? self::why($event->user, $event->email) : null;
         $why === null || throw new ActionFailed($why);
+        if ($event->user instanceof Model && Schema::hasTable('saas_subscriptions')) {
+            Subscriptions::end($event->user->getKey()); // Nobody is left to use it, or to pay.
+        }
     }
 
     /** @param  string|null  $called  instead of their name, when that is gone */
     private static function why(Model $user, ?string $called = null): ?string
     {
         $count = self::count($user, locked: $called !== null);
+        $name = $called ?? $user->getAttribute('name');
+        $name = is_string($name) ? $name : '';
+        if ($count === 0 && $called === null && Schema::hasTable('saas_subscriptions') && Subscription::query()->where('user_id', $user->getKey())->exists()) {
+            return __(':name has a plan, or had one, and that is kept, so this account can\'t be deleted. Lock it instead.', ['name' => $name]);
+        }
         if ($count === 0) {
             return null;
         }
-        $name = $called ?? $user->getAttribute('name');
         $names = Workspace::query()->where('owner_id', $user->getKey())->orderBy('name')->limit(3)->pluck('name')->implode(', ');
 
         return __(':name still owns :workspaces, so this account can\'t be deleted. Give each workspace to someone else first: Workspaces, open it, Transfer.', [
-            'name' => is_string($name) ? $name : '',
+            'name' => $name,
             'workspaces' => $names.($count > 3 ? ' '.__('and :count more', ['count' => $count - 3]) : ''),
         ]);
     }

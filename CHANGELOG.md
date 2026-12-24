@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The base for plans: products, and one subscription for each person who owns workspaces. What a plan includes is copied
+  when a period starts, so editing a product changes nobody's limits until their next period. `Saas::for($owner)` goes by
+  what staff gave that person, then the plan, then what everyone has. **There is no screen to sell or give a plan yet.**
+- Run `php artisan migrate`: it makes two empty tables, `saas_products` and `saas_subscriptions`. Everybody keeps exactly
+  what they have. Until it has run, the customer panel says that it is being set up.
+- Someone who has or had a plan can't be deleted. Their account can be locked.
 - `Isolation` sends no mail to the people it makes up, and reads and asks nothing twice, so your own test is faster. It
   looks at as much as before.
 

@@ -99,7 +99,7 @@ Needs the owner's go-ahead, because that repository's `AGENTS.md` now says multi
 
 | PR | Contents | Accepted when |
 |---|---|---|
-| 3.1 | Invoices, numbering, tax, snapshots, print page | Simultaneous invoices have no gap or duplicate. Changing a product, customer or seller changes no issued invoice |
+| 3.1 | Invoices, numbering, tax, snapshots, print page | Simultaneous invoices have no gap or duplicate. A number format that could give one twice is refused, and tax is 0% until staff set it (SPEC 6.5). Changing a product, customer or seller changes no issued invoice |
 | 3.2 | Payments, `SettlePayment`, bank transfer, review | Two staff approving at once give one period. Proofs cannot be opened by others, workspace admins included |
 | 3.3 | Renewal, reminders, upgrade credit, late payment | Every row of SPEC 6.4 has a test, including 31 January and the time zone boundary |
 | 3.4 | History for both sides, refunds recorded, the Billing page | With Billing off: pending payments settle, history is visible, paid customers are held |

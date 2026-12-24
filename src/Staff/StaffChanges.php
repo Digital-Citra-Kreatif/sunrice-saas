@@ -19,6 +19,7 @@ use RuntimeException;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Users\Impersonation;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
@@ -57,7 +58,7 @@ final class StaffChanges
     {
         StaffPermission::Override->require($staff);
         $this->requireOther($staff, $customer->getKey(), __('You can\'t change your own limits and features. Ask a colleague.'));
-        [$key, $value, $until] = $this->wanted($input);
+        [$key, $value, $until] = $this->wanted($customer, $input);
         $reason = $this->reason($input);
 
         DB::transaction(function () use ($staff, $customer, $input, $key, $value, $until, $reason): void {
@@ -90,7 +91,7 @@ final class StaffChanges
     public function overrideImpact(?Authenticatable $staff, Model $customer, array $input): array
     {
         StaffPermission::Override->require($staff);
-        [$key, $value] = $this->wanted($input);
+        [$key, $value] = $this->wanted($customer, $input);
 
         return isset(Saas::features()[$key]) ? [] : Excess::of($customer->getKey(), instead: [$key => $value]);
     }
@@ -257,10 +258,10 @@ final class StaffChanges
      * @param  array<mixed>  $input
      * @return array{string, int|null, CarbonImmutable|null} the key, the value (null: unlimited) and until when
      */
-    private function wanted(array $input): array
+    private function wanted(Model $customer, array $input): array
     {
         $isFeature = is_string($input['key'] ?? null) && isset(Saas::features()[$input['key']]);
-        $zone = Words::zone();
+        $zone = Calendar::zone();
         /** @var array{key: string, to: string, value?: int, until?: string|null} $wanted */
         $wanted = Validator::validate($input, [
             'key' => ['required', 'string', Rule::in(['workspaces', ...array_keys(Saas::entities()), ...array_keys(Saas::features())])],
@@ -272,10 +273,10 @@ final class StaffChanges
         $value = match ($wanted['to']) {
             'number' => $wanted['value'] ?? 0,
             'unlimited' => null,
-            'default' => $isFeature ? 0 : Allowance::free($wanted['key']),
+            'default' => (new Allowance($customer->getKey()))->withoutOverride($wanted['key']),
             default => (int) ($wanted['to'] === 'on'),
         };
-        $until = isset($wanted['until']) ? CarbonImmutable::parse($wanted['until'], $zone)->endOfDay()->startOfSecond()->setTimezone(now()->getTimezone()) : null;
+        $until = isset($wanted['until']) ? Calendar::endOf($wanted['until']) : null;
 
         return [$wanted['key'], $value, $until];
     }
@@ -365,7 +366,7 @@ final class StaffChanges
         return $override === null ? 'the default' : (match (true) {
             isset(Saas::features()[$key]) => $override->value === 1 ? 'on' : 'off',
             default => $override->value ?? 'unlimited',
-        }).' '.($override->expires_at === null ? 'without an end' : 'until '.Words::day($override->expires_at));
+        }).' '.($override->expires_at === null ? 'without an end' : 'until '.Calendar::day($override->expires_at));
     }
 
     /**
