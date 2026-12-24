@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Limits;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Sunrice\Saas\Facades\Saas;
 
 /**
  * What staff decided for one person. Written by StaffChanges and saas:on.
@@ -36,5 +38,22 @@ final class Override extends Model
     public function scopeCurrent(Builder $query): Builder
     {
         return $query->where(fn (Builder $until) => $until->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
+
+    /**
+     * Those that ended by that moment, and are still there.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOver(Builder $query, CarbonInterface $at): Builder
+    {
+        return $query->where('expires_at', '<=', $at);
+    }
+
+    /** Whether it says how much they may have in use. */
+    public function isLimit(): bool
+    {
+        return $this->key === 'workspaces' || isset(Saas::entities()[$this->key]);
     }
 }

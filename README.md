@@ -217,6 +217,7 @@ Customers register at `/account/register`, verify their address, and have their 
 
 - `APP_URL` is the address customers use: links in mails, and signed links, start with it.
 - Keep a queue worker running. It sends the mails to customers, and applies new limits for everyone.
+- Run Laravel's scheduler: `* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1` in the crontab. In multi-tenant the package schedules `saas:tick` by itself, every five minutes. It ends plans, grace, trials and limits that were given until a day. While it doesn't run, customers keep what they have, and staff read on their dashboard that something is late.
 - Set a mailer. Without one nobody can verify an address, and the panel is for verified addresses only.
 - Run `php artisan sunrice:assets` after every install and update.
 

@@ -7,6 +7,11 @@
   what staff gave that person, then the plan, then what everyone has. **There is no screen to sell or give a plan yet.**
 - Run `php artisan migrate`: it makes two empty tables, `saas_products` and `saas_subscriptions`. Everybody keeps exactly
   what they have. Until it has run, the customer panel says that it is being set up.
+- `saas:tick` ends what is over: a period, which is followed by days of grace (7), then grace, trials, and limits that
+  staff gave until a day. It is scheduled every five minutes in multi-tenant, so **your server has to run Laravel's
+  scheduler**. Until it runs, customers keep what they have, and staff read on the dashboard that something is late.
+- Limits of a customer that ended before this update are removed by its first run, with a line in the activity log. What
+  they had in use only because of such a limit then goes out of use. Nothing is deleted.
 - Someone who has or had a plan can't be deleted. Their account can be locked.
 - `Isolation` sends no mail to the people it makes up, and reads and asks nothing twice, so your own test is faster. It
   looks at as much as before.

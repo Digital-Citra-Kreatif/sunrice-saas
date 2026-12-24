@@ -53,6 +53,19 @@ abstract class ConcurrencyTestCase extends MultiTenantTestCase
      */
     protected function race(string $table, int $id, array $requests): array
     {
+        return $this->raceAfter($table, $id, fn () => null, $requests);
+    }
+
+    /**
+     * The same, and just before they are let go the one who holds the lock
+     * changes something: what they read before is out of date.
+     *
+     * @param  Closure(): mixed  $change
+     * @param  list<Closure(): mixed>  $requests
+     * @return list<string>
+     */
+    protected function raceAfter(string $table, int $id, Closure $change, array $requests): array
+    {
         DB::disconnect(); // A connection can't be shared with a child.
         $base = tempnam(sys_get_temp_dir(), 'saas-race-');
         $children = [];
@@ -74,10 +87,11 @@ abstract class ConcurrencyTestCase extends MultiTenantTestCase
             $children[] = $child;
         }
 
-        DB::transaction(function () use ($table, $id, $base): void {
+        DB::transaction(function () use ($table, $id, $base, $change): void {
             DB::table($table)->where('id', $id)->lockForUpdate()->first();
             touch("{$base}.go");
             usleep(400_000);
+            $change();
         });
         foreach ($children as $child) {
             pcntl_waitpid($child, $status);

@@ -10,7 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use stdClass;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -104,6 +106,12 @@ final readonly class Allowance
         return $this->value($feature) === 1;
     }
 
+    /** @internal how long they keep their plan after a period: what staff set for them, else what is for everyone */
+    public function graceDays(): int
+    {
+        return self::whole($this->override('grace_days')->value ?? app(PlanSettings::class)->graceDays) ?? 0;
+    }
+
     /**
      * @internal
      *
@@ -178,11 +186,17 @@ final readonly class Allowance
     /** The first that answers: the override, the plan, the free default. */
     private function value(string $key): ?int
     {
-        $override = DB::table('saas_overrides')->where('user_id', $this->owner)->where('key', $key)
-            ->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
+        $override = $this->override($key);
 
         return $override === null ? $this->withoutOverride($key) : self::whole($override->value);
+    }
+
+    /** What staff gave them, while it counts. */
+    private function override(string $key): ?stdClass
+    {
+        return DB::table('saas_overrides')->where('user_id', $this->owner)->where('key', $key)
+            ->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
     }
 
     /** @internal whatever can't be read as a limit is none at all, never unlimited */

@@ -80,6 +80,40 @@ final class Subscriptions
         });
     }
 
+    /**
+     * What a date does that has passed, if it has: after a period grace
+     * begins, counted from now and not from that date, so that it is never
+     * shorter than it should be. Its end is fixed then: who changes the
+     * length later changes the next. A trial and a cancelled plan have none.
+     *
+     * @param  mixed  $user  the key of a user
+     * @param  Closure(Subscription, Subscription): mixed  $moved  told of the plan as it was and as it is, before what is in use follows
+     * @return bool whether something was over
+     */
+    public static function expire(mixed $user, Closure $moved): bool
+    {
+        $over = false;
+        self::change($user, function (Subscription $plan) use ($user, $moved, &$over): bool {
+            $over = $plan->exists && $plan->isOver();
+            if (! $over) {
+                return false;
+            }
+            $was = clone $plan;
+            $days = $plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null ? (new Allowance($user, locked: true))->graceDays() : 0;
+            if ($days > 0) {
+                $plan->status = SubscriptionStatus::Grace;
+                $plan->grace_ends_at = Calendar::endOf(Calendar::day(now()->addDays($days)));
+            } else {
+                $plan->status = SubscriptionStatus::Ended;
+            }
+            $moved($was, $plan);
+
+            return true;
+        });
+
+        return $over;
+    }
+
     /** What begins with a period: what they have is fixed until the next. */
     private static function period(Subscription $plan, int $id, Interval $interval): void
     {
@@ -100,7 +134,7 @@ final class Subscriptions
     private static function change(mixed $user, Closure $change, bool $first = false): Subscription
     {
         return DB::transaction(function () use ($user, $change, $first): Subscription {
-            $id = app(Panel::class)->getUserModel()::query()->whereKey($user)->lockForUpdate()->firstOrFail()->getKey();
+            $id = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($user)->lockForUpdate()->firstOrFail()->getKey();
             (new Allowance($id, locked: true))->workspaces();
             $write = function (Subscription $plan) use ($id, $change): Subscription {
                 if ($change($plan) !== false) {
