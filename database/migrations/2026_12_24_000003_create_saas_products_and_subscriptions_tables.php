@@ -22,6 +22,7 @@ return new class extends Migration
             // Limits and features by key, as an override has them: null = unlimited, a feature is 0 or 1.
             $table->json('includes');
             $table->boolean('active')->default(true); // false = no longer sold
+            $table->timestamp('used_at')->nullable(); // since then it can't be deleted
             $table->timestamps();
         });
 

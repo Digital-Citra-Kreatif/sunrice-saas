@@ -379,6 +379,7 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 | `trial_days` | 0 = no trial |
 | `includes` | JSON: limits and features by key, as in `saas_overrides`. null = unlimited, features are 0 or 1. A missing key means the free default |
 | `active` | false = no longer sold. Existing customers keep it |
+| `used_at` | when somebody first got it |
 
 A product that was ever used cannot be deleted, only made inactive.
 
@@ -488,7 +489,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 - The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
 - Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused, also for what goes into the trash.
-- A plan that starts, changes or ends takes the same locks: the person, their workspaces, the subscription. Then what is in use is made to fit.
+- A plan that starts, changes or ends takes the same locks: the person, their workspaces, the subscription, and last the product. Then what is in use is made to fit.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
 - **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
 - **What is refused is announced to nobody.** `created`, `updated`, `restored` and `saved` are not sent. Listeners that run before a write (`saving`, `creating`, `updating`, `restoring`) hear of it, as before, and what they put off until after the commit can still run. So those must not tell the outside world. The model can be saved again once there is room.

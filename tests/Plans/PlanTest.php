@@ -216,13 +216,17 @@ it('is what they go back to when staff take away what they gave', function () {
 
 describe('what stays', function () {
     it('is every product that was used, also for the period to come', function () {
-        [$used, $next, $never] = [product(), product(), product()];
+        [$before, $used, $next, $never] = [product(), product(), product(), product()];
+        Subscriptions::start($this->olga->id, $before, Interval::Month);
         Subscriptions::start($this->olga->id, $used, Interval::Month)->forceFill(['next_product_id' => $next->id])->save();
 
-        foreach ([$used, $next] as $product) {
-            DB::transaction(fn () => expect(fn () => DB::transaction(fn () => $product->delete()))->toThrow(QueryException::class));
+        foreach ([$before, $used] as $product) {
+            expect(fn () => $product->delete())->toThrow(ValidationException::class, 'Somebody has or had this plan, so it can\'t be deleted. Make it inactive instead.');
         }
-        expect($never->delete())->toBeTrue()->and(Product::query()->count())->toBe(2);
+        foreach ([$used, $next] as $product) { // also around the model
+            DB::transaction(fn () => expect(fn () => DB::transaction(fn () => DB::table('saas_products')->where('id', $product->id)->delete()))->toThrow(QueryException::class));
+        }
+        expect($never->delete())->toBeTrue()->and(Product::query()->count())->toBe(3);
     });
 
     it('is the account of whoever has or had a plan, and it says so', function () {

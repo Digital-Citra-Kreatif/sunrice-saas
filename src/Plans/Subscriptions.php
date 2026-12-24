@@ -77,18 +77,18 @@ final class Subscriptions
     }
 
     /** What begins with a period: what they have is fixed until the next. */
-    private static function period(Subscription $plan, int $product, Interval $interval): void
+    private static function period(Subscription $plan, int $id, Interval $interval): void
     {
-        // Shared, as the foreign key locks it too: nobody changes it before this is saved.
-        $includes = Product::query()->whereKey($product)->sharedLock()->firstOrFail()->includes;
+        $product = Product::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+        $product->used_at === null && $product->forceFill(['used_at' => now()])->save();
         $plan->forceFill([
-            'product_id' => $product, 'interval' => $interval, 'status' => SubscriptionStatus::Active, 'includes' => array_map(Allowance::whole(...), $includes),
+            'product_id' => $id, 'interval' => $interval, 'status' => SubscriptionStatus::Active, 'includes' => array_map(Allowance::whole(...), $product->includes),
             'grace_ends_at' => null, 'cancelled_at' => null, 'next_product_id' => null, 'next_interval' => null,
         ]);
     }
 
     /**
-     * In the order of SPEC 5.3: the person, their workspaces, the subscription.
+     * In the order of SPEC 5.3: the person, their workspaces, the subscription. A product comes last.
      *
      * @param  Closure(Subscription): mixed  $change
      */
