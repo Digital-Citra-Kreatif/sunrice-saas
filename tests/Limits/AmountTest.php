@@ -277,7 +277,7 @@ describe('a customer', function () {
 
     it('can take more of it as a bigger plan, and less only for later', function () {
         billing();
-        Subscriptions::start($this->olga->id, product(['exports' => 50], ['name' => 'Mine', 'monthly_price' => 50, 'sort' => -1]), Interval::Month);
+        Subscriptions::start($this->olga->id, product(['exports' => 50], ['name' => 'Mine', 'monthly_price' => 50]), Interval::Month);
         $offers = fn (string $name): array => array_column(collect($this->get('/app/plan')->inertiaProps('products'))->firstWhere('name', $name)['options'], 'what');
         expect([$offers('Studio'), $offers('Basic')])->toBe([['buy'], ['next']]);
     });
