@@ -468,7 +468,7 @@ final class StaffChanges
             }
             $said = fn (int $amount): string => "{$payment->currency} {$amount}";
             $this->log->record('refunded', 'payment', $payment->id, $payment->invoice->number, $reason, [
-                'given back' => [$said($valid['refunded']), $said($payment->refunded_amount)], 'of' => [$said($payment->amount), $said($payment->amount)],
+                'given back' => [$said($valid['refunded']), $said($payment->refunded_amount)], 'of' => [$said($payment->received()), $said($payment->received())],
             ]);
             DB::afterCommit(fn () => rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment, $valid['amount']))));
         }, 3);

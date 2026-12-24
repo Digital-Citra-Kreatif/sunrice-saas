@@ -140,7 +140,8 @@ final class Midtrans
         }
         $answer = MidtransApi::status($payment->reference, $transaction ?? self::gateway($payment)['transaction'] ?? null);
         if (self::note($payment->id, $answer, $isClosed)) {
-            SettlePayment::run($payment->id);
+            // Another answer can be written down before this has the locks: that it was cancelled, or went back.
+            SettlePayment::run($payment->id, if: fn (Payment $now): bool => self::came($now) && $now->check_at !== null);
             Payment::query()->whereKey($payment->id)->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Review])->update(['check_at' => null]);
         }
     }
@@ -167,6 +168,14 @@ final class Midtrans
     public static function came(Payment $payment): bool
     {
         return self::gateway($payment)['came'] ?? false;
+    }
+
+    /** How much came, or null when that can't be said in whole amounts of the payment's own currency. */
+    public static function received(Payment $payment): ?int
+    {
+        $gateway = self::gateway($payment);
+
+        return self::came($payment) && ($gateway['currency'] ?? null) === $payment->currency ? self::whole($gateway['amount'] ?? '') : null;
     }
 
     /** The attempt that runs, or a new one that has no page yet. */
@@ -248,6 +257,9 @@ final class Midtrans
             if (self::came($payment) && ! $came && ! $isTaken) {
                 return false;
             }
+            if (self::came($payment) && $isTaken) {
+                $now = [...$now, ...array_intersect_key($was, ['amount' => 1, 'currency' => 1])]; // What came stays what came.
+            }
             // It was settled, or waits for staff: with `check_at` settling it went wrong, and that is tried again. What went back they should see.
             $isSettled = in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true);
             if ($isSettled || ($payment->status === PaymentStatus::Review && self::came($payment) && $payment->check_at === null)) {
@@ -266,7 +278,7 @@ final class Midtrans
             if ($isDoubted) {
                 self::write($payment, $now, ['status' => PaymentStatus::Review, 'check_at' => now()->addHour()]);
             } elseif ($isGone) {
-                self::write($payment, $now, ['status' => PaymentStatus::Failed, 'check_at' => null]);
+                self::write($payment, [...$now, 'came' => false], ['status' => PaymentStatus::Failed, 'check_at' => null]);
             } elseif ($payment->status === PaymentStatus::Review) {
                 // Refused after the doubt. They could try something else on the page, so that has to be closed.
                 self::write($payment, $now, $isRefused ? ['status' => PaymentStatus::Failed, 'check_at' => $isClosed ? null : now()] : ['check_at' => now()->addHour()]);

@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
@@ -17,6 +20,7 @@ use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Readiness;
+use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 
 /** What Midtrans tells us, and what we do about it. */
@@ -116,6 +120,44 @@ it('gives another amount or currency to a person, and says how much came', funct
     ($this->says)('settlement', $more)->assertOk();
     expect(($this->is)()[0])->toBe(PaymentStatus::Review);
 })->with(['less' => [['gross_amount' => '99999.00']], 'more' => [['gross_amount' => '100001.00']], 'a part of one' => [['gross_amount' => '100000.50']], 'another way to write it' => [['gross_amount' => '1e5']], 'dollars' => [['currency' => 'USD']], 'no currency' => [['currency' => '']]]);
+
+it('gives back what came, and not what was asked', function (array $more, int $came) {
+    ($this->says)('settlement', $more)->assertOk();
+    $rina = staff('Rina', 'saas.payments.refund');
+    $back = fn (int $amount) => app(StaffChanges::class)->refund($rina, $this->payment->refresh(), ['amount' => $amount, 'refunded' => 0, 'reason' => 'Given back in Midtrans', 'confirmed' => []]);
+    expect(Refund::left($this->payment->refresh()))->toBe($came);
+    foreach ([$came - 1, $came + 1] as $other) {
+        expect(fn () => $back($other))->toThrow(ValidationException::class);
+    }
+    $back($came);
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Refunded)->and($this->payment->refunded_amount)->toBe($came)->and(Refund::left($this->payment))->toBe(0);
+})->with([
+    'less' => [['gross_amount' => '99999.00'], 99_999], 'more' => [['gross_amount' => '100001.00'], 100_001],
+    'a part of one' => [['gross_amount' => '100000.50'], 100_000], 'dollars' => [['gross_amount' => '7.00', 'currency' => 'USD'], 100_000], 'nothing' => [['gross_amount' => '0.00'], 100_000],
+]);
+
+it('gives back no more than came of a payment that staff approved as it was', function () {
+    ($this->says)('settlement', ['gross_amount' => '99000.00'])->assertOk();
+    app(StaffChanges::class)->payment(staff('Rina', 'saas.payments.review'), $this->payment->refresh(), true, []);
+    expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true])->and(Refund::left($this->payment))->toBe(99_000);
+
+    // What Midtrans says when a part went back is not what came.
+    ($this->says)('partial_refund', ['gross_amount' => '50000.00'])->assertOk();
+    expect(Refund::left($this->payment->refresh()))->toBe(99_000)->and($this->payment->details['midtrans']['status'])->toBe('partial_refund');
+});
+
+it('gives no plan for money that Midtrans took away a moment before it was settled', function (string $status, PaymentStatus $is, int $left) {
+    $isDone = false;
+    Event::listen(TransactionCommitted::class, function () use ($status, &$isDone): void {
+        if (! $isDone && Midtrans::came($this->payment->refresh())) {
+            $isDone = true;
+            $this->midtrans->is($this->reference, $status);
+            Midtrans::check($this->payment);
+        }
+    });
+    ($this->says)('capture', ['fraud_status' => 'accept'])->assertOk();
+    expect($isDone)->toBeTrue()->and(($this->is)())->toBe([$is, InvoiceStatus::Open, false])->and(Refund::left($this->payment))->toBe($left)->and($this->payment->check_at)->toBeNull()->and(Midtrans::came($this->payment))->toBe($left > 0);
+})->with(['cancelled' => ['cancel', PaymentStatus::Failed, 0], 'given back' => ['refund', PaymentStatus::Review, 100_000], 'charged back' => ['chargeback', PaymentStatus::Review, 100_000]]);
 
 it('gives nothing for money that comes for an invoice that is over, and lets staff give it back', function (Closure $over, InvoiceStatus $status, bool $hasPlan) {
     $over($this);

@@ -107,6 +107,12 @@ final class Payment extends Model
         return $query->whereIn('invoice_id', Invoice::query()->where('user_id', $user)->select('id'));
     }
 
+    /** What there is to give back, in all: Midtrans can have got more or less than was asked. */
+    public function received(): int
+    {
+        return ($this->method === Midtrans::METHOD ? Midtrans::received($this) : null) ?: $this->amount;
+    }
+
     protected static function booted(): void
     {
         self::updating(function (self $payment): void {
@@ -114,7 +120,7 @@ final class Payment extends Model
             $was = $payment->getOriginal('status');
             $payment->isDirty('status') && ($was === PaymentStatus::Refunded || ($was === PaymentStatus::Paid && $payment->status !== PaymentStatus::Refunded)) && throw new LogicException('A paid payment stays that, or goes back.');
             $was = $payment->getOriginal('refunded_amount');
-            ($payment->refunded_amount < $was || $payment->refunded_amount > $payment->amount) && throw new LogicException('What went back is no more than what was paid, and never less than before.');
+            ($payment->refunded_amount < $was || $payment->refunded_amount > $payment->received()) && throw new LogicException('What went back is no more than what was paid, and never less than before.');
             // Whoever ends an attempt ends its page at Midtrans too, once that is saved. Without `check_at` there is none.
             if ($payment->method === Midtrans::METHOD && $payment->isDirty('status') && $payment->status === PaymentStatus::Failed && $payment->check_at !== null) {
                 $payment->check_at = now()->toImmutable();
