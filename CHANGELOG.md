@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-24)
+
+To update from 0.1: `composer require sunrice/saas:^0.2 -W`, then `php artisan migrate`.
 
 **Before you update, look in your app for two names that this version takes:**
 
