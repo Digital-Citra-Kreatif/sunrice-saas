@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -11,7 +12,9 @@ use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
@@ -106,13 +109,32 @@ function raceBilling(array $values = []): void
 
 function billed(array $values): BillingSettings
 {
-    return (new BillingSettings)->fill(['billing' => true, 'sellerName' => 'PT Contoh Jaya', 'sellerAddress' => "Jalan Melati 5\nJakarta 10110", 'sellerTaxNumber' => '01.234.567.8-901.000', 'sellerEmail' => 'billing@example.com', ...$values]);
+    return (new BillingSettings)->fill(['billing' => true, 'sellerName' => 'PT Contoh Jaya', 'sellerAddress' => "Jalan Melati 5\nJakarta 10110", 'sellerTaxNumber' => '01.234.567.8-901.000', 'sellerEmail' => 'billing@example.com',
+        'bankTransfer' => true, 'bankName' => 'Bank Contoh', 'bankNumber' => '000-111-222', 'bankHolder' => 'PT Contoh Jaya', ...$values]);
 }
 
 /** An invoice for a month of a plan with this price. */
 function invoice(User $user, int $price = 100_000, array $customer = []): Invoice
 {
     return Invoices::issue($user->id, product(['sites' => 5], ['monthly_price' => $price])->id, Interval::Month, $customer);
+}
+
+/** A picture as a phone sends it, with what somebody could hide in one. */
+function picture(string $name = 'proof.jpg', int $width = 60): UploadedFile
+{
+    ob_start();
+    imagejpeg(imagecreatetruecolor($width, 80));
+
+    return UploadedFile::fake()->createWithContent($name, ob_get_clean().'<?php secret');
+}
+
+/** An invoice that waits for its payment, and with a file one that somebody has to look at. */
+function payment(User $user, int $price = 100_000, ?UploadedFile $proof = null): Payment
+{
+    $payment = Transfers::begin($invoice = invoice($user, $price));
+    $proof === null || Transfers::submit($invoice, $proof);
+
+    return $payment->refresh();
 }
 
 /** What staff decide for one person. */

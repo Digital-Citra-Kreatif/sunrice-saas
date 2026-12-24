@@ -8,8 +8,11 @@ import Home from './pages/Home';
 import InvoicesIndex from './pages/Invoices/Index';
 import Invitation from './pages/Invitation';
 import MyInvoicesIndex from './pages/MyInvoices/Index';
+import MyInvoicesShow from './pages/MyInvoices/Show';
 import MyWorkspacesIndex from './pages/MyWorkspaces/Index';
 import MyWorkspacesShow from './pages/MyWorkspaces/Show';
+import PaymentsIndex from './pages/Payments/Index';
+import PaymentsShow from './pages/Payments/Show';
 import Plan from './pages/Plan';
 import PlanRules from './pages/PlanRules';
 import ProductsEdit from './pages/Products/Edit';
@@ -27,6 +30,8 @@ definePlugin({
         'Saas/Workspaces/Index': WorkspacesIndex,
         'Saas/Workspaces/Show': WorkspacesShow,
         'Saas/Invoices/Index': InvoicesIndex,
+        'Saas/Payments/Index': PaymentsIndex,
+        'Saas/Payments/Show': PaymentsShow,
         'Saas/Access': Access,
         'Saas/PlanRules': PlanRules,
         'Saas/Billing': Billing,
@@ -37,6 +42,7 @@ definePlugin({
         'Saas/MyWorkspaces/Show': MyWorkspacesShow,
         'Saas/Plan': Plan,
         'Saas/MyInvoices/Index': MyInvoicesIndex,
+        'Saas/MyInvoices/Show': MyInvoicesShow,
         'Saas/Usage': Usage,
         'Saas/Invitation': Invitation,
     },

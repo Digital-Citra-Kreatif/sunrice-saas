@@ -10,6 +10,7 @@ use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceNumber;
 use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
 use Sunrice\Saas\Plans\PlanSettings;
 
@@ -20,7 +21,7 @@ use Sunrice\Saas\Plans\PlanSettings;
  */
 final class BillingForm
 {
-    private const SELLER = ['sellerName', 'sellerAddress', 'sellerTaxNumber', 'sellerEmail'];
+    private const TEXTS = ['sellerName', 'sellerAddress', 'sellerTaxNumber', 'sellerEmail', 'bankName', 'bankNumber', 'bankHolder', 'bankInstructions'];
 
     /** @return array<string, mixed> */
     public static function props(): array
@@ -32,11 +33,14 @@ final class BillingForm
             'values' => [
                 'billing' => $settings->billing,
                 'sellerName' => $settings->sellerName, 'sellerAddress' => $settings->sellerAddress, 'sellerTaxNumber' => $settings->sellerTaxNumber, 'sellerEmail' => $settings->sellerEmail,
+                'bankTransfer' => $settings->bankTransfer,
+                'bankName' => $settings->bankName, 'bankNumber' => $settings->bankNumber, 'bankHolder' => $settings->bankHolder, 'bankInstructions' => $settings->bankInstructions,
                 'taxRate' => Tax::percent($settings->taxRate), 'taxIncluded' => $settings->taxIncluded,
                 'numberFormat' => $settings->numberFormat, 'numberDigits' => $settings->numberDigits, 'numberYearly' => $settings->numberYearly,
             ],
             'plans' => app(PlanSettings::class)->plans,
             'open' => Invoice::query()->where('status', InvoiceStatus::Open)->count(),
+            'waiting' => Payment::query()->waiting()->count(),
         ];
     }
 
@@ -47,22 +51,29 @@ final class BillingForm
      */
     public static function fill(array $input): BillingSettings
     {
-        // Every invoice names the seller.
+        // Every invoice names the seller, and who pays has to know where to.
         $needed = ['required_if:billing,true', 'nullable', 'string'];
-        /** @var array{billing: bool, sellerName: string|null, sellerAddress: string|null, sellerTaxNumber: string|null, sellerEmail: string|null, taxRate: string, taxIncluded: bool} $valid */
+        $bank = ['required_if:bankTransfer,true', 'nullable', 'string'];
+        /** @var array{billing: bool, sellerName: string|null, sellerAddress: string|null, sellerTaxNumber: string|null, sellerEmail: string|null, bankTransfer: bool, bankName: string|null, bankNumber: string|null, bankHolder: string|null, bankInstructions: string|null, taxRate: string, taxIncluded: bool} $valid */
         $valid = Validator::validate($input, [
             'billing' => ['required', 'boolean:strict'],
             'sellerName' => [...$needed, 'max:100'], 'sellerAddress' => [...$needed, 'max:500'], 'sellerTaxNumber' => [...$needed, 'max:50'], 'sellerEmail' => [...$needed, 'max:255', 'email'],
+            'bankTransfer' => ['required', 'boolean:strict'],
+            'bankName' => [...$bank, 'max:100'], 'bankNumber' => [...$bank, 'max:50'], 'bankHolder' => [...$bank, 'max:100'], 'bankInstructions' => ['nullable', 'string', 'max:500'],
             'taxRate' => ['required', 'string', 'regex:/\A(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)\z/'], 'taxIncluded' => ['required', 'boolean:strict'],
         ], [
             'required_if' => __('Billing needs this: it is on every invoice.'),
+            'bankName.required_if' => __('Customers need this to pay.'), 'bankNumber.required_if' => __('Customers need this to pay.'), 'bankHolder.required_if' => __('Customers need this to pay.'),
             'taxRate.regex' => __('A percentage from 0 to 100, with no more than two decimals.'),
-        ], ['sellerName' => __('name'), 'sellerAddress' => __('address'), 'sellerTaxNumber' => __('tax number'), 'sellerEmail' => __('email address'), 'taxRate' => __('tax rate')]);
+        ], ['sellerName' => __('name'), 'sellerAddress' => __('address'), 'sellerTaxNumber' => __('tax number'), 'sellerEmail' => __('email address'), 'bankName' => __('bank'), 'bankNumber' => __('account number'), 'bankHolder' => __('account holder'), 'bankInstructions' => __('instructions'), 'taxRate' => __('tax rate')]);
         if ($valid['billing'] && ! app(PlanSettings::class)->plans) {
             throw ValidationException::withMessages(['billing' => __('Turn on plans first, under Settings → Plan rules: an invoice is for a plan.')]);
         }
+        if ($valid['billing'] && ! $valid['bankTransfer']) {
+            throw ValidationException::withMessages(['bankTransfer' => __('Billing needs a way to pay. Turn on bank transfer, or turn off billing.')]);
+        }
 
-        foreach (self::SELLER as $key) {
+        foreach (self::TEXTS as $key) {
             $valid[$key] = trim($valid[$key] ?? '');
         }
         [$whole, $part] = [...explode('.', $valid['taxRate']), ''];
@@ -98,6 +109,8 @@ final class BillingForm
         $said = fn (BillingSettings $settings): array => array_map(fn (string $value): string => $value === '' ? 'none' : $value, [
             'billing' => $settings->billing ? 'on' : 'off',
             'seller' => $settings->sellerName, 'address' => $settings->sellerAddress, 'tax number' => $settings->sellerTaxNumber, 'email address' => $settings->sellerEmail,
+            'bank transfer' => $settings->bankTransfer ? 'on' : 'off',
+            'bank' => $settings->bankName, 'account number' => $settings->bankNumber, 'account holder' => $settings->bankHolder, 'instructions' => $settings->bankInstructions,
             'tax' => Tax::percent($settings->taxRate).'%, '.($settings->taxIncluded ? 'included' : 'added'),
             'invoice number' => "{$settings->numberFormat}, {$settings->numberDigits} digits, ".($settings->numberYearly ? 'again from 1 each year' : 'never again from 1'),
         ]);

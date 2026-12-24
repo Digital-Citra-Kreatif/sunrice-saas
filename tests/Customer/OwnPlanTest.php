@@ -147,7 +147,7 @@ describe('the page', function () {
             ->where('has', [['label' => 'Workspaces', 'feature' => false, 'value' => 3], ['label' => 'Sites', 'feature' => false, 'value' => 1]])
             ->where('products.1', [
                 'id' => $this->studio->id, 'name' => 'Studio', 'description' => null, 'currency' => $this->studio->refresh()->currency, 'trialDays' => 14,
-                'prices' => [['interval' => 'month', 'price' => 100], ['interval' => 'year', 'price' => 1000]],
+                'prices' => [['interval' => 'month', 'price' => 100, 'total' => 100], ['interval' => 'year', 'price' => 1000, 'total' => 1000]],
                 'includes' => [['label' => 'Workspaces', 'feature' => false, 'value' => 3], ['label' => 'Sites', 'feature' => false, 'value' => 3]],
                 'options' => [['what' => 'trial', 'interval' => 'month']],
             ])->where('may', ['cancel' => false, 'keep' => false])->where('impersonating', false));

@@ -12,8 +12,10 @@ use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
+use Sunrice\Saas\Readiness;
 
 /**
  * Nobody who owns a workspace is deleted, or it would be nobody's, and
@@ -58,6 +60,7 @@ final class OwnerStays
         $why === null || throw new ActionFailed($why);
         if ($event->user instanceof Model && Schema::hasTable('saas_subscriptions')) {
             Subscriptions::end($event->user->getKey()); // Nobody is left to use it, or to pay.
+            Readiness::hasInvoices() && Transfers::forget($event->user->getKey());
         }
     }
 

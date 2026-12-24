@@ -13,10 +13,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use JsonSerializable;
@@ -27,6 +30,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Plans\Interval;
@@ -195,8 +199,9 @@ final class Isolation
      * - a count or an id of another workspace, in the answer of what writes
      * - of what the owner of a workspace may have, whether a feature is on or
      *   off, how many they have in use, and when their plan ends. The name of
-     *   their plan, their limits, and the number, amount and billing details
-     *   of their invoice are searched for in every answer to others
+     *   their plan, their limits, the number, amount and billing details of
+     *   their invoice, and the proof of their payment are searched for in
+     *   every answer to others
      * - what is in $covered, and that is every resource that is no entity,
      *   with its tools and links
      * - a route of the app that isn't in the panel, such as a download
@@ -251,6 +256,10 @@ final class Isolation
         Date::setTestNow($clock ?? Date::now()); // An answer with the time in it is the same when it is asked again.
         // An app with plans or billing off has routes for them that answer nobody. With them on they have to be right too.
         app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true, 'trials' => true]));
+        // What is uploaded is no row that is rolled back.
+        $disk = config()->string('sunrice-saas.proofs.disk');
+        $files = Storage::disk($disk);
+        Storage::set($disk, Storage::build(['driver' => 'local', 'root' => $folder = storage_path('framework/testing/'.Str::random())]));
         DB::beginTransaction();
         try {
             $ours = $this->quietly(fn (): array => $this->workspace('ours'));
@@ -268,6 +277,8 @@ final class Isolation
             $this->panel?->assert($actors, $ours, $theirs, fn (): array => $this->quietly(fn (): array => $this->workspace('more')), $this->only);
         } finally {
             DB::rollBack();
+            Storage::set($disk, $files);
+            File::deleteDirectory($folder);
             $this->stored = [];
             Date::setTestNow($clock);
             app()->forgetInstance(PlanSettings::class);
@@ -300,7 +311,8 @@ final class Isolation
      * it has that: LIVE, OFF and TRASHED. "gone" are ids that
      * existed and don't any more. "tokens" are of an invitation for an address
      * that nobody here has. "limit" is what the owner may have of everything,
-     * and what they have to pay. "invoice" is its id, null without its table.
+     * and what they have to pay. "invoice" is its id, null without its table. A
+     * proof was sent for it, a PDF with the marker in it.
      *
      * @return array{marker: string, limit: int, invoice: int|null, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
      */
@@ -355,10 +367,13 @@ final class Isolation
     private function invoice(Model $owner, Product $plan, string $marker, int $amount): int
     {
         app()->instance(BillingSettings::class, (new BillingSettings)->fill([
-            'billing' => true, 'taxRate' => 0, 'numberFormat' => "billing-{$marker}-{number}", 'sellerName' => 'Isolation', 'sellerAddress' => 'Isolation', 'sellerTaxNumber' => '0', 'sellerEmail' => 'isolation@example.com',
+            'billing' => true, 'bankTransfer' => true, 'bankName' => 'Isolation', 'bankNumber' => '0', 'bankHolder' => 'Isolation', 'taxRate' => 0, 'numberFormat' => "billing-{$marker}-{number}", 'sellerName' => 'Isolation', 'sellerAddress' => 'Isolation', 'sellerTaxNumber' => '0', 'sellerEmail' => 'isolation@example.com',
         ]));
         $plan->forceFill(['monthly_price' => $amount])->save();
         $invoice = Invoices::issue($owner->getKey(), $plan->id, Interval::Month, ['name' => "billing-{$marker}", 'address' => "billing-{$marker}", 'tax_number' => "billing-{$marker}"]);
+        Transfers::begin($invoice);
+        Transfers::submit($invoice, UploadedFile::fake()->createWithContent('proof.pdf', "%PDF-1.4\nbilling-{$marker}"));
+        app(BillingSettings::class)->numberFormat = 'ISOLATION-{number}'; // For what the others make.
         $plan->forceFill(['monthly_price' => null])->save(); // With a price everybody would see it for sale.
 
         return $invoice->id;
@@ -602,7 +617,8 @@ final class Isolation
         $queries = [DB::table('saas_workspaces')->whereIn('id', $ids)->orderBy('id'), DB::table('saas_members')->whereIn('workspace_id', $ids)->orderBy('id'),
             DB::table('saas_subscriptions')->whereIn('user_id', $owners)->orderBy('id')];
         if (Readiness::hasInvoices()) {
-            $queries[] = DB::table('saas_invoices')->whereIn('user_id', $owners->clone())->orderBy('id');
+            $invoices = DB::table('saas_invoices')->whereIn('user_id', $owners->clone())->orderBy('id');
+            array_push($queries, $invoices, DB::table('saas_payments')->whereIn('invoice_id', $invoices->clone()->reorder()->select('id'))->orderBy('id'));
         }
         foreach (Saas::entities() as $entity) {
             $model = new $entity->model;

@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\AssertionFailedError;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\Activation;
@@ -134,6 +135,12 @@ it('catches a planted leak', function (Closure $plant, string $message) {
         ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->pluck('customer')->map(fn (string $customer): mixed => json_decode($customer)->address)), 'shows an invoice or the billing details of the owner'],
     'what the owner pays' => [fn (Isolation $i) => $i->read('invoices', fn (?User $user) => DB::table('saas_invoices')
         ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->pluck('total')), 'or what they pay'],
+    'the proof of a payment of the owner' => [fn (Isolation $i) => $i->read('proofs', fn (?User $user) => DB::table('saas_payments')->whereIn('invoice_id', DB::table('saas_invoices')
+        ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->select('id'))->pluck('proof_path')->map(fn (string $path): ?string => Storage::disk('local')->get($path))), 'shows an invoice or the billing details of the owner'],
+    'an action that takes the proof of the owner away' => [fn (Isolation $i) => $i->action('rename', Ability::Rename, function (?User $user, Workspace $w) {
+        DB::table('saas_payments')->whereIn('invoice_id', DB::table('saas_invoices')->where('user_id', $w->owner_id)->select('id'))->update(['proof_path' => null]);
+        throw (new ModelNotFoundException)->setModel(Workspace::class, [$w->id]);
+    }), 'changes a workspace they don\'t belong to'],
     'an action that voids the invoice of the owner' => [fn (Isolation $i) => $i->action('rename', Ability::Rename, function (?User $user, Workspace $w) {
         DB::table('saas_invoices')->where('user_id', $w->owner_id)->update(['status' => 'void']);
         throw (new ModelNotFoundException)->setModel(Workspace::class, [$w->id]);

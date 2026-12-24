@@ -6,28 +6,40 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
 
 **Before you update, look in your app for names that this version takes:**
 
-- The address `invoices` in the customer panel, with the names of its routes. Has your own page or resource that address?
+- The address `invoices` in the customer panel, with everything under it and the names of its routes. Has your own page or resource that address?
   Put the new page elsewhere with `protected ?string $invoicesPage = 'my-invoices'` in your panel provider, or leave it out
   with `null`.
-- The address `saas/invoices` in the staff panel, and the key `billing` of a settings page there. If a page of yours has
+- The addresses `saas/invoices` and `saas/payments` in the staff panel, and the key `billing` of a settings page there. If a page of yours has
   one of these, rename it.
-- The permissions `saas.invoices.view` and `saas.settings.billing`, and the settings key `saas_billing`.
+- The permissions `saas.invoices.view`, `saas.payments.view`, `saas.payments.review` and `saas.settings.billing`, and the
+  settings key `saas_billing`.
 
 - **Invoices.** Each has a number, the plan, the amounts, and copies of the customer and the seller as they were at that
   moment. Changing a plan, a customer or your own details changes no invoice that was issued. Numbers have no gaps and no
-  duplicates, also when many are made at once. Nothing makes an invoice yet: that comes with bank transfer.
+  duplicates, also when many are made at once.
 - Staff have a page **Billing** in Settings: billing on or off, who sells, tax, and the format of the number, by default
   `INV/2026/0001`. Whoever saves it needs `saas.settings.billing` and gives a reason. **Billing is off until staff turn it on**,
-  which needs plans on and all details of the seller. Tax is 0% until you set it, added to the price or in it.
-- Staff with `saas.invoices.view` see all invoices, find one by number or person, and print it. Nobody has these two
-  permissions yet but super admins: give them under Roles.
+  which needs plans on, all details of the seller, and a bank account. Tax is 0% until you set it, added to the price or in it.
+- Staff with `saas.invoices.view` see all invoices, find one by number or person, and print it. Nobody has the
+  new permissions yet but super admins: give them under Roles.
 - Customers have a page **Invoices** in their panel while billing is on, and for as long as they have one. It is about the
   person themselves: nobody else in their workspaces finds an invoice, admins included.
 - An invoice prints on A4, or as a PDF from the browser, in English and Indonesian.
+- **Bank transfer.** Customers buy a plan on the page of their plan: they get an invoice with the account and the exact amount,
+  send a proof (JPG, PNG, WebP or PDF), and read what happens next. The plan starts when staff approve. This is offered to who
+  has no plan, a trial, a free plan, or is in grace. Who still has days they paid for can't buy yet: a renewal and an upgrade
+  come later. With billing or bank transfer off, the page says whom to ask, as it did.
+- Staff have a page **Payments**, with what waits on top: approve, or reject with a note. `saas.payments.view` shows them and
+  their proofs, `saas.payments.review` decides, and nobody decides about their own. The dashboard says how many wait. The
+  customer gets one mail. Grace doesn't end while a proof waits.
+- Proofs are on the disk `local`: `proofs` in `config/sunrice-saas.php` names another one, and the largest size (5 MB). A
+  public disk is refused. **Look whether PHP takes files of that size** (`upload_max_filesize`, `post_max_size`).
+- Your app can listen for `Sunrice\Saas\Billing\InvoicePaid`: once for each invoice, after everything is saved.
 - Plans can't be turned off while billing is on. Someone who has an invoice can't be deleted. Their account can be locked.
-- Run `php artisan migrate`: it makes two empty tables, `saas_invoices` and `saas_sequences`. Until it has run, everything of
+- Run `php artisan migrate`: it makes three empty tables, `saas_invoices`, `saas_sequences` and `saas_payments`, and adds a
+  column to `saas_subscriptions`. Until it has run, everything of
   0.2 goes on as it was, and the new pages are not there.
-- `Isolation` gives the owner an invoice, and looks for its number, the billing details and the amount in what others see.
+- `Isolation` gives the owner an invoice, and looks for its number, the billing details, the amount and the proof in what others see.
   Your own test needs no change for that.
 
 ## 0.2.0 (2026-12-24)

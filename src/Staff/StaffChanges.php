@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,12 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceNumber;
+use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\PaymentStatus;
+use Sunrice\Saas\Billing\ProofFiles;
+use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -30,6 +36,7 @@ use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Limits\ReconcileOwners;
+use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Product;
@@ -352,6 +359,49 @@ final class StaffChanges
 
             return [$new, BillingForm::changes($now, $new), null];
         });
+    }
+
+    /**
+     * Says whether the money of a payment has come. The customer reads the
+     * note. Approved, it is settled, and they have what the invoice is for.
+     *
+     * @param  array<mixed>  $input  note
+     */
+    public function payment(?Authenticatable $staff, Payment $seen, bool $approve, array $input): void
+    {
+        StaffPermission::ReviewPayments->require($staff);
+        $customer = $seen->invoice->user_id;
+        $this->requireOther($staff, $customer, __('You can\'t decide about your own payment. Ask a colleague.'));
+        /** @var array{note?: string|null} $valid */
+        $valid = Validator::validate($input, ['note' => $approve ? ['nullable', 'string', 'max:500'] : ['required', 'string', 'max:500', 'regex:/[\pL\pN]/u']], [
+            'note.required' => __('Say what is wrong. The customer reads it.'), 'note.regex' => __('Say what is wrong. The customer reads it.'),
+        ], ['note' => __('note')]);
+        $note = trim($valid['note'] ?? '');
+
+        DB::transaction(function () use ($staff, $seen, $customer, $approve, $note): void {
+            $this->lock([$customer, Access::id($staff)])->contains($customer) || throw (new ModelNotFoundException)->setModel($seen::class);
+            $refuse = fn () => throw ValidationException::withMessages(['note' => __('A colleague decided this meanwhile. Load the page again.')]);
+            // Whoever changes one has the person locked first, so this is how it stays.
+            Payment::query()->whereKey($seen->id)->value('status') === PaymentStatus::Review || $refuse();
+            $decide = fn (Payment $payment): Payment => $payment->forceFill([
+                'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
+            ]);
+            if ($approve) {
+                SettlePayment::run($seen->id, $decide) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Reject the payment, and give the money back.')]);
+            } else {
+                Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
+                $payment = $decide(Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail());
+                $proof = $payment->proof_path;
+                $payment->forceFill(['status' => PaymentStatus::Failed, 'proof_path' => null])->save();
+                DB::afterCommit(function () use ($proof, $payment, $customer): void {
+                    ProofFiles::delete($proof);
+                    rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment)));
+                });
+            }
+            $this->log->record($approve ? 'approved' : 'rejected', 'payment', $seen->id, $seen->invoice->number, $note === '' ? 'The money is there.' : $note, [ // What they said yes to.
+                'status' => ['to review', $approve ? 'paid' : 'rejected'],
+            ]);
+        }, 3);
     }
 
     /**

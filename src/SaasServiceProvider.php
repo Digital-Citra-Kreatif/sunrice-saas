@@ -28,7 +28,7 @@ final class SaasServiceProvider extends ServiceProvider
         $this->app->singleton(Saas::class);
         // Made last, so the tables are there too.
         $this->app->scoped(Readiness::PLANS, fn (): bool => Schema::hasColumn('saas_overrides', 'paused_at'));
-        $this->app->scoped(Readiness::INVOICES, fn (): bool => Schema::hasTable('saas_invoices'));
+        $this->app->scoped(Readiness::INVOICES, fn (): bool => Schema::hasColumn('saas_subscriptions', 'invoice_id'));
         $this->app->booting($this->guardAccounts(...));
     }
 

@@ -313,7 +313,7 @@ final class PanelIsolation
         try {
             [$free, $paid] = array_map(fn (int $price): Product => Product::query()->forceCreate(['name' => 'Isolation', 'monthly_price' => $price, 'trial_days' => $price, 'includes' => []]), [0, 1]);
             foreach (OwnPlan::ACTIONS as $what) {
-                $form = ['product' => ($what === 'trial' ? $paid : $free)->id, 'interval' => Interval::Month->value];
+                $form = ['product' => (in_array($what, ['trial', 'buy'], true) ? $paid : $free)->id, 'interval' => Interval::Month->value];
                 $impact = fn (array $more): array => $this->post($user, 'POST', $this->url('plan.impact', ['what' => $what]), [...$form, ...$more], $ours['workspace']);
                 $own = $impact([]);
                 foreach ([$ours['workspace'], $theirs['workspace']] as $workspace) {
@@ -345,17 +345,21 @@ final class PanelIsolation
      */
     private function assertInvoices(string $who, ?Authenticatable $user, array $ours, array $theirs, Closure $assertUnseen): void
     {
-        $open = fn (int $id): array => $this->attempt($user, ['method' => 'GET', 'url' => fn (int|string $id): string => $this->url('invoices.print', ['invoice' => $id]), 'data' => fn (): array => []], $id, []);
-        $missing = $open(0);
-        foreach ([$ours, $theirs] as $side) {
-            $answer = $open((int) $side['invoice']);
-            if ($user instanceof Model && $side['workspace']->owner_id === $user->getKey()) {
-                Assert::assertStringContainsString("billing-{$side['marker']}", $answer['text'], "The invoice of {$who} isn't shown to them.");
+        foreach (['invoices.show' => 'GET', 'invoices.print' => 'GET', 'invoices.proof' => 'GET', 'invoices.send' => 'POST'] as $route => $method) {
+            $open = fn (int $id, Workspace ...$watched): array => $this->attempt($user, ['method' => $method, 'url' => fn (int|string $id): string => $this->url($route, ['invoice' => $id]), 'data' => fn (): array => []], $id, array_values($watched));
+            $missing = $open(0);
+            foreach ([$ours, $theirs] as $side) {
+                $answer = $open((int) $side['invoice'], $side['workspace']);
+                if ($user instanceof Model && $side['workspace']->owner_id === $user->getKey()) {
+                    $method === 'GET' && Assert::assertStringContainsString("billing-{$side['marker']}", $answer['text'], "\"{$route}\" of {$who} isn't shown to them.");
 
-                continue;
+                    continue;
+                }
+                $is = "\"{$route}\" of someone else, asked by {$who},";
+                Assert::assertFalse($answer['changed'], "{$is} changes something.");
+                $assertUnseen($is, $answer['text']);
+                $this->assertSameAnswer($missing, $answer, "{$is} is answered differently than one that doesn't exist.");
             }
-            $assertUnseen("An invoice of someone else, opened by {$who}", $answer['text']);
-            $this->assertSameAnswer($missing, $answer, "An invoice of someone else, opened by {$who}, is answered differently than one that doesn't exist.");
         }
     }
 
@@ -546,7 +550,9 @@ final class PanelIsolation
             $this->url('plan.change', ['what' => 'start']); // assertPlans()
             $this->url('plan.impact', ['what' => 'start']);
         }
-        $this->hasInvoices() && $this->url('invoices.print', ['invoice' => 0]); // assertInvoices()
+        if ($this->hasInvoices()) {
+            array_map(fn (string $route): string => $this->url($route, ['invoice' => 0]), ['invoices.show', 'invoices.print', 'invoices.proof', 'invoices.send']); // assertInvoices()
+        }
         $asks = [
             $this->ask('workspaces.show', 'GET', 'workspaces', Ability::View),
             $this->ask('workspaces.update', 'PUT', 'workspaces', Ability::Rename, ['name' => 'Another name']),

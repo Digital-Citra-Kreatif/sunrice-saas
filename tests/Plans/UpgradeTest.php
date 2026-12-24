@@ -86,7 +86,7 @@ it('leaves everybody what they had in 0.1', function () {
     expect(site('One more', $place('More'))->refresh()->isActive())->toBeTrue()
         ->and(fn () => site('One too many', $place('Until last year')))->toThrow(LimitReached::class);
     DB::rollBack();
-    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions|invoices|sequences)"|"paused_at"/', $sql) === 1);
+    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions|invoices|sequences|payments)"|"paused_at"/', $sql) === 1);
     $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'pragma_table'));
     expect($new)->toBe([])->and($looked)->toHaveCount(1)->and($rows())->toBe($before);
 
@@ -117,7 +117,7 @@ it('answers as 0.2 did until it has migrated, and then too', function () {
     $studio = product(['sites' => 3], ['monthly_price' => 100, 'trial_days' => 14]);
     $basic = product([], ['name' => 'Basic', 'monthly_price' => 0]);
     $bakery = workspaces()->create($olga, 'Bakery');
-    $all = ['saas.customers.view', 'saas.customers.plan', 'saas.workspaces.view', 'saas.products.view', 'saas.products.create', 'saas.products.update', 'saas.settings.access', 'saas.settings.plans', 'saas.settings.billing', 'saas.invoices.view', 'sunrice.users.view', 'sunrice.users.delete'];
+    $all = ['saas.customers.view', 'saas.customers.plan', 'saas.workspaces.view', 'saas.products.view', 'saas.products.create', 'saas.products.update', 'saas.settings.access', 'saas.settings.plans', 'saas.settings.billing', 'saas.invoices.view', 'saas.payments.view', 'saas.payments.review', 'sunrice.users.view', 'sunrice.users.delete'];
     $rina = staff('Rina', ...$all);
     // Whoever had these pages open, or had them cached, finds them too.
     $assertAll = function () use ($olga, $rina, $bakery, $studio, $basic): void {
@@ -141,19 +141,21 @@ it('answers as 0.2 did until it has migrated, and then too', function () {
     $menu = fn (): array => array_column(array_merge(...array_column($this->get('/admin')->viewData('page')['props']['navigation'], 'items')), 'label');
 
     $assertAll();
-    expect($menu())->toContain('Customers')->not->toContain('Invoices');
-    foreach (['/admin/saas/invoices', '/admin/saas/invoices/1/print', '/admin/settings/billing'] as $page) {
+    expect($menu())->toContain('Customers')->not->toContain('Invoices')->not->toContain('Payments');
+    foreach (['/admin/saas/invoices', '/admin/saas/invoices/1/print', '/admin/saas/payments', '/admin/saas/payments/1', '/admin/saas/payments/1/proof', '/admin/settings/billing'] as $page) {
         $this->get($page)->assertNotFound();
     }
-    $this->actingAs($olga, 'account')->get('/app/invoices')->assertNotFound();
-    $this->artisan('saas:on')->expectsOutputToContain('Missing in the database: saas_sequences, saas_invoices')->assertFailed();
+    foreach (['', '/1', '/1/print', '/1/proof'] as $page) {
+        $this->actingAs($olga, 'account')->get("/app/invoices{$page}")->assertNotFound();
+    }
+    $this->artisan('saas:on')->expectsOutputToContain('Missing in the database: saas_sequences, saas_invoices, saas_payments, saas_subscriptions.invoice_id')->assertFailed();
 
     $this->artisan('migrate')->assertSuccessful();
     app(SettingsStore::class)->forget();
     app()->forgetScopedInstances();
     $assertAll();
-    expect($menu())->toContain('Invoices')->and(DB::table('saas_invoices')->count() + DB::table('saas_sequences')->count())->toBe(0);
-    foreach (['/admin/saas/invoices', '/admin/settings/billing'] as $page) {
+    expect($menu())->toContain('Invoices')->toContain('Payments')->and(DB::table('saas_invoices')->count() + DB::table('saas_payments')->count() + DB::table('saas_sequences')->count())->toBe(0);
+    foreach (['/admin/saas/invoices', '/admin/saas/payments', '/admin/settings/billing'] as $page) {
         $this->get($page)->assertOk();
     }
 });

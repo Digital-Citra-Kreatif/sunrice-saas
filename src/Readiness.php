@@ -25,7 +25,7 @@ final class Readiness
         return app(self::PLANS) === true;
     }
 
-    /** The same for the tables of invoices. Until they are there nobody can have one, and all the rest works. */
+    /** The same for invoices and payments. Until their tables are there nobody can have one, and all the rest works. */
     public const INVOICES = 'sunrice-saas.has-invoices';
 
     public static function hasInvoices(): bool
@@ -45,7 +45,10 @@ final class Readiness
     /** @return list<string> all that `migrate` has yet to make: for the commands, which ask for everything */
     public static function toMigrate(): array
     {
-        return [...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices'], fn (string $table): bool => ! Schema::hasTable($table)))];
+        return [
+            ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments'], fn (string $table): bool => ! Schema::hasTable($table))),
+            ...(Schema::hasTable('saas_subscriptions') && ! Schema::hasColumn('saas_subscriptions', 'invoice_id') ? ['saas_subscriptions.invoice_id'] : []),
+        ];
     }
 
     /** @return list<string> the tables and columns without which there are no customers and no pages about them */

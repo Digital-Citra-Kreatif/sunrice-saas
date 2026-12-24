@@ -4,15 +4,22 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Http\Customer;
 
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as Page;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Paper;
+use Sunrice\Saas\Billing\ProofFiles;
+use Sunrice\Saas\Billing\Transfers;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Http\Listing;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The invoices of who is signed in. One of somebody else isn't there, whoever asks.
@@ -31,10 +38,53 @@ final class InvoicesController
         ]);
     }
 
+    /** What there is to pay and how, or what came of it. */
+    public function show(Request $request, Impersonation $impersonation, int $invoice): Response
+    {
+        $invoice = $this->own($request, $invoice);
+        $last = Transfers::last($invoice);
+
+        return Inertia::render('Saas/MyInvoices/Show', [
+            'invoice' => [...Paper::row($invoice), 'start' => $invoice->period_start === null ? null : Calendar::day($invoice->period_start), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end)],
+            'list' => dirname($request->url()),
+            'payment' => $last === null ? null : [
+                'status' => $last->status->value, 'account' => $last->details['account'] ?? null, 'message' => $last->details['message'] ?? '',
+                'day' => Calendar::day($last->updated_at ?? now()), 'hasProof' => $last->proof_path !== null,
+            ],
+            'takesProof' => Transfers::takesProof($invoice, $last),
+            'maxKilobytes' => ProofFiles::kilobytes(),
+            'ask' => $invoice->seller['email'],
+            'impersonating' => $impersonation->active(),
+        ]);
+    }
+
+    /** Their proof that they paid it. Nothing in the request says how much, or of which plan. */
+    public function send(Request $request, Impersonation $impersonation, int $invoice): RedirectResponse
+    {
+        $invoice = $this->own($request, $invoice);
+        $impersonation->active() && throw ValidationException::withMessages(['proof' => __('You are using the panel as someone else, so you can only look.')]);
+        Transfers::submit($invoice, $request->file('proof'));
+
+        return back()->with('success', __('We have your proof. You get a mail when we have looked at it.'));
+    }
+
+    public function proof(Request $request, int $invoice): StreamedResponse
+    {
+        $last = Transfers::last($this->own($request, $invoice));
+        abort_if($last === null, 404);
+
+        return ProofFiles::send($last);
+    }
+
     public function print(Request $request, int $invoice): Page
+    {
+        return Paper::of($this->own($request, $invoice));
+    }
+
+    private function own(Request $request, int $invoice): Invoice
     {
         abort_unless(OwnInvoices::isOpen($request->user()), 404);
 
-        return Paper::of(OwnInvoices::of($request->user())->findOrFail($invoice));
+        return OwnInvoices::of($request->user())->findOrFail($invoice);
     }
 }

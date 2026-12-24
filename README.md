@@ -2,7 +2,7 @@
 
 Workspaces for SaaS products built on Sunrice: customers with their own panel, the people they invite, limits on what they may have, and the staff screens to look after it.
 
-**Status: 0.2 has workspaces, limits and plans.** Staff give paid plans by hand. Invoices are on the way: see the changelog. Payments are not in it yet.
+**Status: 0.2 has workspaces, limits and plans.** Staff give paid plans by hand. Invoices and paying by bank transfer are on the way: see the changelog.
 
 - [SPEC.md](SPEC.md): what it does and why. Page one is a plain summary; the last section lists the decisions.
 - [PLAN.md](PLAN.md): the build order, one PR per item.
@@ -225,15 +225,16 @@ Customers register at `/account/register`, verify their address, and have their 
 
 ## The staff screens
 
-In multi-tenant, staff have Customers, Invoices, Plans, Workspaces, and under Settings the pages Access, Plan rules and Billing.
+In multi-tenant, staff have Customers, Invoices, Payments, Plans, Workspaces, and under Settings the pages Access, Plan rules and Billing.
 
 - Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
 - Everyone may have one workspace and one of each entity, until you change that in Settings → Access, or for one customer.
-- Under Plans you make what you sell: prices, limits and features. A change reaches the customers who have a plan with their next period. Customers can't pay for one yet: staff give it on the page of the customer, for a month, a year or without an end.
+- Under Plans you make what you sell: prices, limits and features. A change reaches the customers who have a plan with their next period. Customers buy one with billing on, and staff can give it on the page of the customer, for a month, a year or without an end.
 - **Plans are off until you turn them on** in Settings → Plan rules. Until then nobody gets one, and customers see nothing of them. Turn them off again and everybody keeps what they have: nothing ends until they are on again, and nobody loses anything that day.
 - Whoever may make or change plans decides what customers can take, and for what price: one with price 0 is taken without asking anybody. Give those permissions as you would one to set prices.
 - With plans on, customers see their own plan under Plan. They can try one that has days of trial, once per account, take one with price 0, choose something smaller for the next period, and cancel. A price of 0 is for everybody who wants it. Leave the price empty for a plan that only staff give.
-- **Billing is off until you turn it on** in Settings → Billing, with your name, address, tax number and email address: they are on every invoice. Tax is 0% until you set it there, added to your prices or in them. The number of an invoice has a format of your own. What you change is for new invoices: one that was issued stays as it is.
+- **Billing is off until you turn it on** in Settings → Billing, with your name, address, tax number and email address: they are on every invoice. It also needs the bank account that customers transfer to. Tax is 0% until you set it there, added to your prices or in them. The number of an invoice has a format of your own. What you change is for new invoices: one that was issued stays as it is.
+- **Payments** has the proofs that customers sent. Look in your bank whether the money is there, then approve, and the plan starts, or reject with a note that the customer reads. The dashboard says how many wait. Looking and deciding are two permissions (`saas.payments.view` and `saas.payments.review`), and nobody decides about their own payment.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
 ## The customer panel
@@ -242,7 +243,7 @@ A `CustomerResource` narrows its query to what the person may see and checks the
 
 ### The page about their plan
 
-It is at `plan` in the panel, and there while plans are on. What costs something has no button there yet. The page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
+It is at `plan` in the panel, and there while plans are on. With billing and bank transfer on, customers buy a plan there: they get an invoice with the account and the exact amount, and send a proof. The plan starts when staff approve. Who still has days they paid for can't buy yet. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
 
 ```php
     protected ?string $planPage = 'billing/plan';
@@ -252,11 +253,15 @@ It has the colours and the layout of your panel, as the other pages do.
 
 ### Their invoices
 
-The page is at `invoices`: there while billing is on, and it stays for who has an invoice. Each is a page to print, or to save as a PDF from the browser. An invoice belongs to a person: nobody else in their workspaces finds it. Move the page in the same way, or leave it out with `null`:
+The page is at `invoices`: there while billing is on, and it stays for who has an invoice. Each is a page to print, or to save as a PDF from the browser. An invoice belongs to a person: nobody else in their workspaces finds it. Move the page in the same way, or leave it out with `null`. Then nothing can be bought:
 
 ```php
     protected ?string $invoicesPage = 'billing/invoices';
 ```
+
+Proofs of payment are on the disk `proofs.disk` of `config/sunrice-saas.php`, by default `local`. It has to be one that the web server can't hand out by itself: a public one is refused. Back it up with your database.
+
+To do something when an invoice is paid, listen for `Sunrice\Saas\Billing\InvoicePaid`. It comes once for each invoice, after everything is saved, and has the user, the number, the plan and the total. If your listener fails, the plan is still theirs.
 
 ### Tools for AI agents, and links
 
@@ -395,7 +400,7 @@ A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes 
 ])
 ```
 
-`Isolation::panel()` says in its docblock what it cannot see. The plan, the limits, the invoices and the billing details of a workspace's owner are theirs alone, and the test looks for them in every answer to others. A feature that is on or off stays invisible to it: there is nothing in a yes or no to search for.
+`Isolation::panel()` says in its docblock what it cannot see. The plan, the limits, the invoices, the billing details and the proofs of payment of a workspace's owner are theirs alone, and the test looks for them in every answer to others. A feature that is on or off stays invisible to it: there is nothing in a yes or no to search for.
 
 ## In your own code
 

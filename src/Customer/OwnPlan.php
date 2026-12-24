@@ -7,10 +7,19 @@ namespace Sunrice\Saas\Customer;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Sunrice\Admin\Users\Impersonation;
+use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\Tax;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -31,14 +40,18 @@ use Sunrice\Saas\Workspaces\Access;
  * person who is signed in and nobody else: no address and no form has a
  * customer or a workspace in it.
  *
- * What costs something is not to be had here. options() is the only place
- * that says what is, for the page and for what is sent to it.
+ * What costs something begins with an invoice, and is theirs once it is paid.
+ * options() is the only place that says what is to be had, for the page and
+ * for what is sent to it.
  *
  * @internal
  */
 final class OwnPlan
 {
-    public const ACTIONS = ['trial', 'start', 'next', 'cancel', 'keep'];
+    public const ACTIONS = ['trial', 'start', 'buy', 'next', 'cancel', 'keep'];
+
+    /** Each has a number, and they stay for good. */
+    private const INVOICES_PER_HOUR = 10;
 
     public function __construct(private readonly ChangeLog $log, private readonly Impersonation $impersonation) {}
 
@@ -57,6 +70,8 @@ final class OwnPlan
         $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended;
         $grace = $allowance->graceDays();
         $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
+        $sells = self::sells($id);
+        $settings = app(BillingSettings::class);
         $next = $plan?->next_product_id === null ? null : Product::query()->find($plan->next_product_id);
 
         return [
@@ -72,13 +87,16 @@ final class OwnPlan
             'lost' => $runs && in_array($plan->then($grace), ['next', 'grace', 'end'], true) ? self::lost($id, $next !== null && $plan->cancelled_at === null ? $next->includes : []) : [],
             'products' => array_map(fn (Product $product): array => [
                 'id' => $product->id, 'name' => $product->name, 'description' => $product->description, 'currency' => $product->currency, 'trialDays' => $product->trial_days,
-                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval)], self::sold($product)),
+                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), 'total' => Tax::of((int) $product->price($interval), $settings->taxRate, $settings->taxIncluded)->total], self::sold($product)),
                 'includes' => self::said($allowance->with($product->includes)),
-                'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product)),
+                'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product, $sells)),
             ], array_values(Product::query()->where('active', true)->orderBy('sort')->orderBy('id')->get()->filter(fn (Product $product): bool => self::sold($product) !== [])->all())),
             'may' => ['cancel' => self::mayCancel($plan), 'keep' => self::mayKeep($plan)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             'features' => array_keys(Saas::features()),
+            'invoice' => OwnInvoices::due($user),
+            // Whom it is made out to: as the last time, else as the account.
+            'billTo' => $sells ? self::billTo($user) : null,
             'contact' => self::contact(),
             'impersonating' => $this->impersonation->active(),
         ];
@@ -88,16 +106,19 @@ final class OwnPlan
      * Does one of these, if it is still what they saw.
      *
      * @param  value-of<self::ACTIONS>  $what
-     * @param  array<mixed>  $input  version, and with a plan: product, interval, confirmed
+     * @param  array<mixed>  $input  version, and with a plan: product, interval, confirmed, and to buy one: name, address, taxNumber
+     * @return Invoice|null what they have to pay first
      */
-    public function change(?Authenticatable $user, string $what, array $input): void
+    public function change(?Authenticatable $user, string $what, array $input): ?Invoice
     {
         // Staff who use the panel as somebody else change nothing in their name: that has a permission, a reason and a line in the log.
         if ($this->impersonation->active()) {
             throw ValidationException::withMessages(['to' => __('You are using the panel as someone else. Change a plan on the page of the customer.')]);
         }
 
-        DB::transaction(function () use ($user, $what, $input): void {
+        $customer = $what === 'buy' ? self::customer($user, $input) : [];
+
+        return DB::transaction(function () use ($user, $what, $input, $customer): ?Invoice {
             $person = Access::person($user)?->lockForUpdate()->first();
             abort_if($person === null, 404);
             $id = $person->getKey();
@@ -106,18 +127,72 @@ final class OwnPlan
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
             }
             [, $change] = self::wanted($id, $now, $what, $input);
+            if ($what === 'buy') {
+                return self::invoice($id, $now, $input, $customer);
+            }
             $had = self::features(new Allowance($id));
             $change(function (Subscription $was, Subscription $plan) use ($person, $id, $what, $input, $had): void {
                 if (in_array($what, ['trial', 'start'], true)) {
                     // Staff can have changed it since we looked. Now it is locked, last as always, and nobody can.
                     $product = Product::query()->lockForUpdate()->findOrFail($plan->product_id);
-                    in_array([$what, $plan->interval], self::options($was->exists ? $was : null, $product), true) || self::refuse();
+                    in_array([$what, $plan->interval], self::options($was->exists ? $was : null, $product, false), true) || self::refuse();
                     // The others begin when this period ends, and what is in use by then nobody knows now.
                     Excess::confirm(Excess::of($id) + array_fill_keys(array_diff($had, self::features(new Allowance($id))), 1), $input);
                 }
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($person)['name'], 'By the customer.', ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)));
             });
+
+            return null;
         }, 3);
+    }
+
+    /**
+     * Only an invoice: what they have changes when it is paid.
+     *
+     * @param  array<mixed>  $input
+     * @param  array{name?: string, address?: string, tax_number?: string}  $customer
+     */
+    private static function invoice(mixed $id, ?Subscription $now, array $input, array $customer): Invoice
+    {
+        [$product, $interval] = self::chosen($input);
+        $invoice = Invoices::issue($id, $product->id, $interval, $customer);
+        // Staff can have changed it since we looked. Now it is locked, and nobody can.
+        in_array(['buy', $interval], self::options($now, $product->refresh(), true), true) || self::refuse();
+        Transfers::begin($invoice);
+
+        return $invoice;
+    }
+
+    /**
+     * Whom the invoice is made out to, when that isn't the name of the account.
+     *
+     * @param  array<mixed>  $input
+     * @return array{name: string, address: string, tax_number: string}
+     */
+    private static function customer(?Authenticatable $user, array $input): array
+    {
+        /** @var array{name?: string|null, address?: string|null, taxNumber?: string|null} $valid */
+        $valid = Validator::validate($input, ['name' => ['nullable', 'string', 'max:100'], 'address' => ['nullable', 'string', 'max:500'], 'taxNumber' => ['nullable', 'string', 'max:50']], [], ['name' => __('name'), 'address' => __('address'), 'taxNumber' => __('tax number')]);
+        $key = Access::id($user);
+        if (RateLimiter::hit('saas-invoices:'.(is_scalar($key) ? $key : ''), 3600) > self::INVOICES_PER_HOUR) {
+            throw ValidationException::withMessages(['to' => __('You made many invoices just now. Try again in an hour.')]);
+        }
+
+        return ['name' => trim($valid['name'] ?? ''), 'address' => trim($valid['address'] ?? ''), 'tax_number' => trim($valid['taxNumber'] ?? '')];
+    }
+
+    /** @return array{name: string, address: string, taxNumber: string} */
+    private static function billTo(?Authenticatable $user): array
+    {
+        $last = OwnInvoices::of($user)->latest('id')->first()?->customer;
+
+        return ['name' => $last['name'] ?? ($user instanceof Model ? Words::person($user)['name'] : ''), 'address' => $last['address'] ?? '', 'taxNumber' => $last['tax_number'] ?? ''];
+    }
+
+    /** Whether this person can buy something now. Not while somebody looks at their last payment. */
+    private static function sells(mixed $id): bool
+    {
+        return OwnInvoices::canPay() && Payment::query()->waiting($id ?? 0)->doesntExist();
     }
 
     /**
@@ -136,13 +211,15 @@ final class OwnPlan
     }
 
     /**
-     * What they can do with this product. What has a price can only be tried
-     * once, or be chosen for the next period when it is less than what they
-     * have: that period is paid like any other, and until then gives no more.
+     * What they can do with this product. What has a price can be tried once,
+     * or be chosen for the next period when it is less than what they have:
+     * that period is paid like any other, and until then gives no more. It can
+     * be bought by who has nothing that was paid and still runs.
      *
-     * @return list<array{'trial'|'start'|'next', Interval}>
+     * @param  bool  $sells  whether there is a way to pay
+     * @return list<array{'trial'|'start'|'buy'|'next', Interval}>
      */
-    private static function options(?Subscription $plan, Product $product): array
+    private static function options(?Subscription $plan, Product $product, bool $sells): array
     {
         // Between its end and the next run of saas:tick it isn't known what follows.
         if (! $product->active || $plan?->isOver() === true) {
@@ -151,7 +228,9 @@ final class OwnPlan
         $status = $plan->status ?? SubscriptionStatus::Ended;
         $hasPeriod = $plan?->ends_at !== null && in_array($status, [SubscriptionStatus::Active, SubscriptionStatus::Trialing], true);
         // Not in place of days that were paid, also when something free comes after them.
-        $hasFree = $hasPeriod && $status === SubscriptionStatus::Active && $plan->goesOnForFree() && Product::query()->find($plan->product_id)?->price($plan->interval) === 0;
+        $costNothing = $hasPeriod && $status === SubscriptionStatus::Active && $plan->invoice_id === null && Product::query()->find($plan->product_id)?->price($plan->interval) === 0;
+        $hasFree = $costNothing && $plan->goesOnForFree();
+        $mayBuy = $sells && ($costNothing || $status !== SubscriptionStatus::Active);
         $mayTry = $product->trial_days > 0 && app(PlanSettings::class)->trials && $plan?->trialed_at === null
             && ($status === SubscriptionStatus::Ended || $hasFree);
 
@@ -164,6 +243,9 @@ final class OwnPlan
             }
             if ($isFree && in_array($status, [SubscriptionStatus::Ended, SubscriptionStatus::Grace], true)) {
                 $options[] = ['start', $interval];
+            }
+            if ($mayBuy && ! $isFree) {
+                $options[] = ['buy', $interval];
             }
             $isNow = $plan !== null && $plan->product_id === $product->id && $plan->interval === $interval;
             $isNext = $plan !== null && $plan->next_product_id === $product->id && $plan->next_interval === $interval;
@@ -213,19 +295,29 @@ final class OwnPlan
             return [$now->includes ?? [], fn (Closure $changed) => Subscriptions::next($id, changed: $changed)];
         }
 
-        /** @var array{product: int, interval: string} $wanted */
-        $wanted = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string']], [], ['product' => __('plan'), 'interval' => __('period')]);
-        $product = Product::query()->find($wanted['product']);
-        $interval = Interval::tryFrom($wanted['interval']);
-        if ($product === null || $interval === null || ! in_array([$what, $interval], self::options($now, $product), true)) {
-            self::refuse();
-        }
+        [$product, $interval] = self::chosen($input);
+        in_array([$what, $interval], self::options($now, $product, $what === 'buy' && self::sells($id)), true) || self::refuse();
 
         return [$product->includes, fn (Closure $changed) => match ($what) {
             'trial' => Subscriptions::trial($id, $product, $interval, $changed),
             'start' => Subscriptions::start($id, $product, $interval, changed: $changed),
+            'buy' => throw new LogicException('Nobody gets this before it is paid.'),
             default => Subscriptions::next($id, $product, $interval, changed: $changed),
         }];
+    }
+
+    /**
+     * The plan and the period that were sent.
+     *
+     * @param  array<mixed>  $input
+     * @return array{Product, Interval}
+     */
+    private static function chosen(array $input): array
+    {
+        /** @var array{product: int, interval: string} $wanted */
+        $wanted = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string']], [], ['product' => __('plan'), 'interval' => __('period')]);
+
+        return [Product::query()->find($wanted['product']) ?? self::refuse(), Interval::tryFrom($wanted['interval']) ?? self::refuse()];
     }
 
     private static function refuse(): never

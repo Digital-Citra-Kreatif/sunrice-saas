@@ -416,7 +416,8 @@ A product that somebody ever had or chose cannot be deleted, only made inactive.
 | `next_product_id`, `next_interval` | a downgrade waiting for the period to end. FK restrict |
 | `extended_at` | when they got days because an end was noticed late (section 6.4). Null again with a new period |
 | `paused_at` | set by `saas:off`. Tells `saas:on` how far to move the dates |
-| `invoice_id`, `reminded_at` | with phase 3: the paid invoice behind this period (null = given by hand), and the last reminder |
+| `invoice_id` | FK restrict: the paid invoice behind this period. Null: it was given, is free, or is a trial |
+| `reminded_at` | with 3.3: the last reminder |
 
 The dates of a subscription are in UTC whatever the time zone of the app, so changing that moves nobody's end.
 
@@ -435,18 +436,18 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 
 An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. It refuses to be deleted.
 
-**`saas_payments`**: every attempt, manual or gateway
+**`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that. The model refuses anything else.
 
 | Column | Notes |
 |---|---|
 | `invoice_id` | FK restrict |
-| `method`, `reference` | unique together. `reference` is ours and is sent to the gateway |
-| `status` | `pending`, `review`, `paid`, `failed`, `refunded`. Index (`status`, `created_at`) |
-| `amount`, `currency`, `refunded_amount` | |
-| `proof_path` | private file, transfers only |
-| `details` | JSON: bank account shown, gateway status and transaction id |
-| `reviewed_by`, `reviewed_at`, `note` | the note is for staff. A rejection has its own text for the customer in `details` |
-| `expires_at`, `paid_at` | |
+| `method`, `reference` | unique together. `method` is `transfer`, later also `midtrans`. `reference` is ours, and is sent to the gateway |
+| `status` | `pending`, `review`, `paid`, `failed`. Index (`status`, `created_at`). With 3.4 `refunded` |
+| `amount`, `currency` | the total of the invoice. With 3.4 `refunded_amount` |
+| `proof_path` | private file, transfers only. Null again once the payment is rejected |
+| `details` | JSON: the bank account that was shown, and what staff say to the customer. With phase 4 the status and transaction id of the gateway |
+| `reviewed_by`, `reviewed_at` | which colleague decided it (null when that account is deleted), and when |
+| `paid_at` | With phase 4 `expires_at` |
 
 **`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`). The row is made when staff save the Billing page: made by the first invoice, a rollback of that one would let the next ones deadlock on MySQL. The row is locked until that transaction is over: the next one waits, and gets the number of one that is rolled back.
 
@@ -565,7 +566,9 @@ There is no "suspended" status. To stop an abuser, staff lock the account or dea
 
 ### 6.3 One "invoice paid" step
 
-Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription or its next period, brings back what fits, and announces `InvoicePaid` after commit. Running it twice changes nothing.
+Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription or its next period, brings back what fits, and announces `InvoicePaid` after commit, with a mail to the owner. Running it twice changes nothing.
+
+It doesn't ask who says that the money is there: that is for the caller. It does look whether the payment fits. One for another amount or currency, or for an invoice that was paid or voided meanwhile, goes to `review` and gives nothing. Whether billing or plans are still on makes no difference. A listener of the app or a mail server that fails is reported, and undoes nothing.
 
 **Whoever pays an invoice gets what that invoice says.** An invoice has a snapshot of the product, with what it includes. The period it pays for takes its copy from that snapshot, not from the product, at the moment the period starts. So a renewal that is paid a week early changes nothing a week early, and staff who edit the product between the invoice and the start take nothing away that was paid for. A period without an invoice, given by staff, copies the product as it is when it starts.
 
@@ -581,7 +584,7 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Paid during grace** | Same: no free days, no lost days. If that period has already passed, it starts at payment |
 | **Paid after the end** | The period starts at payment |
 | **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
-| **Transfer waiting for review** | Grace does not end while a proof is waiting. The customer has done their part |
+| **Transfer waiting for review** | Grace does not end while a proof is waiting. The customer has done their part. If it is rejected after the grace was over, that is noticed late, with the days that gives |
 | **Trial** | Once per account, whatever plan it was of and however it ended. Its last day counts in full. Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
 | **Upgrade** | Now. The invoice has the new price and a credit for unused days of the running paid invoice, by its plan price. A new period starts at payment. Not offered when the credit exceeds the price |
 | **Downgrade** | At the end of the period, paid or not: in grace they have the smaller one, so choosing it gives no day more of the larger. The page shows what would become inactive |
@@ -632,10 +635,13 @@ The package schedules it itself, in multi-tenant only. In single tenant it does 
 | Cancelling | As any other |
 | A trial of another plan | Is possible beside it, and they go back to it afterwards. Not while something paid is running, also when a free plan comes after it |
 
-**What a customer does without paying.** Until there are payments (phase 3) their page offers four things: a trial, a free plan, something smaller for the next period, and cancelling. Choosing and cancelling can be undone until the end of the period.
+**What a customer does on the page of their plan.** Take a trial or a free plan, choose something smaller for the next period, cancel, and buy. Choosing and cancelling can be undone until the end of the period.
 
 - *Smaller* means less of something and more of nothing, compared with what they have now. A plan with more of one thing and less of another is not smaller.
-- What needs payment has its price on the page and no button. One sentence says whom to ask, from `contact` in the config.
+- *Buying* makes an invoice, and nothing else: the plan starts when that is paid. The dialog says the total with tax, and from when the period counts. The customer can fill in whom the invoice is made out to.
+- *Who can buy:* who has no plan, is in grace, has a trial (what is left of it is not kept, and the dialog says so), or a free plan that has an end. **Not** who has a period that was paid, or a plan without an end. That is an upgrade or a renewal, and until 3.3 it would charge for days they have already. Nor while a proof of theirs waits.
+- One person can make ten invoices an hour, since each has a number for good.
+- Without a way to pay (billing or bank transfer is off, or the app leaves the pages of invoices out) there is a price and no button. One sentence says whom to ask, from `contact` in the config.
 - The page and the server go by the same list of what is possible. The server looks again under the lock of the person, reads price, period and what is included from the database, and refuses a form that was made for a plan that has changed since. A free plan that gets a price at that very moment is not given.
 - If what they chose has grown larger by the time the period ends, they don't get that before it is paid.
 - A trial ends by itself, so it can't be cancelled. A plan without an end date was given by staff, and only they end it.
@@ -834,7 +840,9 @@ A link that worked without signing in would be a key that can be forwarded, so t
 | Removed | The person removed | Workspace name |
 | Transfer offer, transfer done | Recipient; both | Workspace name, number of items |
 | Invoice, reminder, grace, payment result, items now inactive | **Owner only** | Billing details |
-| Proof waiting, money received in single tenant | Staff | Invoice number, amount |
+| Money received in single tenant | Staff | Invoice number, amount |
+
+A proof that waits is no mail but a notice on the dashboard, for who may decide about it: that is there until somebody did.
 
 **Staff panel.** Staff see all workspaces, by the permissions in sections 9 and 12.2. Each permission opens only its own part: someone who may view workspaces sees no invoices, and `saas.payments.view` is needed for a proof. Staff reasons show on the customer's page to people who may open it.
 
@@ -942,7 +950,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 | Member only | Membership goes. What they made stays |
 | Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant only that is left, since the package may do nothing there: a user who still owns workspaces from before is refused with a database error |
 | Has or had a subscription, or has invoices | Cannot be deleted, and staff read why. The account can be locked or anonymized |
-| Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
+| Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, invitations and proofs go, an open invoice becomes void, and invoices keep their snapshot |
 
 ## 9. Changes by staff
 
@@ -1018,7 +1026,7 @@ Staff can't give or change a plan while plans are off, because it would then not
 | Grace days | 7 | Grace that starts after the change. One user's own grace days win |
 | Renewal invoice, days before the end | 7 | From the next run. Issued invoices stay |
 | Reminder, days before the end | 1 | From the next run |
-| Bank accounts and instructions | none | New payments. Started ones keep the account they showed |
+| Bank transfer: on or off, one account, instructions | off, none | New invoices. Who was shown an account keeps that one. Billing needs a way to pay, so it cannot be turned on without |
 | Tax rate, added or included | 0%, added | New invoices |
 | Invoice number: format, digits, whether counting starts again each year | `INV/{year}/{number}`, 4, each year | New invoices |
 | Seller name, address, tax number, email | none | New invoices. Billing cannot be turned on without them |
@@ -1034,7 +1042,8 @@ Trial length belongs to each product.
 | What a member may do | Part of the product, stated in code (section 8.3) |
 | Leaving a workspace, exporting your own data | Never blocked |
 | Notifications, one by one | Reminders protect customers from losing access |
-| How long invitations last, when unpaid invoices are voided, the reminder in grace | Constants: 7 days, 30 days, 1 day. Nobody has asked |
+| How long invitations last, how long somebody has to pay, when unpaid invoices are voided (with 3.3), the reminder in grace (3.3) | Constants: 7 days, 7 days, 30 days, 1 day. Nobody has asked |
+| How many proofs there can be of one invoice | Constant: 5. After that they have to talk to somebody |
 | Closing the customer panel for a while | Laravel's maintenance mode does this |
 | Media library and activity log for customers | Not until they are separated by workspace (section 3.4) |
 
@@ -1046,7 +1055,7 @@ Trial length belongs to each product.
 | **Plan rules** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
 | **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, invoice number, seller | Currency, and whom customers ask for a plan (`contact`). The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |
-| | Proof disk and maximum size |
+| | Proof disk and maximum size (`proofs`): `local` and 5 MB |
 | | Customer panel: path, brand, theme (provider) |
 
 ## 11. Payments
@@ -1064,7 +1073,14 @@ Commerce solves stock, carts and orders. Sharing its payment layer would make bo
 
 ### 11.2 Bank transfer
 
-The customer sees the account and the exact amount, and uploads a proof (JPG, PNG, WebP or PDF, size limit). Images are re-encoded and stored on a private disk, as Commerce does (`commerce:src/Payments`, `ProofFiles`). Staff approve, or reject with a note the customer sees. A new proof can be sent while the invoice is open.
+The customer sees the account and the exact amount, and uploads a proof (JPG, PNG, WebP or PDF, size limit). Images are re-encoded and stored on a private disk, as Commerce does (`commerce:src/Payments`, `ProofFiles`). Staff approve, or reject with a note the customer sees. A new proof can be sent while the invoice is open, five in all.
+
+- **What a file is, its bytes say**, never its name or what the browser says. A picture is drawn again as a JPEG of at most 2400 points a side, so what was hidden in it is gone. One of more than 25 million points is refused before it is opened. A PDF is kept as it was sent, and only ever leaves as a download.
+- **It is on a private disk**, under a name nobody can guess, and its address checks each time who asks. A disk that the web server hands out by itself is refused. It is sent with `nosniff`, a policy that runs nothing, and `no-store`, as a stream that is copied to the output: some hosts have `fpassthru()` disabled.
+- **It goes away** when the payment is rejected, when saving it failed, and when the account is anonymized. The proof of an approved payment is kept, since it shows why.
+- **Approving** asks whether the money is there, and says which plan it would replace. That answer is the reason in the activity log, unless staff write a note. Rejecting always needs one. It has a permission of its own (`saas.payments.review`) and nobody decides about their own payment, a super admin included. Two who decide at once: the second reads that a colleague was first.
+- One mail goes to the owner of the plan, after the commit: approved with the end date, or rejected with the note.
+- With billing or bank transfer turned off, whoever has an invoice can still send a proof, and staff still decide.
 
 ### 11.3 Midtrans
 
@@ -1090,7 +1106,7 @@ Added by the package's customer panel provider. The app adds its entity resource
 
 **The page Plan** is about a person and never about a workspace. Everyone who may open the panel has it, whichever workspaces they are in: a member of somebody else's workspace sees their own plan there, or that they have none, and nothing of the owner's. A guest is sent to sign in, somebody without a verified address to verify it, and a locked account is signed out, as on every page. An app moves it with `$planPage` in its panel provider, or leaves it out with null, and styles it with the theme and layout of its panel.
 
-**The page Invoices** is about a person too. An invoice of somebody else is not found, whoever asks and whatever id or number they try, and the answer is that of one that doesn't exist. An app moves the page with `$invoicesPage`, or leaves it out with null. Nothing on it can be changed yet.
+**The page Invoices** is about a person too. An invoice of somebody else is not found, whoever asks and whatever id or number they try, and the answer is that of one that doesn't exist. An app moves the page with `$invoicesPage`, or leaves it out with null: then nothing can be bought either. Each has a page of its own with what there is to pay, the account, the proof, and what happens next. The proof is shown to them and to staff with `saas.payments.view`.
 
 **The printed page** stands on its own, without the panel around it, and is the same for the customer and for staff. It is made from the copies in the invoice, in the language of who reads it, for A4 and for a phone. No browser or proxy may keep it (`no-store`).
 
@@ -1110,9 +1126,9 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
 | Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had or chose) |
 | Invoices: search by number or person, print | `saas.invoices.view`. With 3.4 `.create` (for a plan) and `.void` |
-| Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
+| Payments, with "to review" first: the proof, approve, reject | `saas.payments.view`, `.review`. With 3.4 `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
-| Widgets | Payments to review, renewals due, in grace, held |
+| Widgets | Payments to review. With 3.3 and 3.4 renewals due, in grace, held |
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 
@@ -1120,7 +1136,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Plan rules** (Settings) has the switches and numbers of section 10 that have an effect now. It says how many people a change is about: who has a plan, is on trial or in grace, and for how many the end has passed when plans are turned on. A change needs a reason and is in the activity log.
 
-**Billing** (Settings) has what has an effect now: billing on or off, the seller, tax, and the number of an invoice. A change needs a reason and is in the activity log with the old and new values.
+**Billing** (Settings) has what has an effect now: billing on or off, bank transfer with its account, the seller, tax, and the number of an invoice. It says how many payments still wait. A change needs a reason and is in the activity log with the old and new values.
 
 `saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.invoices.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 

@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\Saas\Billing;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Sunrice\Admin\Panel;
+use Throwable;
+
+/**
+ * Paying by bank transfer: the customer is told an account, sends a proof,
+ * and a person looks whether the money is there. SettlePayment does the rest.
+ *
+ * @phpstan-import-type Account from Payment
+ *
+ * @internal
+ */
+final class Transfers
+{
+    public const METHOD = 'transfer';
+
+    /** How many proofs there can be of one invoice. After that they have to talk to somebody. */
+    public const ATTEMPTS = 5;
+
+    /** Whether it is offered for something new. */
+    public static function isOn(): bool
+    {
+        return BillingSettings::isOn() && app(BillingSettings::class)->bankTransfer;
+    }
+
+    /** The first attempt, with the account as it is now. Whoever is told one keeps it, whatever staff change. */
+    public static function begin(Invoice $invoice): Payment
+    {
+        $settings = app(BillingSettings::class);
+        $payment = Payment::for($invoice, self::METHOD, ['account' => [
+            'bank' => $settings->bankName, 'number' => $settings->bankNumber, 'holder' => $settings->bankHolder, 'instructions' => $settings->bankInstructions,
+        ]]);
+        $payment->save();
+
+        return $payment;
+    }
+
+    /** The last one of this invoice: where to transfer, and what came of it. */
+    public static function last(Invoice $invoice): ?Payment
+    {
+        return Payment::query()->where('invoice_id', $invoice->id)->where('method', self::METHOD)->latest('id')->first();
+    }
+
+    /** Whether they can send a proof now. Not a question of the settings: they may have transferred already. */
+    public static function takesProof(Invoice $invoice, ?Payment $last): bool
+    {
+        return $invoice->status === InvoiceStatus::Open && ($last?->status === PaymentStatus::Pending || ($last?->status === PaymentStatus::Failed && self::left($invoice) > 0));
+    }
+
+    /**
+     * A proof, for somebody to look at.
+     *
+     * @param  Invoice  $seen  one that they may pay: the caller has checked whose it is
+     */
+    public static function submit(Invoice $seen, mixed $file): void
+    {
+        [$bytes, $kind] = ProofFiles::read($file); // Before anybody has to wait for it.
+        $path = null;
+        try {
+            DB::transaction(function () use ($seen, $bytes, $kind, &$path): void {
+                (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($seen->user_id)->lockForUpdate()->firstOrFail();
+                $invoice = Invoice::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+                $last = Payment::query()->where('invoice_id', $invoice->id)->where('method', self::METHOD)->latest('id')->lockForUpdate()->first();
+                if ($last === null || ! self::takesProof($invoice, $last)) {
+                    throw ValidationException::withMessages(['proof' => __('This is not possible now. Load the page again.')]);
+                }
+                $payment = $last->status === PaymentStatus::Failed ? Payment::for($invoice, self::METHOD, isset($last->details['account']) ? ['account' => $last->details['account']] : []) : $last;
+                $path ??= ProofFiles::put($invoice, $bytes, $kind);
+                $payment->forceFill(['status' => PaymentStatus::Review, 'proof_path' => $path])->save();
+            }, 3);
+        } catch (Throwable $e) {
+            ProofFiles::delete($path);
+            throw $e;
+        }
+    }
+
+    /** Of somebody whose data goes: nobody pays any more, and no proof is kept. */
+    public static function forget(mixed $user): void
+    {
+        $invoices = Invoice::query()->where('user_id', $user)->orderBy('id')->lockForUpdate()->get();
+        foreach (Payment::query()->whereIn('invoice_id', $invoices->modelKeys())->orderBy('id')->lockForUpdate()->get() as $payment) {
+            $path = $payment->proof_path;
+            $payment->forceFill(['proof_path' => null, 'status' => $payment->status === PaymentStatus::Paid ? PaymentStatus::Paid : PaymentStatus::Failed])->save();
+            DB::afterCommit(fn () => ProofFiles::delete($path));
+        }
+        $invoices->where('status', InvoiceStatus::Open)->each(fn (Invoice $invoice) => $invoice->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save());
+    }
+
+    private static function left(Invoice $invoice): int
+    {
+        return self::ATTEMPTS - Payment::query()->where('invoice_id', $invoice->id)->where('method', self::METHOD)->count();
+    }
+}

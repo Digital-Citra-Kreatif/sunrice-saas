@@ -9,7 +9,10 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Calendar;
+use Sunrice\Saas\Readiness;
 
 /**
  * The plan of one person, for all the workspaces they own. Written by
@@ -28,6 +31,7 @@ use Sunrice\Saas\Calendar;
  * @property CarbonImmutable|null $trialed_at
  * @property CarbonImmutable|null $paused_at
  * @property CarbonImmutable|null $extended_at when they got days because an end was noticed late: once, until a new period
+ * @property int|null $invoice_id what paid for this period, null for one that was given or is free
  * @property int|null $next_product_id what the next period is of, when that is something else
  * @property Interval|null $next_interval
  * @property Carbon|null $updated_at
@@ -39,7 +43,7 @@ final class Subscription extends Model
     protected $table = 'saas_subscriptions';
 
     protected $casts = [
-        'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer',
+        'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer', 'invoice_id' => 'integer',
         'interval' => Interval::class, 'next_interval' => Interval::class, 'status' => SubscriptionStatus::class, 'includes' => 'array',
         'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class,
     ];
@@ -86,7 +90,9 @@ final class Subscription extends Model
 
     /**
      * Those that are still where they were when their end had passed at that
-     * moment. One that is paused has no end until its dates are moved.
+     * moment. One that is paused has no end until its dates are moved, and
+     * grace has none while a person looks at a payment: the customer has done
+     * their part.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -97,13 +103,16 @@ final class Subscription extends Model
 
         return $query->whereNull('paused_at')->where(fn (Builder $any) => $any
             ->where(fn (Builder $period) => $period->whereIn('status', [SubscriptionStatus::Trialing, SubscriptionStatus::Active])->where('ends_at', '<', $at))
-            ->orWhere(fn (Builder $grace) => $grace->where('status', SubscriptionStatus::Grace)->where('grace_ends_at', '<', $at)));
+            ->orWhere(fn (Builder $grace) => $grace->where('status', SubscriptionStatus::Grace)->where('grace_ends_at', '<', $at)
+                ->when(Readiness::hasInvoices(), fn (Builder $grace) => $grace->whereNotExists(Invoice::query()->whereColumn('saas_invoices.user_id', 'saas_subscriptions.user_id')
+                    ->whereIn('id', Payment::query()->waiting()->select('invoice_id'))->toBase()))));
     }
 
     /** The same of this one, now. */
     public function isOver(): bool
     {
-        return $this->paused_at === null && $this->end()?->isPast() === true;
+        return $this->paused_at === null && $this->end()?->isPast() === true
+            && ! ($this->status === SubscriptionStatus::Grace && Readiness::hasInvoices() && Payment::query()->waiting($this->user_id)->exists());
     }
 
     /** When what they have now ends: the grace that is running, else the period or trial. Null is never. */

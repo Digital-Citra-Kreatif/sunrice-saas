@@ -85,7 +85,10 @@ final class CustomerPlugin extends BasePlugin
             $panel->routes(function () use ($path): void {
                 Route::controller(InvoicesController::class)->prefix($path)->name('invoices.')->where(['invoice' => SaasPlugin::ID])->group(function (): void {
                     Route::get('/', 'index')->name('index');
+                    Route::get('{invoice}', 'show')->name('show');
                     Route::get('{invoice}/print', 'print')->name('print');
+                    Route::post('{invoice}/proof', 'send')->name('send');
+                    Route::get('{invoice}/proof', 'proof')->name('proof');
                 });
             });
         }
