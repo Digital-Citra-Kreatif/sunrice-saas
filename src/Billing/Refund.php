@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Billing;
 
+use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
 
@@ -20,8 +21,8 @@ final class Refund
     public static function left(Payment $payment): int
     {
         return match ($payment->status) {
-            PaymentStatus::Paid => max(0, $payment->amount - $payment->refunded_amount - $payment->invoice->credited),
-            PaymentStatus::Review => $payment->amount, // It came, and nothing was given for it.
+            PaymentStatus::Paid => max(0, $payment->received() - $payment->refunded_amount - $payment->invoice->credited),
+            PaymentStatus::Review => $payment->method === Midtrans::METHOD && ! Midtrans::came($payment) ? 0 : $payment->received(), // It came, and nothing was given for it.
             default => 0,
         };
     }
@@ -43,7 +44,9 @@ final class Refund
     public static function record(Payment $seen, int $amount): Payment
     {
         $invoice = Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
-        $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+        $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail()->setRelation('invoice', $invoice);
+        // Midtrans can cancel it at any moment.
+        $amount <= self::left($payment) || throw ValidationException::withMessages(['amount' => __('Someone else changed this meanwhile. Load the page again.')]);
         if ($payment->status === PaymentStatus::Paid) {
             // Their period has cost so much less, so that is what an upgrade can take off.
             $price = $invoice->tax_included ? $amount : (int) ceil($amount * 10_000 / (10_000 + $invoice->tax_rate));
@@ -51,7 +54,7 @@ final class Refund
         }
         $isOver = $payment->status === PaymentStatus::Paid && self::has($payment) === null;
         $payment->refunded_amount += $amount;
-        if ($payment->refunded_amount === $payment->amount) {
+        if ($payment->refunded_amount === $payment->received()) {
             $payment->status = PaymentStatus::Refunded;
         }
         $payment->save();

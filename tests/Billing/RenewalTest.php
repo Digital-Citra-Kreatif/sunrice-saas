@@ -142,7 +142,7 @@ it('says in the mail what ends, when, and what there is to pay', function () {
     ($this->tick)('2027-03-01 08:00');
     expect($said())->toContain('8 March 2027');
     app()->setLocale('id');
-    expect($said())->toContain('Rp')->not->toContain('period of', 'is not paid yet', 'Did you pay already');
+    expect($said())->toContain('Rp')->not->toContain('period of', 'is not paid yet', 'Did you transfer');
 });
 
 /* Nobody pays twice for the same days, loses days they paid, or gets days without paying. */

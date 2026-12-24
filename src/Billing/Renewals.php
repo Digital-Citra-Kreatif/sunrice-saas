@@ -103,7 +103,7 @@ final class Renewals
                 }
                 $last = Invoice::query()->where('user_id', $id)->latest('id')->lockForUpdate()->first()?->customer;
                 $invoice = Invoices::issue($id, $plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval, array_diff_key($last ?? [], ['email' => 1]), renews: $plan);
-                Transfers::begin($invoice);
+                Transfers::isOn() && Transfers::begin($invoice);
             } elseif (self::unreminded()->whereKey($plan->id)->lockForUpdate()->exists()) {
                 $invoice = Invoice::query()->where('user_id', $id)->where('status', InvoiceStatus::Open)->latest('id')->lockForUpdate()->firstOrFail();
                 $invoice->forceFill(['reminded' => self::stage($plan)])->save();
@@ -139,9 +139,12 @@ final class Renewals
      */
     private static function unbilled(): Builder
     {
+        $next = Subscription::nextFor(true);
+        Transfers::isOn() || $next->where('saas_products.currency', Midtrans::CURRENCY); // Nobody could pay another.
+
         return self::toPay()
             ->where(fn (Builder $any) => $any->where('status', SubscriptionStatus::Grace)->orWhere('ends_at', '<=', self::within(app(PlanSettings::class)->renewalDays)))
-            ->whereExists(Subscription::nextFor(true))
+            ->whereExists($next)
             ->whereNotExists(self::open()->where(fn (Builder $kept) => $kept->where('renews', true)->orWhere('due_at', '>=', now('UTC')))->toBase());
     }
 

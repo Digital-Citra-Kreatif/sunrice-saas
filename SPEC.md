@@ -453,14 +453,15 @@ An issued invoice is never edited. To correct one, void it and issue another. Th
 | Column | Notes |
 |---|---|
 | `invoice_id` | FK restrict |
-| `method`, `reference` | unique together. `method` is `transfer`, later also `midtrans`. `reference` is ours, and is sent to the gateway |
+| `method`, `reference` | unique together. `method` is `transfer` or `midtrans`. `reference` is ours. For Midtrans it begins with the prefix of the app |
 | `status` | `pending`, `review`, `paid`, `failed`, `refunded` (all of it went back). Index (`status`, `created_at`) |
 | `amount`, `currency` | the total of the invoice |
 | `refunded_amount` | what went back, 0 to `amount`. It only grows. A part leaves the status `paid` |
 | `proof_path` | private file, transfers only. Null again once the payment is rejected |
-| `details` | JSON: the bank account that was shown, and what staff say to the customer. With phase 4 the status and transaction id of the gateway |
+| `details` | JSON: the bank account that was shown, and what staff say to the customer. For Midtrans the mode, the page and until when it is valid, and the status, transaction id, way to pay and amount as Midtrans said them |
 | `reviewed_by`, `reviewed_at` | which colleague decided it (null when that account is deleted), and when |
-| `paid_at` | With phase 4 `expires_at` |
+| `paid_at` | |
+| `check_at` | when to ask Midtrans about it again. Null for a transfer, and when nothing can come of it any more. Index |
 
 **`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`). The row is made when staff save the Billing page: made by the first invoice, a rollback of that one would let the next ones deadlock on MySQL. The row is locked until that transaction is over: the next one waits, and gets the number of one that is rolled back.
 
@@ -574,7 +575,7 @@ There is no "suspended" status. To stop an abuser, staff lock the account or dea
 |---|---|---|
 | `pending` | `review` | Proof uploaded, or the gateway result needs a person |
 | `pending`, `review`, `failed` | `paid` | Approved, or the gateway settled. A late settlement still counts |
-| `pending`, `review` | `failed` | Rejected, expired or denied |
+| `pending`, `review` | `failed` | Rejected, expired or denied, or the invoice was paid or replaced in another way |
 | `paid`, `review` | `refunded` | Staff recorded that all of it went back. Final |
 
 ### 6.3 One "invoice paid" step
@@ -1125,11 +1126,58 @@ The customer sees the account and the exact amount, and uploads a proof (JPG, PN
 
 ### 11.3 Midtrans
 
-- Snap, one Snap transaction per payment row. `order_id` is the payment's `reference`.
-- The webhook checks the SHA-512 signature, then the amount and currency, then settles under the locks. It answers 200 for what it knows and has already handled.
-- The return page never settles anything. It shows the stored status and may ask Midtrans for it.
-- A challenged card payment goes to `review`.
-- **Sharing one Midtrans account** with a shop: the notification address is set once per account. Midtrans documents an `X-Override-Notification` header to set it per transaction ([docs](https://docs.midtrans.com/docs/https-notification-webhooks)). The package sends it. The existing Midtrans package does not use it, so prove it in the sandbox.
+Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual account or a card. Each payment row has one page, and its `order_id` is our `reference`. Only for invoices in rupiah: while it is the only way to pay, a plan with a price in another currency can't be bought and gets no invoice.
+
+**Keys** are in the config and `.env` only: `SUNRICE_MIDTRANS_SERVER_KEY`, `SUNRICE_MIDTRANS_SIGNATURE_KEY`, `SUNRICE_MIDTRANS_SANDBOX` (on unless it is a clear no) and `SUNRICE_MIDTRANS_PREFIX`. The names are our own: an app that also has a shop decides about each.
+
+- Without a server key there is no route, no check and no question to the database about it.
+- A production key (`Mid-…`) in the sandbox, a key of the sandbox (`SB-…`) in production, and a client key are refused with a sentence, and nothing is sent.
+- No key is ever in the database, a page, the log, an exception or the activity log. The customer panel gets the address of the page to pay on, and nothing else.
+- **The signature key.** Since 28 October 2026 Midtrans signs its messages with a key of its own, the Signature Secret Key ([docs](https://docs.midtrans.com/docs/access-keys)). For older accounts it is the same as the server key until they make a new one. So it has its own place in the config, with the server key when that is empty. While it is replaced, both can be there with a comma between.
+- A payment keeps the mode it was made in. One of the sandbox is never asked about in production, or settled.
+
+**Paying.** The button opens a page that is valid for 24 hours, also for what they choose on it. Opening it again gives the same page, and two tabs wait for each other. A page that is over, or nearly, is closed and asked about before there is another. Somebody can have twenty made in an hour.
+
+**Nobody pays twice.**
+
+| Case | Rule |
+|---|---|
+| A proof is sent while a page is open | The page is closed at Midtrans. What was paid there until then counts, and then the proof is for staff |
+| A proof waits, or Midtrans has doubts about a card | No page, and no other proof |
+| The invoice is paid, replaced or made void, or the account anonymized | The page is closed at Midtrans, by a job after the commit. If that fails it is tried again |
+| Somebody pays there after all | It is recorded in `review`, as in section 6.4 |
+| Midtrans was still making a page when the invoice was replaced | Nobody gets to see it, and it is closed |
+
+**Midtrans is never asked while a database lock is held.** Whoever writes down an answer locks the payment and looks at it again. We wait 4 seconds for a connection and 10 for an answer. When there is none, the customer reads that they paid nothing, and that they can try again or transfer.
+
+**Messages** come to `POST /saas/midtrans`. A message is a hint: its signature is checked in constant time, then Midtrans is asked, and only that answer counts.
+
+| Message | Answer | What happens |
+|---|---|---|
+| Not signed with our key | 403 | Nothing |
+| About an order that isn't ours | 200 | Nothing: other apps can share the account |
+| About one of ours | 200 | Midtrans is asked |
+| Midtrans doesn't answer us, our key doesn't fit, or `migrate` has yet to run | 503 | Midtrans sends it again, four times at most |
+
+**What Midtrans says about it**
+
+| Status | Payment |
+|---|---|
+| `settlement`, or `capture` without doubts, for exactly our amount and currency | `SettlePayment` |
+| The same for another amount or currency | `review`, with what came. Staff approve it as it is, or give back what came: all of it, also when that is more or less than the invoice. In another currency, or with a part of a rupiah, the amount of the invoice is noted |
+| `capture` with `challenge` | `review`. Nobody has the money yet, so it can't be approved or given back here. Staff accept or refuse it in Midtrans, and this follows |
+| `pending`, or nothing chosen yet | Stays `pending` |
+| `deny`, `failure` | Stays `pending` while the page is open: they can try another card there. After a doubt: `failed`, and the page is closed |
+| `expire`, `cancel` | `failed` |
+| `refund`, `chargeback` and parts of them | Written down for staff to see. One that was never settled here goes to `review` |
+
+One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected. Only `cancel`, `refund` and `chargeback` of the same transaction take it away again. Any other answer after that was slow, and is ignored. After `cancel`, `refund` and `chargeback` nothing else about that transaction counts: money for the same order does then only with another transaction id. What went back in full (`refund`, `chargeback`) can't be approved, only recorded as given back. `SettlePayment` looks again under its locks whether the money is still there, so one that was cancelled or went back a moment before gives no plan.
+
+**Coming back.** Midtrans sends the customer to an address of the invoice. What that address says counts for nothing: Midtrans is asked, and then they see the invoice.
+
+**Several apps on one account.** The reference begins with a prefix, by default the name of the app. Each page is made with the address for its messages (`X-Override-Notification`), so the one in Midtrans's dashboard can be that of a shop. That address begins with `APP_URL`.
+
+Midtrans gets the number of the invoice, the name of the plan, and the name and email address on the invoice.
 
 ## 12. Screens
 

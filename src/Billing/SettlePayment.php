@@ -33,20 +33,21 @@ final class SettlePayment
      * for a next period and there will be none, or it is paid already.
      *
      * @param  (Closure(Payment): mixed)|null  $with  to write more on it, once it is locked and known to be settled
+     * @param  (Closure(Payment): bool)|null  $if  whether the money is still there, asked once it is locked
      * @return bool whether this settled it
      */
-    public static function run(int $payment, ?Closure $with = null): bool
+    public static function run(int $payment, ?Closure $with = null, ?Closure $if = null): bool
     {
         // Of which invoice it is, and whose, never changes, and is needed for the locks.
         $of = Payment::query()->findOrFail($payment)->invoice_id;
         $user = Invoice::query()->findOrFail($of)->user_id;
         $settled = false;
 
-        Subscriptions::pay($user, function (Subscription $plan) use ($payment, $of, &$settled): ?Invoice {
+        Subscriptions::pay($user, function (Subscription $plan) use ($payment, $of, $if, &$settled): ?Invoice {
             $settled = false; // Also when a deadlock undid it, and this is the second try.
             $invoice = Invoice::query()->whereKey($of)->lockForUpdate()->firstOrFail();
             $paid = Payment::query()->whereKey($payment)->lockForUpdate()->firstOrFail();
-            if (in_array($paid->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
+            if (in_array($paid->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true) || ($if !== null && ! $if($paid))) {
                 return null;
             }
             if ($invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency
@@ -66,6 +67,9 @@ final class SettlePayment
             $person = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->findOrFail($user);
             app(ChangeLog::class)->record('changed the plan of', 'customer', $user, Words::person($person)['name'], "Invoice {$invoice->number} was paid.", ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)));
             $settled = true;
+            // Nothing else can pay it now. The page of Midtrans, if there is one, is closed with it.
+            Payment::query()->where('invoice_id', $invoice->id)->where('status', PaymentStatus::Pending)->orderBy('id')->lockForUpdate()->get()
+                ->each(fn (Payment $other) => $other->forceFill(['status' => PaymentStatus::Failed])->save());
 
             // Neither can undo what was paid.
             DB::afterCommit(function () use ($person, $invoice, $paid): void {

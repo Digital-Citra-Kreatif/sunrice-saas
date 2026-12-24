@@ -51,6 +51,9 @@ final class BillingSettings extends Settings
     /** What else to know, such as another bank. */
     public string $bankInstructions = '';
 
+    /** Whether customers can pay through Midtrans. It needs a key in the config. Off: not offered. Who has a page to pay on still can, and it counts. */
+    public bool $midtrans = false;
+
     /** In hundredths of a percent: 1100 is 11%. */
     public int $taxRate = 0;
 

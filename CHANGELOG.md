@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Midtrans.** With a server key in `.env`, customers can pay an invoice on a page of Midtrans, and their plan starts by itself.
+  Midtrans is asked about every message it sends, and only that answer counts. Money for another amount, or for an invoice that is no
+  longer valid, waits for staff. Without a key nothing changes.
+- Run `php artisan migrate`: `saas_payments` has a new column `check_at`. Until then everything goes on as it was.
+- The customer sees only payments that came to something in the history of an invoice, not the ways to pay that they didn't take.
+
 ## 0.3.0 (2026-12-24)
 
 To update from 0.2: `composer require sunrice/saas:^0.3 -W`, then `php artisan migrate`.

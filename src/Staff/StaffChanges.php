@@ -25,6 +25,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceNumber;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
@@ -392,11 +393,19 @@ final class StaffChanges
             $refuse = fn () => throw ValidationException::withMessages(['note' => __('A colleague decided this meanwhile. Load the page again.')]);
             // Whoever changes one has the person locked first, so this is how it stays.
             Payment::query()->whereKey($seen->id)->value('status') === PaymentStatus::Review || $refuse();
+            if ($seen->method === Midtrans::METHOD) {
+                // Whether it is there, Midtrans says. Here is decided what it is for.
+                Midtrans::came($seen->refresh()) || throw ValidationException::withMessages(['note' => __('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')]);
+                $approve && Midtrans::wentBack($seen) && throw ValidationException::withMessages(['note' => __('Midtrans says that this money went back, so it can\'t be approved. Record here that it went back.')]);
+                $approve || throw ValidationException::withMessages(['note' => __('This money is there, so it can\'t be rejected. Give it back in Midtrans, and record that here.')]);
+            }
             $decide = fn (Payment $payment): Payment => $payment->forceFill([
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
             ]);
             if ($approve) {
-                SettlePayment::run($seen->id, $decide) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
+                // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
+                $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
+                SettlePayment::run($seen->id, $decide, $if) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
             } else {
                 Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
                 $payment = $decide(Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail());
@@ -462,7 +471,7 @@ final class StaffChanges
             }
             $said = fn (int $amount): string => "{$payment->currency} {$amount}";
             $this->log->record('refunded', 'payment', $payment->id, $payment->invoice->number, $reason, [
-                'given back' => [$said($valid['refunded']), $said($payment->refunded_amount)], 'of' => [$said($payment->amount), $said($payment->amount)],
+                'given back' => [$said($valid['refunded']), $said($payment->refunded_amount)], 'of' => [$said($payment->received()), $said($payment->received())],
             ]);
             DB::afterCommit(fn () => rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment, $valid['amount']))));
         }, 3);
@@ -515,9 +524,10 @@ final class StaffChanges
             if ($product === null || (! $product->active && $renews === null) || $product->price($interval) < 1) {
                 throw ValidationException::withMessages(['product' => __('Choose a plan that is sold, and has a price for that period.')]);
             }
+            OwnInvoices::canPay($product->currency) || throw ValidationException::withMessages(['product' => __('Customers can only pay for plans in rupiah now, through Midtrans.')]);
             $last = Invoice::query()->where('user_id', $id)->latest('id')->first()?->customer;
             $invoice = Invoices::issue($id, $product->id, $interval, array_diff_key($last ?? [], ['email' => 1]), $renews);
-            Transfers::begin($invoice);
+            Transfers::isOn() && Transfers::begin($invoice);
             $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
                 'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],
             ]);

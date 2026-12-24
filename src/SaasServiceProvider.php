@@ -6,13 +6,17 @@ namespace Sunrice\Saas;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Account\Events\Anonymized;
+use Sunrice\Saas\Billing\Midtrans;
+use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
 use Sunrice\Saas\Console\TickCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
+use Sunrice\Saas\Http\MidtransController;
 use Sunrice\Saas\Workspaces\OwnerStays;
 use Sunrice\Saas\Workspaces\ProvenAddress;
 
@@ -29,6 +33,7 @@ final class SaasServiceProvider extends ServiceProvider
         // Made last, so the tables are there too.
         $this->app->scoped(Readiness::PLANS, fn (): bool => Schema::hasColumn('saas_overrides', 'paused_at'));
         $this->app->scoped(Readiness::INVOICES, fn (): bool => Schema::hasColumn('saas_invoices', 'paused_at'));
+        $this->app->scoped(Readiness::MIDTRANS, fn (): bool => Schema::hasColumn('saas_payments', 'check_at'));
         $this->app->booting($this->guardAccounts(...));
     }
 
@@ -38,6 +43,9 @@ final class SaasServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([OnCommand::class, OffCommand::class, TickCommand::class]);
             $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
+        }
+        if (Mode::multiTenant() && MidtransApi::hasKey()) {
+            Route::post('saas/midtrans', MidtransController::class)->name(Midtrans::ROUTE);
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');

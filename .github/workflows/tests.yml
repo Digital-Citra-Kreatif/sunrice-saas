@@ -58,6 +58,13 @@ jobs:
             echo "DB_PASSWORD=root"
           } >> "$GITHUB_ENV"
 
+      # What an earlier run downloaded: GitHub can refuse many anonymous downloads at once.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ matrix.php }}-${{ github.run_id }}
+          restore-keys: composer-${{ matrix.php }}-
+
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
 

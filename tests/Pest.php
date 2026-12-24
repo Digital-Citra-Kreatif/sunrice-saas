@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Billing\BillingSettings;
@@ -24,6 +25,8 @@ use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Staff\AccessForm;
 use Sunrice\Saas\Tests\Concurrency\ConcurrencyTestCase;
+use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
+use Sunrice\Saas\Tests\Midtrans\MidtransTestCase;
 use Sunrice\Saas\Tests\MultiTenantTestCase;
 use Sunrice\Saas\Tests\TestCase;
 use Sunrice\Saas\Workspaces\Member;
@@ -44,6 +47,14 @@ pest()->extend(MultiTenantTestCase::class)->beforeEach(function () {
     billing();
 })->in('Billing');
 pest()->extend(MultiTenantTestCase::class)->in('Customer');
+pest()->extend(MidtransTestCase::class)->beforeEach(function () {
+    Notification::fake();
+    Storage::fake('local');
+    rules(['plans' => true]);
+    billing(['midtrans' => true]);
+    $this->midtrans = new FakeMidtrans;
+    $this->travelTo('2027-01-10 09:00');
+})->in('Midtrans');
 pest()->extend(ConcurrencyTestCase::class)->beforeEach(fn () => app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true])))->in('Concurrency'); // Not saved: that would stay.
 
 /** Someone with a verified address, and "secret-pass": ana@example.com for "Ana". */

@@ -19,18 +19,21 @@ interface Props {
     /** What came of each attempt. */
     history: Attempt[];
     takesProof: boolean;
+    /** Whether they can pay through Midtrans now, and what they did there: opened its page, or chose a way to pay on it. */
+    midtrans: { offered: boolean; state: 'open' | 'chosen' | 'review' | null };
     maxKilobytes: number;
     /** Whom to ask, as the invoice says. */
     ask: string;
     impersonating: boolean;
 }
 
-export default function MyInvoicesShow({ invoice, shorter, list, payment, history, takesProof, maxKilobytes, ask, impersonating }: Props) {
+export default function MyInvoicesShow({ invoice, shorter, list, payment, history, takesProof, midtrans, maxKilobytes, ask, impersonating }: Props) {
     useBreadcrumbs([{ label: t('Invoices'), href: list }, { label: invoice.number }]);
     const url = `${list}/${invoice.id}`;
     const total = money(invoice.total, invoice.currency);
     const back = history.reduce((sum, one) => sum + one.refunded, 0);
     const rejected = invoice.status === 'open' && payment?.status === 'failed';
+    const transfers = invoice.status === 'open' && takesProof && payment?.account;
 
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
@@ -52,10 +55,12 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
                     </CardContent>
                 </Card>
 
-                {invoice.status === 'open' && takesProof && payment?.account && (
-                    <Card>
+                {midtrans.offered && <Online url={`${url}/midtrans`} total={total} state={midtrans.state} disabled={impersonating} />}
+
+                {transfers && payment?.account && (
+                    <Card className={midtrans.offered ? 'saas:lg:col-span-2' : undefined}>
                         <CardHeader>
-                            <CardTitle>{t('Pay by bank transfer')}</CardTitle>
+                            <CardTitle>{midtrans.offered ? t('Or pay by bank transfer') : t('Pay by bank transfer')}</CardTitle>
                             <CardDescription>{t('Transfer exactly this amount, and put the number of the invoice in the message.')}</CardDescription>
                         </CardHeader>
                         <CardContent className="saas:grid saas:gap-5">
@@ -105,12 +110,36 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
             case invoice.status === 'paid' && back > 0: return t('Nothing. We have your payment, and sent you back :amount.', { amount: money(back, invoice.currency) });
             case invoice.status === 'paid' && !invoice.end: return t('Nothing. We have your payment. Your next period of :plan starts when the one you have ends.', { plan: invoice.plan });
             case invoice.status === 'paid': return t('Nothing. We have your payment, and you have :plan until :day.', { plan: invoice.plan, day: day(invoice.end ?? '') });
+            case midtrans.state === 'review': return t('Midtrans told us about your payment, and somebody has to look at it. You need not do anything, and please do not pay again.');
             case payment?.status === 'review': return t('You sent a proof on :day. We look whether the money is there, and send you a mail.', { day: day(payment?.day ?? '') });
             case invoice.status === 'void': return t('Nothing. This invoice is no longer valid, so do not pay it.');
+            case midtrans.offered && takesProof: return t('Pay online, and your plan starts by itself. Or transfer the money, and send a picture or PDF of the transfer here. Do only one of the two.');
+            case midtrans.offered: return t('Pay online, and your plan starts by itself, mostly within a few minutes.');
             case takesProof: return t('Send a picture or PDF of the transfer here. We look whether the money is there, and send you a mail.');
             default: return t('You cannot send another proof here. Ask us how to go on.');
         }
     }
+}
+
+/** On to the page of Midtrans. It gives the same page again for as long as that can be paid on. */
+function Online({ url, total, state, disabled }: { url: string; total: string; state: string | null; disabled: boolean }) {
+    const form = useForm<{ midtrans?: string }>({});
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t('Pay online')}</CardTitle>
+                <CardDescription>{t('With QRIS, an e-wallet, a virtual account or a card, on the page of Midtrans.')}</CardDescription>
+            </CardHeader>
+            <CardContent className="saas:grid saas:gap-4">
+                {state === 'chosen' && <p className="saas:text-sm">{t('We are waiting for your payment. Did you pay already? Then it can take a few minutes, and you need not do anything.')}</p>}
+                {form.errors.midtrans && <Warning>{form.errors.midtrans}</Warning>}
+                <Button className="saas:w-full saas:sm:w-fit" disabled={disabled || form.processing} onClick={() => form.post(url, { preserveScroll: true })}>
+                    {state === null ? t('Pay :amount', { amount: total }) : t('Open the payment page again')}
+                </Button>
+            </CardContent>
+        </Card>
+    );
 }
 
 function Proof({ url, maxKilobytes }: { url: string; maxKilobytes: number }) {
