@@ -23,7 +23,7 @@ beforeEach(function () {
     config(['database.connections.old' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
     DB::setDefaultConnection('old');
     $files = array_merge(...array_map(fn (string $path): array => glob("{$path}/*.php"), app('migrator')->paths()));
-    $this->artisan('migrate', ['--realpath' => true, '--path' => array_values(array_filter($files, fn (string $file): bool => ! str_contains($file, 'saas_products')))])->assertSuccessful();
+    $this->artisan('migrate', ['--realpath' => true, '--path' => array_values(array_filter($files, fn (string $file): bool => ! str_contains($file, 'saas_products') && ! str_contains($file, 'paused_at')))])->assertSuccessful();
     expect(Schema::hasTable('saas_products'))->toBeFalse();
 });
 
@@ -57,9 +57,9 @@ it('leaves everybody what they had', function () {
         $override === null || DB::table('saas_overrides')->insert(['user_id' => $id, 'key' => 'sites', 'reason' => 'Before', ...$override]);
     }
     DB::table('saas_overrides')->insert(['user_id' => User::query()->firstWhere('name', 'More')->id, 'key' => 'custom_domain', 'value' => 1, 'reason' => 'Before']);
-    $rows = fn (): array => array_map(fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all(), ['users', 'saas_workspaces', 'saas_members', 'saas_overrides', 'sites', 'sunrice_settings']);
+    $rows = fn (): array => array_map(fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => array_diff_key((array) $row, ['paused_at' => 1]))->all(), ['users', 'saas_workspaces', 'saas_members', 'saas_overrides', 'sites', 'sunrice_settings']);
     $before = $rows();
-    expect(Readiness::missing())->toBe(['saas_products', 'saas_subscriptions']);
+    expect(Readiness::missing())->toBe(['saas_products', 'saas_subscriptions', 'saas_overrides.paused_at']);
 
     // The code is there before the tables are. Asked by hand: SQLite takes a name it doesn't know for a text.
     $asked = [];
@@ -78,8 +78,8 @@ it('leaves everybody what they had', function () {
     expect(site('One more', $place('More'))->refresh()->isActive())->toBeTrue()
         ->and(fn () => site('One too many', $place('Until last year')))->toThrow(LimitReached::class);
     DB::rollBack();
-    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions)"/', $sql) === 1);
-    $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'sqlite_master'));
+    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions)"|"paused_at"/', $sql) === 1);
+    $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'pragma_table'));
     expect($new)->toBe([])->and($looked)->toHaveCount(1)->and($rows())->toBe($before);
 
     $this->artisan('migrate')->assertSuccessful();
@@ -96,5 +96,6 @@ it('leaves everybody what they had', function () {
 
     ReconcileOwners::dispatch(); // as after the next change of the settings
     expect($rows())->toBe($before)
-        ->and(DB::table('saas_products')->count() + DB::table('saas_subscriptions')->count())->toBe(0);
+        ->and(DB::table('saas_products')->count() + DB::table('saas_subscriptions')->count())->toBe(0)
+        ->and(DB::table('saas_overrides')->whereNotNull('paused_at')->count())->toBe(0);
 });

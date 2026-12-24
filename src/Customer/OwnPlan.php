@@ -53,7 +53,7 @@ final class OwnPlan
     {
         $id = Access::id($user);
         $allowance = new Allowance($id);
-        $plan = self::of($id);
+        $plan = Subscription::of($id);
         $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended;
         $grace = $allowance->graceDays();
         $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
@@ -101,7 +101,7 @@ final class OwnPlan
             $person = Access::person($user)?->lockForUpdate()->first();
             abort_if($person === null, 404);
             $id = $person->getKey();
-            $now = self::of($id);
+            $now = Subscription::of($id);
             if (($input['version'] ?? null) !== Subscription::version($now)) {
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
             }
@@ -130,7 +130,7 @@ final class OwnPlan
     public function impact(?Authenticatable $user, string $what, array $input): array
     {
         $id = Access::id($user);
-        [$includes] = self::wanted($id, self::of($id), $what, $input);
+        [$includes] = self::wanted($id, Subscription::of($id), $what, $input);
 
         return self::lost($id, $includes);
     }
@@ -284,10 +284,5 @@ final class OwnPlan
             filter_var($contact, FILTER_VALIDATE_EMAIL) !== false => "mailto:{$contact}",
             default => null,
         }];
-    }
-
-    private static function of(mixed $id): ?Subscription
-    {
-        return Subscription::query()->where('user_id', $id)->first();
     }
 }

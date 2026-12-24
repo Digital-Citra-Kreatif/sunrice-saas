@@ -97,7 +97,7 @@ Leaving the plugin out, instead of adding an empty one, matters. Admin deletes t
 | 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables and entity columns, and later package versions, scheduler, log retention and the customer panel, each with the PR that needs it. Counts orphans, and shows who gets them, how many members will see them, the owner's limit before and after, and who has more in use than the limits allow |
 | 3 | Same, without `--dry-run` | Creates a workspace for that owner (or uses `--workspace=slug`) and puts the orphans in it, trash included. The limit of the owner goes up so that nothing of it is switched off: without a limit in a first preparation, else just high enough (below) |
 | 4 | Operator, every server | Set the value, `config:cache`, restart queue workers |
-| 5 | `saas:on` again, same options | Picks up what was created meanwhile, brings back paused subscriptions, applies limits, says "ready" |
+| 5 | `saas:on` again, same options | Picks up what was created meanwhile, moves the dates of what was paused, applies limits, says "ready" |
 
 **The owner's limit.** What the orphans need is never taken out of use, and never more is given than that:
 
@@ -134,11 +134,28 @@ The override comes before the entities move, and each thousand of them is one tr
 | Step | Who | What happens |
 |---|---|---|
 | 1 | `saas:off --dry-run` | Lists customers who lose access, paid subscriptions with their end dates, open invoices, pending payments, proofs waiting, and entities switched off by hand |
-| 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while proofs wait for review. Marks subscriptions as paused |
+| 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while proofs wait for review |
 | 3 | Operator, every server | Set the value to false, `config:cache`, restart workers |
-| 4 | `saas:off` again | Confirms, and tells the app about entities that are in use again |
+| 4 | `saas:off` again | Pauses the plans and limits that have an end date, and tells the app about entities that are in use again |
 
-`--paying`, subscriptions and payments come with plans and invoices (PLAN 2.5 and 3.5). Until then `saas:off` changes no row at all.
+`--paying`, invoices and payments come with phase 3 (PLAN 3.5). While the mode is on, `saas:off` changes no row at all.
+
+**Paid days pause.** Thirty days left before are thirty days left after, whatever the time between:
+
+- *The pause* is a date with each running plan and each limit of staff's that has an end: `paused_at`. From then on nothing ends it, in either mode, until its dates are moved. It is set after the switch and not before, so nobody gets days while they could still use the app.
+- *From which day?* The switch and the command can be hours apart. `saas:off` takes the last run of `saas:tick`, which does nothing in single tenant, and now if it doesn't know that. It prints the day. When that is wrong, `--since=2027-01-31` says which it was. The command can be run again with an earlier day, never with a later one. What was changed after that day counts from its change.
+- *The move* is a number of whole days: from the day of the pause to the day of `saas:on`, by the calendar where the business is. Every end keeps its time of the day, also when the clock changes in between. Each person is one transaction with a line in the activity log. Who fails is reported, stays paused and keeps what they have. Running it again does the rest. Measured on MariaDB with 5,000 people who have a plan and a limit until a day: 8 seconds to pause, two minutes to move. Customers use the app meanwhile.
+- *Between the switch and `saas:on`* what is paused still doesn't end. Pages show the dates as they would be moved today. When staff or the customer change something, its dates are moved first. Staff see a notice to run `saas:on`.
+
+| Has a date | Moves |
+|---|---|
+| Period, trial, a cancelled plan that runs until its end | Yes |
+| Grace that is running | Yes, with the end of the period before it |
+| Limits, features and days of grace that staff gave until a day | Yes. Staff who meant a day on the calendar set it again |
+| What they chose for the next period | It stays chosen, and begins at the moved end |
+| Without an end, or ended before the pause | No |
+| When they cancelled or had their trial | No: that is what happened |
+| Invitations and offers of a workspace | No: they can be sent again |
 
 **What happens to what exists**
 
@@ -148,11 +165,11 @@ The override comes before the entities move, and each thousand of them is one tr
 | Customers | The panel is gone. They can still sign in to Account. Their AI tokens and signed links are refused | Access as before |
 | Entities | All managed by staff as in any single-tenant app. New ones get no workspace | `saas:on` asks where orphans go. The others are still in their workspace |
 | Inactive entities | `limit` and `workspace` no longer count, so they are in use. `choice` and `staff` stay off: someone decided that | Limits apply again |
-| Subscriptions | Paused. No expiry, no reminders | End and grace dates move forward by the time spent off. Nobody pays for days they could not use |
+| Subscriptions, limits until a day | Paused. No expiry, no reminders | Their dates move forward by the days spent off. Nobody pays for days they could not use |
 | Open invoices | Kept, cannot be paid by customers | Get a new due date |
 | Pending gateway payments, late webhooks | **Recorded.** The payment goes to `review`, the seller's address gets an email, and `saas:off` lists it | Staff apply or refund it |
 
-If someone changes the value without the commands, nothing is lost. Dates are then not moved, and the usual rule protects customers: grace starts when the scheduler notices, never in the past.
+If someone changes the value without the commands, nothing is lost and nobody is ended that day. Dates are then not moved, and what ended meanwhile gets days of grace from the moment the scheduler notices (section 6.4). `saas:off --since=` before turning it on again still gives the days back. Do that for a second time in single tenant: who already got days because of the first, and no new period since, can end on the day the app is multi-tenant again.
 
 **Why `workspace_id` may be empty.** A single-tenant app has no workspaces, so an invented default one would be a row every staff query has to know about and explain. Empty is honest, and it is safe: no customer query can match it. When multi-tenant is on and ready, the trait requires a value.
 
@@ -370,6 +387,7 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 | `value` | null = unlimited, and only when it is written: left out, it is 0. Features use 0 and 1: anything else is off |
 | `expires_at` | null = until removed |
 | `reason`, `created_by` | for staff only. A reason is required |
+| `paused_at` | as for a subscription |
 
 **`saas_products`**
 
@@ -396,6 +414,7 @@ A product that somebody ever had or chose cannot be deleted, only made inactive.
 | `starts_at`, `ends_at` | `starts_at` is the start of the first of the periods that follow each other: months are counted from that day. `ends_at` null = never ends (staff only) |
 | `grace_ends_at`, `cancelled_at`, `trialed_at` | `trialed_at` stops a second trial |
 | `next_product_id`, `next_interval` | a downgrade waiting for the period to end. FK restrict |
+| `extended_at` | when they got days because an end was noticed late (section 6.4). Null again with a new period |
 | `paused_at` | set by `saas:off`. Tells `saas:on` how far to move the dates |
 | `invoice_id`, `reminded_at` | with phase 3: the paid invoice behind this period (null = given by hand), and the last reminder |
 
@@ -523,7 +542,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 | `grace` | `ended` | `grace_ends_at` passed | Free default |
 | any, `ended` | `ended`, `active` | Staff, with a reason: section 9. Never `grace` or `trialing` by hand | |
 
-A paused subscription (`paused_at`, section 2.3) is left alone by the scheduler until `saas:on` has moved its dates.
+A paused subscription (`paused_at`, section 2.3) is left alone by the scheduler until its dates have been moved.
 
 The status is the truth. Dates say when `saas:tick` moves it. If the scheduler stops, customers **keep** access, and the grace period starts only when the tick runs. It is never backdated.
 
@@ -555,6 +574,7 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 |---|---|
 | **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
 | **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price |
+| **Noticed late** | Whatever ended more than an hour before the scheduler looked gets grace from now, and at least one day: also a trial, a cancelled plan, and grace. The app was single tenant or the scheduler stood still, and nobody loses something on the day that is over. **Once, until a new period starts**: after that it ends, however late that is noticed. So with a scheduler that runs once a day a trial or cancelled plan has the days of grace once, and a paid plan twice. The usual grace after a period is not counted as that once. What they chose for the next period begins after it, and a free plan goes on. A limit that staff gave until a day has no grace: it ends |
 | **Reminders** | To the owner: on issue, before the end (setting, 1 day), when grace starts, 1 day before grace ends. A late scheduler sends one, not all |
 | **Paid early or on time** | The new period starts at the old `ends_at`, by `saas:tick`. What the invoice says it includes is copied then, not when it is paid (section 6.3) |
 | **Paid during grace** | Same: no free days, no lost days. If that period has already passed, it starts at payment |
@@ -970,7 +990,7 @@ Routes stay registered, and a switched-off action answers 404, so cached routes 
 
 **Turning Plans or Billing back on.** Held and frozen subscriptions whose date has passed enter grace from that moment, with a fresh invoice and reminder. Nobody loses access the same day.
 
-For plans that means: whatever was over by the moment they were turned on again gets the days of grace from then, and at least one day, also a trial, a cancelled plan, and grace that had been running. What they chose for the next period begins after those days. Only a free plan simply goes on. What ends later follows the usual rules. Still possible while plans are off: making products, setting somebody's days of grace, and the limits that staff gave until a day still end on that day, because they are no plans.
+For plans that means: whatever was over by the moment they were turned on again gets the days of grace from then, and at least one day, also a trial, a cancelled plan, and grace that had been running. That holds each time staff turn them on, also for who got days before. What they chose for the next period begins after those days. Only a free plan simply goes on. What ends later follows the usual rules. Still possible while plans are off: making products, setting somebody's days of grace, and the limits that staff gave until a day still end on that day, because they are no plans.
 
 Staff can't give or change a plan while plans are off, because it would then not end, and nobody would see why. The page of the customer says so.
 

@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Sunrice\Saas\Calendar;
 
 /**
  * The plan of one person, for all the workspaces they own. Written by
@@ -25,8 +27,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $trialed_at
  * @property CarbonImmutable|null $paused_at
+ * @property CarbonImmutable|null $extended_at when they got days because an end was noticed late: once, until a new period
  * @property int|null $next_product_id what the next period is of, when that is something else
  * @property Interval|null $next_interval
+ * @property Carbon|null $updated_at
  *
  * @internal
  */
@@ -37,8 +41,31 @@ final class Subscription extends Model
     protected $casts = [
         'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer',
         'interval' => Interval::class, 'next_interval' => Interval::class, 'status' => SubscriptionStatus::class, 'includes' => 'array',
-        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class,
+        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class,
     ];
+
+    /**
+     * That of one person. The app is multi-tenant when somebody asks, so what
+     * is paused has its dates here as saas:on will write them.
+     */
+    public static function of(mixed $user): ?self
+    {
+        return self::query()->where('user_id', $user)->first()?->resume();
+    }
+
+    /** Its dates move by the days since it was paused, and count again. Not saved. */
+    public function resume(): self
+    {
+        if ($this->paused_at !== null) {
+            $days = Calendar::daysSince($this->paused_at);
+            $this->starts_at = Calendar::later($this->starts_at, $days);
+            $this->ends_at = $this->ends_at === null ? null : Calendar::later($this->ends_at, $days);
+            $this->grace_ends_at = $this->grace_ends_at === null ? null : Calendar::later($this->grace_ends_at, $days);
+            $this->paused_at = null;
+        }
+
+        return $this;
+    }
 
     /** What it is now, so that nobody changes what they have not seen. It goes to the browser, and tells nothing there. */
     public static function version(?self $plan): string

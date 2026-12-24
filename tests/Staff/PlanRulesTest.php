@@ -45,6 +45,7 @@ it('shows what is set and how many people it is about', function () {
     ($this->customer)('Ana');
     ($this->customer)('Ben', 'trial');
     ($this->customer)('Cleo');
+    ($this->tick)('2027-01-25 00:00');
     ($this->tick)('2027-02-11 00:00');
     ($this->customer)('Dodi');
     ($this->at)('2027-03-12 00:00');
@@ -135,8 +136,24 @@ describe('plans off', function () {
         ($this->save)(['plans' => true]);
         $this->artisan('saas:tick');
         expect(($this->now)($ana))->toBe(['grace', '2027-02-10', '2027-02-21', 3]);
+        ($this->tick)('2027-02-22 00:00');
         ($this->tick)('2027-03-11 00:00');
         expect(($this->now)($ana)[0])->toBe('ended')->and(($this->now)($ben))->toBe(['ended', '2027-03-10', null, 1]);
+    });
+
+    it('gives days to who ended just before, and again each time they are turned on', function () {
+        $ana = ($this->customer)('Ana');
+        Subscriptions::next($ana->id, cancel: true);
+        foreach (['2027-02-11' => '2027-02-18', '2027-02-19' => '2027-02-26'] as $day => $until) {
+            ($this->at)(CarbonImmutable::parse($day)->subDay()->toDateString().' 12:00');
+            ($this->save)(['plans' => false]);
+            ($this->at)("{$day} 00:20"); // It ended twenty minutes ago.
+            ($this->save)(['plans' => true]);
+            $this->artisan('saas:tick');
+            expect(($this->now)($ana))->toBe(['grace', '2027-02-10', $until, 3]);
+        }
+        ($this->tick)('2027-02-27 03:00'); // Noticed late, but they had days already.
+        expect(($this->now)($ana)[0])->toBe('ended');
     });
 
     it('lets what they chose for the next period begin after those days', function () {

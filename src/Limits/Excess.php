@@ -129,7 +129,7 @@ final class Excess
         // Rewriting the row would lose what staff had decided, and why.
         $reason = 'saas:on: keeps what was in use.'.($row === null ? '' : ' Before: '.json_encode($row));
         DB::table('saas_overrides')->updateOrInsert(['user_id' => $owner, 'key' => $key], [
-            'value' => $value, 'expires_at' => null, 'reason' => Str::limit($reason, 250), 'updated_at' => now(), ...($row === null ? ['created_at' => now()] : []),
+            'value' => $value, 'expires_at' => null, 'paused_at' => null, 'reason' => Str::limit($reason, 250), 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 }

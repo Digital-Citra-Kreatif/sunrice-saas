@@ -92,9 +92,37 @@ it('takes nothing early after a week without it, and gives grace its full length
     expect(($this->now)())->toBe(['grace', '2027-02-24', 3])
         ->and(Subscription::query()->sole()->grace_ends_at->greaterThanOrEqualTo(now()->addDays(7)))->toBeTrue();
 
-    ($this->at)('2027-03-03 15:30'); // Another week: grace is over, and not a second time.
+    ($this->at)('2027-02-25 00:00'); // Grace is over, and not a second time.
     ($this->tick)();
     expect(($this->now)())->toBe(['ended', '2027-02-24', 1]);
+});
+
+it('ends everything too when it runs once a day, with days because of that at most once', function (array $plan, array $steps) {
+    ($this->plan)([...$plan, 'ends_at' => CarbonImmutable::parse('2027-02-10 23:59:59', 'Asia/Jakarta')]);
+    $seen = [];
+    foreach (range(0, 119) as $day) {
+        $this->travelTo(CarbonImmutable::parse('2027-02-01 03:00', 'Asia/Jakarta')->addDays($day));
+        ($this->tick)();
+        [$status, $grace, $sites] = ($this->now)();
+        $seen["{$status} {$grace}"] ??= now('Asia/Jakarta')->toDateString();
+    }
+    expect($seen)->toBe($steps)->and($sites)->toBe(1);
+
+    Subscriptions::renew($this->olga->id);
+    expect(Subscription::query()->sole()->extended_at)->toBeNull();
+})->with([
+    'paid' => [[], ['active ' => '2027-02-01', 'grace 2027-02-18' => '2027-02-11', 'grace 2027-02-26' => '2027-02-19', 'ended 2027-02-26' => '2027-02-27']],
+    'cancelled' => [['cancelled_at' => new DateTimeImmutable('2027-01-11')], ['active ' => '2027-02-01', 'grace 2027-02-18' => '2027-02-11', 'ended 2027-02-18' => '2027-02-19']],
+    'a trial' => [['status' => 'trialing'], ['trialing ' => '2027-02-01', 'grace 2027-02-18' => '2027-02-11', 'ended 2027-02-18' => '2027-02-19']],
+]);
+
+it('gives the larger plan no second extension to who chose a smaller one', function () {
+    ($this->plan)(['next_product_id' => product(['sites' => 2], ['monthly_price' => 100])->id, 'next_interval' => 'month']);
+    foreach (['2027-02-11' => ['grace', 3], '2027-02-19' => ['ended', 1]] as $day => $then) {
+        ($this->at)("{$day} 03:00");
+        ($this->tick)();
+        expect([($this->now)()[0], ($this->now)()[2]])->toBe($then);
+    }
 });
 
 it('goes by the same moment when the app has another time zone', function () {
@@ -311,7 +339,7 @@ it('tells staff when it has not run for an hour, and only when that matters', fu
     ($this->at)('2027-02-11 02:00');
     expect($notices())->toContain('saas.tick');
     Subscription::query()->update(['paused_at' => '2027-01-20 00:00:00']);
-    expect($notices())->not->toContain('saas.tick');
+    expect($notices())->toContain('saas.tick', 'saas:on')->not->toContain('saas:tick');
     Subscription::query()->update(['paused_at' => null]);
     $this->actingAs(staff('Tom', 'saas.workspaces.view'));
     expect($notices())->not->toContain('saas.tick');

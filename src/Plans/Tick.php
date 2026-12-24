@@ -36,6 +36,7 @@ final class Tick
      */
     public function run(): array
     {
+        Pause::ticked();
         [$last, $done, $failed] = [0, 0, 0];
         do {
             $people = self::due(now(), after: $last)->orderBy('user_id')->limit(self::CHUNK)->pluck('user_id')->all();
@@ -59,7 +60,13 @@ final class Tick
      */
     public static function isLate(): bool
     {
-        return self::due(now()->subHour())->exists();
+        return self::due(self::late())->exists();
+    }
+
+    /** What was over by this moment should have been seen by now. */
+    public static function late(): CarbonInterface
+    {
+        return now()->subHour();
     }
 
     /** The people for whom something was over at that moment. No plan is while plans are off. */

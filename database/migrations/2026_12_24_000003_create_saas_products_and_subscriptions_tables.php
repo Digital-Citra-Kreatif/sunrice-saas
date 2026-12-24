@@ -40,6 +40,7 @@ return new class extends Migration
             $table->dateTime('cancelled_at')->nullable();
             $table->dateTime('trialed_at')->nullable(); // they had their trial
             $table->dateTime('paused_at')->nullable(); // multi-tenant is off
+            $table->dateTime('extended_at')->nullable(); // they had days because an end was noticed late
             $table->foreignId('next_product_id')->nullable()->constrained('saas_products')->restrictOnDelete();
             $table->string('next_interval', 10)->nullable();
             $table->timestamps();
