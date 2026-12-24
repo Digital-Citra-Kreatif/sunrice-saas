@@ -67,7 +67,7 @@ it('says in the mail what it is for, and nothing of an end', function (string $l
     Notification::fake();
     ($this->make)()->assertSessionHasNoErrors();
     expect(html_entity_decode((string) Notification::sent($this->ana, InvoiceMail::class)->sole()->toMail()->render()))->toContain($next);
-})->with([['en', 'We made an invoice for you', 'It is for your next period'], ['id', 'sudah terbit. Jatuh tempo', 'untuk periode Anda berikutnya']]);
+})->with([['en', 'We made an invoice for you', 'It is for your next period'], ['id', 'sudah terbit. Jatuh tempo', 'untuk periode berikutnya']]);
 
 it('is the next period when it is of what they have, and an upgrade when it is of something else', function () {
     ($this->make)();
