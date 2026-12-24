@@ -1769,7 +1769,7 @@ function ss({ query: t, payments: n }) {
     /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:flex-wrap saas:items-center saas:gap-2", children: [
       /* @__PURE__ */ e.jsx(s.SearchInput, { value: t.search, onSearch: (r) => i({ search: r }), placeholder: a("Search by number, name or email…") }),
       /* @__PURE__ */ e.jsxs(s.Select, { value: t.status ?? "all", onValueChange: (r) => i({ status: r === "all" ? null : r }), children: [
-        /* @__PURE__ */ e.jsx(s.SelectTrigger, { className: "saas:w-48", "aria-label": a("State"), children: /* @__PURE__ */ e.jsx(s.SelectValue, {}) }),
+        /* @__PURE__ */ e.jsx(s.SelectTrigger, { className: "saas:w-60", "aria-label": a("State"), children: /* @__PURE__ */ e.jsx(s.SelectValue, {}) }),
         /* @__PURE__ */ e.jsxs(s.SelectContent, { children: [
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "all", children: a("All payments") }),
           /* @__PURE__ */ e.jsx(s.SelectItem, { value: "review", children: a("To review") }),

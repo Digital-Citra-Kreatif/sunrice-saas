@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -12,6 +13,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Midtrans;
+use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\Refund;
@@ -232,6 +234,48 @@ it('lets staff end a doubt that Midtrans can\'t answer about, with a reason, and
     'without a key' => [fn () => config(['sunrice-saas.midtrans.server_key' => '']), fn () => config(['sunrice-saas.midtrans.server_key' => FakeMidtrans::KEY])],
 ]);
 
+it('rejects nothing when the money comes at that very moment', function () {
+    ($this->says)('hold_for_review');
+    ($this->follow)(2 * 1440);
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Review)->and(Midtrans::isStuck($this->payment))->toBeTrue();
+    // After they looked, and before the row is theirs.
+    $isDone = false;
+    DB::listen(function (QueryExecuted $query) use (&$isDone): void {
+        if (! $isDone && DB::transactionLevel() > 1 && preg_match('/from ["`]saas_invoices/', $query->sql) === 1) {
+            $isDone = true;
+            $now = Payment::query()->findOrFail($this->payment->id);
+            $now->forceFill(['details' => [...$now->details, 'midtrans' => [...$now->details['midtrans'], 'came' => true]]])->save();
+        }
+    });
+    expect(fn () => ($this->decide)(false))->toThrow(ValidationException::class, 'meanwhile')->and($isDone)->toBeTrue()->and($this->payment->refresh()->status)->toBe(PaymentStatus::Review);
+});
+
+it('takes no answer about another try of the same order that brought no money', function () {
+    ($this->says)('pending');
+    ($this->saysOther)('deny');
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Pending)->and($this->payment->details['midtrans'])->toMatchArray(['transaction' => 'mt-0', 'status' => 'pending'])->and(Payment::query()->where('method', 'midtrans')->count())->toBe(1);
+});
+
+it('makes one payment of the second money, also when two messages about it are read at once', function () {
+    ($this->says)('settlement');
+    ($this->saysOther)('settlement');
+    // As the second reader has it, who looked before that one was there.
+    Midtrans::check($this->payment->refresh(), transaction: 'mt-other');
+    expect(Payment::query()->where('method', 'midtrans')->count())->toBe(2);
+});
+
+it('lets staff give back no more than what wasn\'t credited, unless Midtrans says that more went back', function () {
+    ($this->says)('settlement');
+    $this->invoice->refresh()->forceFill(['credited' => 40_000])->save();
+    $payment = $this->payment->refresh();
+    expect(Refund::left($payment))->toBe($payment->received() - 40_000);
+    // Nor when a part went back of which it doesn't say how much, once staff recorded that.
+    ($this->says)('partial_refund');
+    expect(Refund::left($payment->refresh()))->toBe($payment->received());
+    ($this->record)($payment, 10_000);
+    expect(Midtrans::isUnrecorded($payment->refresh()))->toBeFalse()->and(Refund::left($payment))->toBe($payment->received() - 50_000);
+});
+
 it('holds a plan for one doubted card, and not for one after the other', function () {
     ($this->says)('settlement');
     $this->travelTo('2027-02-11 09:00');
@@ -287,6 +331,14 @@ it('closes a page on which one try ran out, and asks until it is closed', functi
     ($this->follow)(60);
     expect($ben->refresh()->status)->toBe(PaymentStatus::Paid);
 })->with(['expire', 'cancel']);
+
+it('takes a page for closed only when Midtrans says so', function () {
+    [$order, $token] = [$this->payment->reference, $this->payment->details['midtrans']['token']];
+    $this->midtrans->is($order, 'authorize'); // Neither of the two ends that.
+    expect(MidtransApi::close($order, $token))->toBeFalse();
+    $this->midtrans->is($order, 'pending');
+    expect(MidtransApi::close($order, $token))->toBeTrue();
+});
 
 it('goes on with the others when the key may not close a page, and tries that less and less often', function () {
     $this->midtrans->forbidden = ['expire', 'cancel'];

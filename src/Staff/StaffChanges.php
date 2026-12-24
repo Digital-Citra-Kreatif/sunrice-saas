@@ -405,13 +405,15 @@ final class StaffChanges
             $decide = fn (Payment $payment): Payment => $payment->forceFill([
                 'details' => [...$payment->details, 'message' => $note], 'reviewed_by' => Access::id($staff), 'reviewed_at' => now(),
             ]);
+            // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
+            $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
             if ($approve) {
-                // Midtrans can say something else meanwhile, and doesn't wait for the lock on the person.
-                $if = $seen->method !== Midtrans::METHOD ? null : fn (Payment $now): bool => $now->status === PaymentStatus::Review && $now->details == $seen->details;
                 SettlePayment::run($seen->id, $decide, $if) || throw ValidationException::withMessages(['note' => __('This invoice was paid or replaced meanwhile, or it is for another amount. Give the money back, or reject the payment if it never came.')]);
             } else {
                 Invoice::query()->whereKey($seen->invoice_id)->lockForUpdate()->firstOrFail();
-                $payment = $decide(Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail());
+                $payment = Payment::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
+                $if === null || $if($payment) || $refuse();
+                $decide($payment);
                 $proof = $payment->proof_path;
                 $payment->forceFill(['status' => PaymentStatus::Failed, 'proof_path' => null])->save();
                 DB::afterCommit(function () use ($proof, $payment, $customer): void {
