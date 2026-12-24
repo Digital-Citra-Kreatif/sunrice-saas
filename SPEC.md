@@ -448,7 +448,7 @@ An issued invoice is never edited. To correct one, void it and issue another. Th
 | `reviewed_by`, `reviewed_at`, `note` | the note is for staff. A rejection has its own text for the customer in `details` |
 | `expires_at`, `paid_at` | |
 
-**`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`). The row is locked until that transaction is over: the next one waits, and gets the number of one that is rolled back.
+**`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`). The row is made when staff save the Billing page: made by the first invoice, a rollback of that one would let the next ones deadlock on MySQL. The row is locked until that transaction is over: the next one waits, and gets the number of one that is rolled back.
 
 **The app's entity table** gains `workspace_id` (nullable, FK restrict) and `inactive_reason`, with an index on both. The app adds them in its own migration. Why the first may be empty: section 2.3.
 

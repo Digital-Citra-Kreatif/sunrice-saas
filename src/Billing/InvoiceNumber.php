@@ -20,15 +20,25 @@ final class InvoiceNumber
 {
     private const KEY = 'invoice';
 
+    /**
+     * Makes the counter, when staff save the Billing page: before there can be
+     * an invoice. If the first invoices ever had to make it, and one of them
+     * is rolled back, MySQL lets the others that wait for it deadlock.
+     */
+    public static function prepare(): void
+    {
+        if (DB::table('saas_sequences')->where('key', self::KEY)->doesntExist()) {
+            // Two can come here at once: the second waits, and changes nothing.
+            DB::table('saas_sequences')->upsert(['key' => self::KEY, 'value' => 0, 'year' => 0], ['key'], ['key']);
+        }
+    }
+
     /** The next one, for an invoice that is written in the same transaction. */
     public static function take(BillingSettings $settings): string
     {
         DB::transactionLevel() > 0 || throw new LogicException('An invoice number is taken in the transaction that writes the invoice.');
+        self::prepare(); // For an app that sets up billing in code.
         $row = DB::table('saas_sequences')->where('key', self::KEY);
-        if ($row->clone()->doesntExist()) {
-            // Two can come here at once: the second waits, and changes nothing.
-            DB::table('saas_sequences')->upsert(['key' => self::KEY, 'value' => 0, 'year' => 0], ['key'], ['key']);
-        }
         [$value, $year] = self::after($row->clone()->lockForUpdate()->first(), $settings);
         $row->update(['value' => $value, 'year' => $year]);
 

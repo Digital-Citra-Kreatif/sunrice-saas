@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Billing\BillingSettings;
@@ -24,7 +25,7 @@ it('saves with a reason, and writes down what it was', function () {
     ($this->save)([...$this->seller, 'billing' => true, 'taxRate' => '11.5', 'taxIncluded' => true, 'numberFormat' => 'F{year}-{number}', 'numberDigits' => 5])->assertSessionHasNoErrors()->assertSessionHas('success');
 
     expect((new BillingSettings)->toArray())->toMatchArray([...$this->seller, 'billing' => true, 'taxRate' => 1150, 'taxIncluded' => true, 'numberFormat' => 'F{year}-{number}', 'numberDigits' => 5, 'numberYearly' => true])
-        ->and(BillingSettings::isOn())->toBeTrue();
+        ->and(BillingSettings::isOn())->toBeTrue()->and(DB::table('saas_sequences')->sole()->value)->toEqual(0); // The counter is there before the first invoice.
     $line = Activity::query()->latest('id')->first();
     expect($line->note())->toBe('As agreed')->and($line->subject_id)->toBe('billing')->and($line->properties['values'])->toEqual([
         'billing' => ['from' => 'off', 'to' => 'on'], 'seller' => ['from' => 'none', 'to' => 'PT Contoh Jaya'], 'address' => ['from' => 'none', 'to' => 'Jalan Melati 5'],

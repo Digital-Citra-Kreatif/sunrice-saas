@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceNumber;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Plans\Interval;
@@ -26,6 +27,7 @@ it('has no gap and no number twice, also for the first ones ever', function () {
 });
 
 it('has no gap when some of them are rolled back', function () {
+    InvoiceNumber::prepare(); // As saving the Billing page does.
     $results = $this->race('saas_products', $this->plans[0], array_map(fn (int $user, int $i) => fn () => DB::transaction(function () use ($user, $i): void {
         ($this->issue)($user, $this->plans[$i])();
         usleep(5000);

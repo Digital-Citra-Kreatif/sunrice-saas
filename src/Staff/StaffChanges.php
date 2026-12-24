@@ -20,6 +20,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\InvoiceNumber;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -347,6 +348,7 @@ final class StaffChanges
         StaffPermission::Billing->require($staff);
         $this->saveSettings(BillingSettings::class, 'billing', 'Billing', $input, function (BillingSettings $now) use ($input): array {
             $new = BillingForm::fill($input);
+            InvoiceNumber::prepare();
 
             return [$new, BillingForm::changes($now, $new), null];
         });
