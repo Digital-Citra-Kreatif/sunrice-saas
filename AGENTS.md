@@ -8,6 +8,7 @@ This repository is public. Never name clients, private repositories or live site
 
 - Lean and robust, crafted like an artisan: the smallest clear design, idiomatic Laravel, no speculative abstractions. Challenge every table, setting and class in your own draft and cut what does not earn its place. Modular means a few meaningful switches, not a switch for everything.
 - Tests never construct and destroy a MySQL database per test: migrate once per process, roll back a transaction per test.
+- A run of the tests stays short: about a minute. A test that takes seconds says why, or gets faster.
 
 ## Never break these
 
@@ -40,10 +41,17 @@ This repository is public. Never name clients, private repositories or live site
 ## Commands
 
 ```bash
-composer test      # Pest, on SQLite in memory
-composer lint      # Pint (test mode); composer format fixes
-composer analyse   # Larastan, level max
-npm ci && npm run build   # the staff and customer pages, into dist/: commit both
+vendor/bin/pest tests/Limits   # While you work: only what you touch. Or a file, or --filter="gives nobody".
+composer test:quick            # Now and then: all but the walks of the isolation test. Half a minute.
+composer test                  # Once, before you push: everything, on SQLite in memory. A minute.
+composer lint                  # Pint (test mode); composer format fixes
+composer analyse               # Larastan, level max
+npm ci && npm run build        # the staff and customer pages, into dist/: commit both
 ```
 
-For MySQL, set `DB_CONNECTION=mysql`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. **Its tables are dropped once at the start**, so use a database of its own. Do run it: a schema change inside a test ends the test's transaction on MySQL only, and `tests/TestCase.php` then fails that test.
+Both use three processes, so that a machine with four cores can go on with something else.
+
+- `Isolation::panel()` asks about 2,000 requests to walk past everything as everybody. That happens in full where it says something: once here, and once for the README. **An example of one leak looks at its own part**, with `->only(['sites.edit'])`, and says which message it expects.
+- `admit()` and the people that `Isolation` makes up send no mail: rendering one takes longer than a small test. A test about mail invites somebody itself.
+
+For MySQL, set `DB_CONNECTION=mysql`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. **Its tables are dropped once at the start**, so use a database of its own. With `--parallel` each process makes one beside it, once, and leaves it there: `saas_1`, `saas_2`. Do run it: a schema change inside a test ends the test's transaction on MySQL only, and `tests/TestCase.php` then fails that test. `--exclude-group=examples` leaves out the tests of the isolation test itself, which need no real server. GitHub does that on MySQL.

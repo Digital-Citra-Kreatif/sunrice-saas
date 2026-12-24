@@ -451,7 +451,7 @@ function panelIsolation(array $covered = ['notes.*'], array $input = ['name'], a
 
 it('gives nobody anything of another workspace, on any page of the panel', function () {
     panelIsolation()->assertIsolated();
-});
+})->group('isolation');
 
 it('fails for a route that nobody made a case for', function () {
     panelIsolation(covered: ['notes.index'])->assertIsolated();
@@ -463,32 +463,48 @@ it('says so when there is no customer panel', function () {
     expect(fn () => panelIsolation()->assertIsolated())->toThrow(AssertionFailedError::class, 'There is no customer panel');
 });
 
+/** Whoever may do everything, whoever may do a little, and whoever may do it elsewhere. */
+const OWNERS_AND_A_MEMBER = ['the owner', 'a member', 'the owner of another workspace'];
+
+it('says so when it is told to look at a part that is not there', function () {
+    expect(fn () => panelIsolation()->only(['sites.edti'])->assertIsolated())->toThrow(AssertionFailedError::class, 'The panel has no such parts.')
+        ->and(fn () => panelIsolation()->only(['sites.edit'], ['the onwer'])->assertIsolated())->toThrow(AssertionFailedError::class, 'There are no such people.');
+});
+
+/*
+ * Tests of the isolation test itself, in the group "examples". They need no
+ * real database server, so on GitHub they run on SQLite only.
+ *
+ * Each looks at its own part of the panel only, as the owner, who is asked
+ * first: the walk past everything as everybody is the one above. The message
+ * says that it was this leak that was found.
+ */
 describe('a leak in an app', function () {
     beforeEach(function () {
-        $this->isolate = function (string $sites, array $input = ['name'], array $covered = [], array $tools = [], ?Closure $download = null, array $gives = []): void {
+        $this->isolate = function (string $sites, array $only, array $input = ['name'], array $covered = [], array $tools = [], ?Closure $download = null, array $gives = [], array $who = ['the owner']): void {
             [PanelWithSites::$sites, PanelWithSites::$tools, PanelWithSites::$download] = [$sites, $tools, $download];
             $this->customerPanel = PanelWithSites::class;
             $this->deploy(multiTenant: true);
-            panelIsolation(['notes.*', ...$covered], $input, $gives)->assertIsolated();
+            panelIsolation(['notes.*', ...$covered], $input, $gives)->only($only, $who)->assertIsolated();
         };
     });
 
-    it('is found', function (string $sites, string $where, array $input = ['name']) {
-        expect(fn () => ($this->isolate)($sites, $input))->toThrow(AssertionFailedError::class, $where);
+    it('is found', function (string $sites, string $part, string $where, array $input = ['name']) {
+        expect(fn () => ($this->isolate)($sites, [$part], $input))->toThrow(AssertionFailedError::class, $where);
     })->with([
-        'on the page of an own one' => [SitesWithACard::class, "about an own one, shows a workspace they don't belong to"],
-        'among the choices of a field' => [SitesWithAChoice::class, "about an own one, shows a workspace they don't belong to"],
-        'in what an action says' => [SitesWithAMessage::class, "about an own one, shows a workspace they don't belong to"],
-        'in what an action for the trash says' => [SitesWithATrashMessage::class, "about an own one, shows a workspace they don't belong to"],
-        'in what an action says when it is switched off' => [SitesWithAMessageWhenOff::class, "about an own one, shows a workspace they don't belong to"],
-        'in what an action says after a question' => [SitesWithAQuestion::class, "about an own one, shows a workspace they don't belong to", ['name', 'why']],
-        'in a check among every record there is' => [SitesWithAUniqueName::class, 'tells what another workspace has from what nobody has'],
-        'in a bulk action for the trash, for ids that are not all theirs' => [SitesWithACarelessBulk::class, 'The bulk action "tidy" of sites, sent by the owner, reaches another workspace.'],
-        'in a field that has no input' => [SitesWithAnOptionalName::class, 'The field "name" in sites.store', ['other']],
+        'on the page of an own one' => [SitesWithACard::class, 'sites.edit', "about an own one, shows a workspace they don't belong to"],
+        'among the choices of a field' => [SitesWithAChoice::class, 'sites.edit', "about an own one, shows a workspace they don't belong to"],
+        'in what an action says' => [SitesWithAMessage::class, 'sites.action.compare', "about an own one, shows a workspace they don't belong to"],
+        'in what an action for the trash says' => [SitesWithATrashMessage::class, 'sites.action.compare', "about an own one, shows a workspace they don't belong to"],
+        'in what an action says when it is switched off' => [SitesWithAMessageWhenOff::class, 'sites.action.compare', "about an own one, shows a workspace they don't belong to"],
+        'in what an action says after a question' => [SitesWithAQuestion::class, 'sites.action.compare', "about an own one, shows a workspace they don't belong to", ['name', 'why']],
+        'in a check among every record there is' => [SitesWithAUniqueName::class, 'sites.store', 'tells what another workspace has from what nobody has'],
+        'in a bulk action for the trash, for ids that are not all theirs' => [SitesWithACarelessBulk::class, 'sites.store', 'The bulk action "tidy" of sites, sent by the owner, reaches another workspace.'],
+        'in a field that has no input' => [SitesWithAnOptionalName::class, 'sites.store', 'The field "name" in sites.store', ['other']],
     ]);
 
     it('is found in a tool', function (string $tool, string $why, array $input = ['name'], array $gives = []) {
-        expect(fn () => ($this->isolate)(PlainSites::class, $input, tools: [$tool], gives: $gives))->toThrow(AssertionFailedError::class, $why);
+        expect(fn () => ($this->isolate)(PlainSites::class, ['tools.*'], $input, tools: [$tool], gives: $gives))->toThrow(AssertionFailedError::class, $why);
     })->with([
         'that lists what is not theirs' => [ToolThatListsAll::class, "shows a workspace they don't belong to"],
         'that tells what exists' => [ToolThatTellsWhatExists::class, "is answered differently for what they may not see than for what doesn't exist"],
@@ -511,49 +527,49 @@ describe('a leak in an app', function () {
 
     it('is found in a tool that tells how many there are, or their ids', function (bool $ids) {
         ToolThatCountsAll::$ids = $ids;
-        expect(fn () => ($this->isolate)(PlainSites::class, tools: [ToolThatCountsAll::class]))
+        expect(fn () => ($this->isolate)(PlainSites::class, ['tools.*'], tools: [ToolThatCountsAll::class]))
             ->toThrow(AssertionFailedError::class, 'tools.tool-that-counts-all, asked by the owner about an own one, changes with what is in another workspace.');
     })->with(['how many' => false, 'their ids' => true]);
 
     it('can hide in a text that a tool never took', function () {
-        expect(fn () => ($this->isolate)(PlainSites::class, tools: [ToolWithAShortName::class]))
+        expect(fn () => ($this->isolate)(PlainSites::class, ['tools.*'], tools: [ToolWithAShortName::class]))
             ->toThrow(AssertionFailedError::class, 'nothing is known of it: tools.tool-with-a-short-name.name.');
     });
 
-    it('is not found in a tool that has none', fn () => ($this->isolate)(PlainSites::class, covered: ['tools.copy.at'], tools: [ToolThatCopiesAnOwnOne::class, ToolThatListsOwnOnes::class],
+    it('is not found in a tool that has none', fn () => ($this->isolate)(PlainSites::class, ['tools.*'], covered: ['tools.copy.at'], tools: [ToolThatCopiesAnOwnOne::class, ToolThatListsOwnOnes::class], who: OWNERS_AND_A_MEMBER,
         gives: ['tools.copy' => fn ($id) => ['id' => $id, 'from' => $id, 'title' => Str::random()]]));
 
     it('is not found where only the order is another', function () {
-        ($this->isolate)(PlainSites::class, tools: [ToolThatShuffles::class],
+        ($this->isolate)(PlainSites::class, ['tools.*', 'sites.download*'], tools: [ToolThatShuffles::class], who: OWNERS_AND_A_MEMBER,
             download: fn (Site $record): string => ToolThatShuffles::turned(Site::query()->where('workspace_id', $record->workspace_id)->orderBy('id')->get())->map(fn (Site $site): string => "{$site->id},{$site->name}")->implode("\n"));
         expect(ToolThatShuffles::$times)->toBeGreaterThan(0);
     });
 
     it('is found behind a link', function () {
-        expect(fn () => ($this->isolate)(PlainSites::class, download: fn (): string => Site::query()->pluck('name')->implode(', ')))
+        expect(fn () => ($this->isolate)(PlainSites::class, ['sites.download*'], download: fn (): string => Site::query()->pluck('name')->implode(', ')))
             ->toThrow(AssertionFailedError::class, "sites.download, asked by the owner about an own one, shows a workspace they don't belong to");
     });
 
     it('is found behind a link that is followed in another way', function () {
-        expect(fn () => ($this->isolate)(PlainSites::class, download: fn (): string => request()->isMethod('POST') ? (string) Site::query()->update(['name' => 'Changed']) : 'Fine'))
+        expect(fn () => ($this->isolate)(PlainSites::class, ['sites.download*'], download: fn (): string => request()->isMethod('POST') ? (string) Site::query()->update(['name' => 'Changed']) : 'Fine'))
             ->toThrow(AssertionFailedError::class, 'sites.download.post, asked by the owner, changes another workspace too.');
     });
 
     it('can hide in a tool or link that never ran, or that is about no entity, so that fails too', function () {
-        expect(fn () => ($this->isolate)(PlainSites::class, tools: [ToolWithAQuestion::class, ToolForNotes::class], download: fn () => abort(422)))
+        expect(fn () => ($this->isolate)(PlainSites::class, ['tools.*', 'sites.download*'], tools: [ToolWithAQuestion::class, ToolForNotes::class], download: fn () => abort(422)))
             ->toThrow(AssertionFailedError::class, 'nothing is known of it: tools.notes, tools.compare, sites.download, sites.download.post.');
     });
 
-    it('is not found where there is none', fn () => ($this->isolate)(PlainSites::class));
+    it('is not found where there is none', fn () => ($this->isolate)(PlainSites::class, ['*'], who: OWNERS_AND_A_MEMBER));
 
-    it('can hide in what never ran, so that fails too', function (string $sites, array $input, string $why) {
-        expect(fn () => ($this->isolate)($sites, $input))->toThrow(AssertionFailedError::class, $why);
+    it('can hide in what never ran, so that fails too', function (string $sites, array $only, array $input, string $why) {
+        expect(fn () => ($this->isolate)($sites, $only, $input))->toThrow(AssertionFailedError::class, $why);
     })->with([
-        'an entity without input' => [SitesWithAUniqueName::class, [], 'The panel has a resource for "sites", so panel() needs its input'],
-        'input that is not valid' => [PlainSites::class, ['nmae'], 'nothing is known of it: sites.update, '],
-        'an action whose question gets no answer' => [SitesWithAQuestion::class, ['name'], 'nothing is known of it: sites.action.compare, sites.bulk.compare.'],
-        'what nobody can do here' => [SitesWithAClosedDoor::class, ['name'], 'nothing is known of it: sites.action.renew, sites.store.name, sites.update.name.'],
+        'an entity without input' => [SitesWithAUniqueName::class, ['*'], [], 'The panel has a resource for "sites", so panel() needs its input'],
+        'input that is not valid' => [PlainSites::class, ['sites.update', 'sites.store'], ['nmae'], 'nothing is known of it: sites.update, '],
+        'an action whose question gets no answer' => [SitesWithAQuestion::class, ['sites.action.compare', 'sites.bulk.compare'], ['name'], 'nothing is known of it: sites.action.compare, sites.bulk.compare.'],
+        'what nobody can do here' => [SitesWithAClosedDoor::class, ['sites.action.renew', 'sites.store'], ['name'], 'nothing is known of it: sites.action.renew, sites.store.name, sites.update.name.'],
     ]);
 
-    it('is not looked for in what has a test of its own', fn () => ($this->isolate)(SitesWithAClosedDoor::class, covered: ['sites.action.renew', 'sites.*.name', 'tools.notes'], tools: [ToolForNotes::class]));
-});
+    it('is not looked for in what has a test of its own', fn () => ($this->isolate)(SitesWithAClosedDoor::class, ['*'], covered: ['sites.action.renew', 'sites.*.name', 'tools.notes'], tools: [ToolForNotes::class]));
+})->group('isolation', 'examples');

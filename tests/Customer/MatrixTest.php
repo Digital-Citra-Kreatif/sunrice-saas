@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Staff\StaffPermission;
@@ -15,6 +16,7 @@ use Sunrice\Saas\Workspaces\Role;
  */
 
 beforeEach(function () {
+    Notification::fake(); // PeopleTest is about the mails.
     settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]);
     $olga = user('Olga');
     [$bakery, $empty] = [workspaces()->create($olga, 'Bakery'), workspaces()->create($olga, 'Empty')];

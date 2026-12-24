@@ -24,7 +24,11 @@ function readmeFiles(): array
     return $files;
 }
 
-/** Its app, with the customer panel as it is there first, or last. @return class-string the test in it */
+/**
+ * Its app, with the customer panel as it is there first, or last.
+ *
+ * @return class-string the test in it: all of it with the last, which has all of the first, and as a few people with the first
+ */
 function readmeApp(bool $complete): string
 {
     $files = readmeFiles();
@@ -32,6 +36,8 @@ function readmeApp(bool $complete): string
         eval('namespace Tests; abstract class TestCase {}'); // The one of the app, that starts it: that is done here.
         [$first, $last] = $files['app/Providers/CustomerPanelProvider.php'];
         $files['app/Providers/CustomerPanelProvider.php'] = [$first, str_replace('class CustomerPanelProvider', 'class CompletePanelProvider', $last)];
+        $test = $files['tests/Feature/WorkspacesTest.php'][0];
+        $files['tests/Feature/WorkspacesTest.php'][] = str_replace(['class WorkspacesTest', '->assertIsolated()'], ['class QuickWorkspacesTest', "->only(['*'], ['the owner', 'a member', 'the owner of another workspace'])->assertIsolated()"], $test);
         foreach (['app/Models', 'app/Customer', 'app/Ai', 'app/Providers', 'tests/Feature'] as $folder) {
             foreach (array_filter($files, fn (string $path): bool => dirname($path) === $folder, ARRAY_FILTER_USE_KEY) as $codes) {
                 array_map(fn (string $code) => eval($code), $codes);
@@ -41,7 +47,7 @@ function readmeApp(bool $complete): string
     [$admin, $app, $customer] = eval($files['bootstrap/providers.php'][0]);
     test()->deployAnother($complete ? 'App\Providers\CompletePanelProvider' : $customer, $app, adminPanel: $admin);
 
-    return 'Tests\Feature\WorkspacesTest';
+    return $complete ? 'Tests\Feature\WorkspacesTest' : 'Tests\Feature\QuickWorkspacesTest';
 }
 
 it('has the table that these tests have', function () {
@@ -53,7 +59,7 @@ it('has the table that these tests have', function () {
 
 it('has an app whose own test passes', function (bool $complete) {
     (new (readmeApp($complete)))->test_nobody_reaches_another_workspace();
-})->with(['with the first panel' => false, 'with a tool and a link too' => true]);
+})->with(['with the first panel' => false, 'with a tool and a link too' => true])->group('isolation', 'examples');
 
 it('has a customer who makes a workspace first, and then what goes in it', function () {
     readmeApp(complete: true);

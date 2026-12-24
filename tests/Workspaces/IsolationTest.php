@@ -182,7 +182,7 @@ it('catches a planted leak', function (Closure $plant, string $message) {
         'done by a member, who may not do it, changes something'],
     'an export for members' => [fn (Isolation $i) => $i->action('export', EntityAbility::Export, fn (?User $user, Workspace $w) => Site::query()
         ->where('workspace_id', Workspace::query()->accessibleTo($user)->findOrFail($w->id)->id)->pluck('name')->all(), of: 'sites'), 'done by a member, who may not do it, isn\'t refused'],
-]);
+])->group('isolation', 'examples');
 
 it('follows the list of what members may do', function (array $member) {
     $this->app->instance(Sunrice\Saas\Saas::class, $saas = new Sunrice\Saas\Saas);
