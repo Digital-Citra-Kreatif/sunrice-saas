@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Plans;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -48,5 +49,33 @@ final class Subscription extends Model
     public function scopeRunning(Builder $query): Builder
     {
         return $query->whereIn('status', SubscriptionStatus::running());
+    }
+
+    /**
+     * Those that are still where they were when their end had passed at that
+     * moment. One that is paused has no end until its dates are moved.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOver(Builder $query, CarbonInterface $at): Builder
+    {
+        $at = $at->toImmutable()->utc();
+
+        return $query->whereNull('paused_at')->where(fn (Builder $any) => $any
+            ->where(fn (Builder $period) => $period->whereIn('status', [SubscriptionStatus::Trialing, SubscriptionStatus::Active])->where('ends_at', '<', $at))
+            ->orWhere(fn (Builder $grace) => $grace->where('status', SubscriptionStatus::Grace)->where('grace_ends_at', '<', $at)));
+    }
+
+    /** The same of this one, now. */
+    public function isOver(): bool
+    {
+        $end = match ($this->status) {
+            SubscriptionStatus::Trialing, SubscriptionStatus::Active => $this->ends_at,
+            SubscriptionStatus::Grace => $this->grace_ends_at,
+            SubscriptionStatus::Ended => null,
+        };
+
+        return $this->paused_at === null && $end?->isPast() === true;
     }
 }

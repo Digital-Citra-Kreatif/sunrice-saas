@@ -15,8 +15,6 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
-use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Calendar;
@@ -47,7 +45,7 @@ final class StaffChanges
 {
     private const REASON = ['required', 'string', 'max:250', 'regex:/[\pL\pN]/u'];
 
-    public function __construct(private ActivityLog $log, private Impersonation $impersonation) {}
+    public function __construct(private ChangeLog $log, private Impersonation $impersonation) {}
 
     /**
      * Gives one customer a limit or feature of their own, or takes that away.
@@ -68,7 +66,7 @@ final class StaffChanges
             $after = $input['to'] === 'default' ? null : (new Override)->forceFill([
                 'user_id' => $id, 'key' => $key, 'value' => $value, 'expires_at' => $until, 'reason' => $reason, 'created_by' => Access::id($staff),
             ]);
-            [$from, $to] = [self::said($key, $before), self::said($key, $after)];
+            [$from, $to] = [ChangeLog::override($before), ChangeLog::override($after)];
             if ($from === $to) {
                 throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
             }
@@ -77,7 +75,7 @@ final class StaffChanges
 
             $isLimit = ! isset(Saas::features()[$key]);
             $isLimit && $this->confirm(Excess::of($id), $input);
-            $this->record('changed the limits of', 'customer', $id, Words::person($customer)['name'], $reason, [$key => [$from, $to]]);
+            $this->log->record('changed the limits of', 'customer', $id, Words::person($customer)['name'], $reason, [$key => [$from, $to]]);
             $isLimit && Reconcile::owner($id);
         }, 3);
     }
@@ -140,7 +138,7 @@ final class StaffChanges
             }
 
             $state = $locked->newQueryWithoutScopes()->whereKey($locked->getKey())->toBase()->value('inactive_reason');
-            $this->record($on ? 'switched on' : 'switched off', $type === null ? 'workspace' : $type->key, $locked->getKey(), Words::title($locked), $reason, ['state' => [Words::state($was), Words::state($state)]]);
+            $this->log->record($on ? 'switched on' : 'switched off', $type === null ? 'workspace' : $type->key, $locked->getKey(), Words::title($locked), $reason, ['state' => [Words::state($was), Words::state($state)]]);
 
             return $state === null;
         }, 3);
@@ -168,7 +166,7 @@ final class StaffChanges
             $before = Words::person($locked->owner)['name'];
             $locked->handOver($to->getKey());
             $this->confirm(Excess::of($to->getKey()), $input);
-            $this->record('transferred', 'workspace', $locked->id, $locked->name, $reason, ['owner' => [$before, Words::person($to)['name']]]);
+            $this->log->record('transferred', 'workspace', $locked->id, $locked->name, $reason, ['owner' => [$before, Words::person($to)['name']]]);
             Reconcile::owners([$from, $to->getKey()]);
         }, 3);
     }
@@ -229,7 +227,7 @@ final class StaffChanges
 
         // Not in a transaction: Admin clears its cache of settings when they are saved, and another
         // request would fill it again with the old ones before the commit.
-        $this->record('updated', 'settings', 'access', 'Access settings', $reason, $changes);
+        $this->log->record('updated', 'settings', 'access', 'Access settings', $reason, $changes);
         $new->save();
         Cache::put('saas.access.saved', AccessForm::version($new), 60); // Longer than a request takes.
 
@@ -341,32 +339,6 @@ final class StaffChanges
                 throw ValidationException::withMessages(['confirmed' => __('This takes away more than was shown: it has changed meanwhile. Look at it again, then save.')]);
             }
         }
-    }
-
-    /**
-     * One line, or no change: the exception undoes it.
-     *
-     * @param  array<string, array{string, string}>  $changes  from and to, by name
-     */
-    private function record(string $action, string $type, mixed $id, string $label, string $reason, array $changes): void
-    {
-        $line = $this->log->record($action, $type, is_int($id) || is_string($id) ? $id : null, $label, [
-            'changed' => array_keys($changes),
-            'values' => array_map(fn (array $change): array => ['from' => $change[0], 'to' => $change[1]], $changes),
-            'note' => $reason,
-        ]);
-        if ($line === null && $this->log->enabled()) {
-            throw new RuntimeException('Nothing was changed: the activity log could not be written.');
-        }
-    }
-
-    /** What an override gives, for the log. */
-    private static function said(string $key, ?Override $override): string
-    {
-        return $override === null ? 'the default' : (match (true) {
-            isset(Saas::features()[$key]) => $override->value === 1 ? 'on' : 'off',
-            default => $override->value ?? 'unlimited',
-        }).' '.($override->expires_at === null ? 'without an end' : 'until '.Calendar::day($override->expires_at));
     }
 
     /**

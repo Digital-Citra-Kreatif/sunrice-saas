@@ -15,6 +15,7 @@ use Sunrice\Saas\Http\EnsureTables;
 use Sunrice\Saas\Http\Staff\AccessController;
 use Sunrice\Saas\Http\Staff\CustomersController;
 use Sunrice\Saas\Http\Staff\WorkspacesController;
+use Sunrice\Saas\Plans\Tick;
 use Sunrice\Saas\Staff\StaffPermission;
 use Sunrice\Saas\Workspaces\OwnerStays;
 
@@ -53,7 +54,10 @@ final class SaasPlugin extends BasePlugin
         $panel->userContent('saas.workspaces', 'workspaces', OwnerStays::count(...), OwnerStays::refuse(...));
         $panel->bundle(self::bundle());
 
-        $panel->widgets(Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)));
+        $panel->widgets(
+            Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)),
+            Widget::notice('saas.tick')->title('Plans and limits of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::late(...)),
+        );
     }
 
     /** The pages of staff and of customers. */
@@ -78,6 +82,14 @@ final class SaasPlugin extends BasePlugin
             Route::post('workspaces/{workspace}/{entity}/{item}/switch', [WorkspacesController::class, 'switchItem'])->where('workspace', self::ID)->name('workspaces.switch-item');
             Route::post('access/impact', [AccessController::class, 'impact'])->name('access.impact');
         });
+    }
+
+    /** @return array{text: string}|null */
+    private static function late(): ?array
+    {
+        return Readiness::missing() === [] && Tick::isLate()
+            ? ['text' => __('Something ended more than an hour ago and still counts. Either the scheduler of the server doesn\'t run, or "php artisan saas:tick" fails for somebody: the error log says why.')]
+            : null;
     }
 
     /** @return array{text: string, tone: string}|null */

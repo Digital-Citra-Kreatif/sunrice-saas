@@ -543,7 +543,9 @@ There is no "suspended" status. To stop an abuser, staff lock the account or dea
 
 ### 6.3 One "invoice paid" step
 
-Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription or its next period, and with it copies the product snapshot (paid early: section 6.4), brings back what fits, and announces `InvoicePaid` after commit. Running it twice changes nothing.
+Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription or its next period, brings back what fits, and announces `InvoicePaid` after commit. Running it twice changes nothing.
+
+**Whoever pays an invoice gets what that invoice says.** An invoice has a snapshot of the product, with what it includes. The period it pays for takes its copy from that snapshot, not from the product, at the moment the period starts. So a renewal that is paid a week early changes nothing a week early, and staff who edit the product between the invoice and the start take nothing away that was paid for. A period without an invoice, given by staff, copies the product as it is when it starts.
 
 ### 6.4 Rules
 
@@ -552,7 +554,7 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
 | **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price |
 | **Reminders** | To the owner: on issue, before the end (setting, 1 day), when grace starts, 1 day before grace ends. A late scheduler sends one, not all |
-| **Paid early or on time** | The new period starts at the old `ends_at`, and what the product includes is copied then, not when it is paid |
+| **Paid early or on time** | The new period starts at the old `ends_at`, by `saas:tick`. What the invoice says it includes is copied then, not when it is paid (section 6.3) |
 | **Paid during grace** | Same: no free days, no lost days. If that period has already passed, it starts at payment |
 | **Paid after the end** | The period starts at payment |
 | **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
@@ -561,7 +563,7 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Upgrade** | Now. The invoice has the new price and a credit for unused days of the running paid invoice, by its plan price. A new period starts at payment. Not offered when the credit exceeds the price |
 | **Downgrade** | At the end of the period. The page shows what would become inactive |
 | **Cancel** | Access until `ends_at`, then `ended` without grace. Can be undone until then |
-| **Product changed by staff** | Existing customers keep their snapshot until their next period |
+| **Product changed by staff** | Existing customers keep their snapshot until their next period. An invoice that was issued before the change keeps what it says, also for the period it pays for |
 | **Product retired** | Renewals continue. Staff move customers by hand if they want them off it |
 | **Wrong amount** | Never settles by itself. `review`, with both amounts shown |
 | **Duplicate webhook** | Same `method` and `reference`: no change |
@@ -575,6 +577,14 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Time zones** | Stored in UTC. Periods end at 23:59:59 in the business time zone. One month after 31 January is the last day of February, and the month after that ends on 31 March again |
 
 `saas:tick` runs every five minutes without overlap. Each step finds its own work and is safe to repeat: end periods and grace, issue invoices, remind, void old invoices, check pending gateway payments, expire overrides.
+
+**How the tick ends things.** It looks up who has something that is over, a hundred people at a time. Each is a transaction of their own, under the locks of section 5.3, and there it looks again: a renewal or a change by staff that came first stands. Overrides and the plan of one person go together, and then what is in use is made to fit, once. Each change is a line in the activity log. When it fails for somebody, that is reported, all of theirs is undone, they keep what they have, and the next run tries again.
+
+**How long grace is.** It is counted from the moment the tick runs, until the end of that day so many days later. So it is never shorter than the setting, and less than a day longer. That end is stored when grace begins: whoever changes the setting, for everyone or for one person, changes the grace that starts after it, never the one that is running. To give somebody in grace more time, staff change its date. With 0 days there is no grace, and the plan ends.
+
+**When it doesn't run**, nobody loses anything. The dashboard says so to staff who may see customers, once something was over for an hour and still counts. That is looked up in the data, so no marker can be wrong. It also shows when the tick keeps failing for one person.
+
+The package schedules it itself, in multi-tenant only. In single tenant it does nothing, also when it is run by hand.
 
 ### 6.5 The number of an invoice
 
@@ -619,7 +629,7 @@ One nullable column says both *whether* and *why*:
 
 Oldest is by `created_at`, and by the key between those of the same moment. So the order is always the same. Raising a limit again brings back what lowering it took. The one exception: when a workspace goes, its places are given to entities that wait in other workspaces, and those keep them when it returns.
 
-Who runs it when nobody saves a workspace or entity: saving the Access settings, with a job for all owners, and `saas:tick` for an override or plan that expired (PLAN 2.2). Until that is there, an override that expired is reconciled by the next change to that person's things or limits (a feature is neither), by saving a free limit, or by `saas:on --apply-limits`. It gives nothing from the second it expires: only what was in use already stays in use until then.
+Who runs it when nobody saves a workspace or entity: saving the Access settings, with a job for all owners, and `saas:tick` for an override or plan that is over. An override gives nothing new from the second it expires: only what was in use already stays in use until the tick has run.
 
 The job does 50 owners and sends the next one. It goes by the settings of the moment it runs, so it may stop, run again or run twice at once. An owner it fails for is reported and gets a job of their own a minute later. If the settings were saved and the job could not be sent, `saas:on --apply-limits` does the same work.
 

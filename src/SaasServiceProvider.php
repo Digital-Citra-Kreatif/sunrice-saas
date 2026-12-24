@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Saas\Console\OffCommand;
 use Sunrice\Saas\Console\OnCommand;
+use Sunrice\Saas\Console\TickCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
 use Sunrice\Saas\Workspaces\OwnerStays;
 use Sunrice\Saas\Workspaces\ProvenAddress;
@@ -30,13 +32,15 @@ final class SaasServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         if ($this->app->runningInConsole()) {
-            $this->commands([OnCommand::class, OffCommand::class]);
+            $this->commands([OnCommand::class, OffCommand::class, TickCommand::class]);
             $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
             $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
             Event::listen(Anonymized::class, OwnerStays::anonymized(...));
+            // Two at once do no harm, so a run that was killed needn't hold up the next for a day, as Laravel's lock would.
+            $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('saas:tick')->everyFiveMinutes()->withoutOverlapping(60));
         }
     }
 

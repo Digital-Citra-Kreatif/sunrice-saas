@@ -58,11 +58,11 @@ it('changes nothing in an app in single tenant', function () {
 
     $with = appearance($sari);
 
-    // The five empty tables, and the two commands that turn it on and off, are the only difference.
+    // The five empty tables, and the commands, are the only difference.
     expect(array_values(array_diff($with['migrations'], $without['migrations'])))->toHaveCount(1)
         ->and(array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions', 'saas_workspaces'])
         ->and(Workspace::query()->count() + Member::query()->count() + DB::table('saas_overrides')->count() + DB::table('saas_products')->count() + DB::table('saas_subscriptions')->count())->toBe(0);
-    expect(array_values(array_diff($with['commands'], $without['commands'])))->toBe(['saas:on', 'saas:off']);
+    expect(array_values(array_diff($with['commands'], $without['commands'])))->toBe(['saas:on', 'saas:off', 'saas:tick']);
     unset($with['migrations'], $without['migrations'], $with['commands'], $without['commands']);
 
     expect($without['routes'])->not->toBeEmpty()
