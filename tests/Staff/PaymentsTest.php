@@ -166,6 +166,7 @@ it('sends a PDF only as a download', function () {
 it('goes on with billing turned off', function () {
     billing(['billing' => false]);
     ($this->decide)('approve')->assertSessionHasNoErrors();
+    expect(Activity::query()->where('subject_type', 'payment')->sole()->note())->toBe('The money is there.'); // Without a note there is a reason too.
     $this->get('/admin/saas/payments')->assertOk();
     expect(Subscription::query()->count())->toBe(1);
 });

@@ -398,7 +398,7 @@ final class StaffChanges
                     rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment)));
                 });
             }
-            $this->log->record($approve ? 'approved' : 'rejected', 'payment', $seen->id, $seen->invoice->number, $note, [
+            $this->log->record($approve ? 'approved' : 'rejected', 'payment', $seen->id, $seen->invoice->number, $note === '' ? 'The money is there.' : $note, [ // What they said yes to.
                 'status' => ['to review', $approve ? 'paid' : 'rejected'],
             ]);
         }, 3);
