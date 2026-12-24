@@ -1171,7 +1171,7 @@ Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual
 | `expire`, `cancel` | `failed` |
 | `refund`, `chargeback` and parts of them | Written down for staff to see. One that was never settled here goes to `review` |
 
-One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected.
+One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected. Only `cancel`, `refund` and `chargeback` take it away again. Any other answer after that was slow, and is ignored.
 
 **Coming back.** Midtrans sends the customer to an address of the invoice. What that address says counts for nothing: Midtrans is asked, and then they see the invoice.
 

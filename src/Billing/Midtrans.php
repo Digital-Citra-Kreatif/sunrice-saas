@@ -243,10 +243,15 @@ final class Midtrans
             $isRefused = in_array($status, ['deny', 'failure'], true);
             $wentBack = in_array($status, ['refund', 'partial_refund', 'chargeback', 'partial_chargeback'], true);
 
-            // It came, and it was settled or waits for staff: with `check_at` settling it went wrong, and that is tried again. An answer that was slow says nothing new, and what went back they should see.
+            // Once it came, only this takes it away again. Another answer was slow, and is from before.
+            $isTaken = $wentBack || $status === 'cancel';
+            if (self::came($payment) && ! $came && ! $isTaken) {
+                return false;
+            }
+            // It was settled, or waits for staff: with `check_at` settling it went wrong, and that is tried again. What went back they should see.
             $isSettled = in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true);
             if ($isSettled || ($payment->status === PaymentStatus::Review && self::came($payment) && $payment->check_at === null)) {
-                ($wentBack || $isGone || $isRefused) && self::write($payment, [...$now, 'came' => $isSettled || $wentBack], $isSettled || $wentBack ? [] : ['status' => PaymentStatus::Failed]);
+                $isTaken && self::write($payment, [...$now, 'came' => $isSettled || $wentBack], $isSettled || $wentBack ? [] : ['status' => PaymentStatus::Failed]);
 
                 return false;
             }

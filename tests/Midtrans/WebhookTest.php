@@ -187,6 +187,26 @@ it('tries again when settling a doubted card went wrong after Midtrans accepted 
     expect(($this->is)())->toBe([PaymentStatus::Paid, InvoiceStatus::Paid, true])->and($this->payment->check_at)->toBeNull();
 });
 
+it('keeps money that came for staff when an older answer arrives late', function (string $status, array $more) {
+    $this->invoice->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
+    ($this->says)('settlement')->assertOk();
+    $before = $this->payment->refresh()->toArray();
+    ($this->says)($status, $more)->assertOk();
+    expect($this->payment->refresh()->toArray())->toBe($before)->and($this->payment->status)->toBe(PaymentStatus::Review)->and(Refund::left($this->payment))->toBe(100_000);
+
+    // Also when settling it went wrong halfway: that is still to do.
+    $this->payment->forceFill(['check_at' => now()])->save();
+    ($this->says)($status, $more)->assertOk();
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Review)->and($this->payment->check_at)->not->toBeNull();
+})->with([['deny', []], ['failure', []], ['expire', []], ['pending', []], ['capture', ['fraud_status' => 'challenge']], ['capture', ['fraud_status' => 'deny']]]);
+
+it('takes it from staff again when Midtrans cancelled it', function () {
+    $this->invoice->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
+    ($this->says)('capture', ['fraud_status' => 'accept'])->assertOk();
+    ($this->says)('cancel')->assertOk();
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Failed)->and(Refund::left($this->payment))->toBe(0);
+});
+
 it('lets them pay in another way when a doubted card is refused', function (string $status) {
     ($this->says)('capture', ['fraud_status' => 'challenge'])->assertOk();
     expect(Transfers::takesProof($this->invoice, Transfers::last($this->invoice)))->toBeFalse();
