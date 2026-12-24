@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -15,6 +16,7 @@ use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\ProofFiles;
 use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Billing\Transfers;
+use Sunrice\Saas\Mail\ProofMail;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
@@ -26,6 +28,22 @@ function wide(int $width, int $height): string
     $part = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
 
     return "\x89PNG\r\n\x1a\n".$part('IHDR', pack('NN', $width, $height)."\1\0\0\0\0").$part('IDAT', (string) gzcompress(str_repeat("\0", (1 + intdiv($width, 8)) * $height))).$part('IEND', '');
+}
+
+/** Two pictures of eight by eight, one after the other. */
+const MOVES = 'UklGRq4AAABXRUJQVlA4WAoAAAACAAAABwAABwAAQU5JTQYAAAD/////AABBTk1GPgAAAAAAAAAAAAcAAAcAAGQAAAJWUDggJgAAAHABAJ0BKggACAAMwM4loAJ0AUAAAP7cUdJdLkN/q787fqe2AAAAQU5NRjwAAAAAAAAAAAAHAAAHAABkAAAAVlA4ICQAAAB0AQCdASoIAAgAAADOJaACdAF1AAD+6Wkfq787fqe85coAAAA=';
+
+/** A picture that loads in so many steps. */
+function steps(int $count): string
+{
+    $picture = imagecreatetruecolor(60, 80);
+    imageinterlace($picture, true);
+    ob_start();
+    imagejpeg($picture);
+    $bytes = (string) ob_get_clean();
+    [$last, $end] = [(int) strrpos($bytes, "\xFF\xDA"), (int) strrpos($bytes, "\xFF\xD9")];
+
+    return substr($bytes, 0, $end).str_repeat(substr($bytes, $last, $end - $last), $count - substr_count($bytes, "\xFF\xDA"))."\xFF\xD9";
 }
 
 /** Proofs of a transfer: which files there are, and when. */
@@ -69,8 +87,45 @@ it('refuses what is no picture and no PDF, and then keeps nothing', function (Cl
     'an empty file' => [fn ($file) => $file('proof.pdf', ''), 'Send a picture'],
     'half a picture' => [fn ($file) => $file('proof.png', substr(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), 0, 45)), 'can\'t be read'],
     'a small file with 26 million points' => [fn ($file) => $file('proof.png', wide(5200, 5000)), 'too large'],
+    'a picture that moves' => [fn ($file) => $file('proof.webp', base64_decode(MOVES)), 'This picture moves.'],
+    'a picture in far more steps than one has' => [fn ($file) => $file('proof.jpg', steps(51)), 'can\'t be read'],
     'too many bytes' => [fn () => UploadedFile::fake()->create('proof.pdf', 5121), 'It can have 5 MB at most.'],
 ]);
+
+it('takes a picture that loads in steps, and only the first of a PNG that moves', function (string $bytes) {
+    $payment = payment($this->ana, proof: ($this->file)('proof', $bytes));
+    expect(getimagesizefromstring(Storage::disk('local')->get($payment->proof_path)))->toMatchArray([0 => 60, 1 => 80]);
+})->with([
+    'in steps' => [fn (): string => steps(10)],
+    'a PNG that moves' => [function (): string {
+        ob_start();
+        imagepng(imagecreatetruecolor(60, 80));
+        $bytes = (string) ob_get_clean();
+        $part = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+
+        return substr($bytes, 0, 33).$part('acTL', pack('NN', 9, 0)).$part('fcTL', pack('NNNNNnnCC', 0, 60, 80, 0, 0, 1, 10, 0, 0)).substr($bytes, 33);
+    }],
+]);
+
+it('writes to who staff named for each new proof, with the number and nothing else', function () {
+    payment(user('Ben'), proof: picture());
+    Notification::assertNothingSent();
+    billing(['proofEmail' => 'finance@example.com']);
+    $payment = payment($this->ana, 123_456, picture());
+    Notification::assertSentOnDemandTimes(ProofMail::class, 1);
+    Notification::assertSentOnDemand(ProofMail::class, fn (ProofMail $mail, array $channels, object $to): bool => $to->routes === ['mail' => 'finance@example.com']);
+    $mail = (new ProofMail($payment))->toMail();
+    expect($mail->subject)->toContain($payment->invoice->number)->and($mail->render()->toHtml())->toContain("http://localhost/admin/saas/payments/{$payment->id}")->not->toContain('123')->not->toContain('Ana')
+        ->and($mail->attachments)->toBe([]);
+
+    // Not once a colleague was faster, and a mail server that fails takes no proof back.
+    expect((new ProofMail($payment))->shouldSend($this->ana))->toBeTrue();
+    SettlePayment::run($payment->id);
+    expect((new ProofMail($payment))->shouldSend($this->ana))->toBeFalse();
+    Notification::swap(new ChannelManager(app()));
+    config(['mail.default' => 'broken']);
+    expect(payment(user('Sue'), proof: picture())->status)->toBe(PaymentStatus::Review);
+});
 
 it('takes one at a time, and five in all', function () {
     $payment = payment($this->ana, proof: picture());
@@ -157,7 +212,7 @@ it('lets grace go on while somebody looks at a payment, and leaves days to try a
 it('keeps no proof of somebody whose data goes', function () {
     $paid = payment($this->ana, proof: picture());
     SettlePayment::run($paid->id);
-    $open = payment($this->ana, proof: picture());
+    $open = payment($this->ana, 200_000, picture());
     $other = payment(user('Ben'), proof: picture());
     Transfers::forget($this->ana->id);
     expect(($this->files)())->toBe([$other->proof_path])->and([$paid->refresh()->status, $open->refresh()->status])->toBe([PaymentStatus::Paid, PaymentStatus::Failed])

@@ -79,6 +79,7 @@ final class ChangeLog
             'end' => $plan->ends_at === null ? 'none' : Calendar::day($plan->ends_at),
             'end of grace' => $plan->grace_ends_at === null ? 'none' : Calendar::day($plan->grace_ends_at),
             'next period' => match (true) {
+                $plan->next_invoice_id !== null => 'paid, invoice #'.$plan->next_invoice_id.($plan->cancelled_at === null ? '' : ', and cancelled after it'),
                 $plan->cancelled_at !== null => 'cancelled',
                 $plan->next_product_id !== null => $said($plan->next_product_id, $plan->next_interval ?? $plan->interval),
                 default => 'the same',

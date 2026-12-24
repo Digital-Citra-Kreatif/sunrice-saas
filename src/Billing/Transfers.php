@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Billing;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Mail\ProofMail;
 use Throwable;
 
 /**
@@ -74,6 +76,8 @@ final class Transfers
                 $payment = $last->status === PaymentStatus::Failed ? Payment::for($invoice, self::METHOD, isset($last->details['account']) ? ['account' => $last->details['account']] : []) : $last;
                 $path ??= ProofFiles::put($invoice, $bytes, $kind);
                 $payment->forceFill(['status' => PaymentStatus::Review, 'proof_path' => $path])->save();
+                $to = app(BillingSettings::class)->proofEmail;
+                $to === '' || DB::afterCommit(fn () => rescue(fn () => Notification::route('mail', $to)->notify(new ProofMail($payment))));
             }, 3);
         } catch (Throwable $e) {
             ProofFiles::delete($path);

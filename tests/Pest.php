@@ -192,7 +192,7 @@ function rulesForm(array $instead = []): array
 {
     $now = new PlanSettings;
 
-    return ['version' => AccessForm::version($now), 'plans' => $now->plans, 'trials' => $now->trials, 'graceDays' => $now->graceDays, 'reason' => 'As agreed', ...$instead];
+    return ['version' => AccessForm::version($now), 'plans' => $now->plans, 'trials' => $now->trials, 'graceDays' => $now->graceDays, 'renewalDays' => $now->renewalDays, 'reminderDays' => $now->reminderDays, 'reason' => 'As agreed', ...$instead];
 }
 
 /** Settings → Billing as the page would send it, with these answers instead. */

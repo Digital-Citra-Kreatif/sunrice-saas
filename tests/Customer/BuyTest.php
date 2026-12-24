@@ -68,7 +68,7 @@ beforeEach(function () {
 });
 
 it('goes from the plan to an invoice, the account and the exact amount, a proof, and the plan', function () {
-    $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('billTo', ['name' => 'Olga', 'address' => '', 'taxNumber' => ''])->where('invoice', null)->where('products.0.prices.0', ['interval' => 'month', 'price' => 100_000, 'total' => 111_000]));
+    $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('billTo', ['name' => 'Olga', 'address' => '', 'taxNumber' => ''])->where('invoice', null)->where('products.0.prices.0', ['interval' => 'month', 'price' => 100_000, 'credit' => 0, 'total' => 111_000]));
 
     ($this->buy)(['name' => 'CV Roti', 'address' => 'Jalan Roti 1', 'taxNumber' => '02.2'])->assertRedirect('/app/invoices/'.($invoice = Invoice::query()->sole())->id);
     expect([$invoice->user_id, $invoice->total, $invoice->customer])->toEqual([$this->olga->id, 111_000, ['name' => 'CV Roti', 'email' => 'olga@example.com', 'address' => 'Jalan Roti 1', 'tax_number' => '02.2']])

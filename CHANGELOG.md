@@ -19,25 +19,30 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
   duplicates, also when many are made at once.
 - Staff have a page **Billing** in Settings: billing on or off, who sells, tax, and the format of the number, by default
   `INV/2026/0001`. Whoever saves it needs `saas.settings.billing` and gives a reason. **Billing is off until staff turn it on**,
-  which needs plans on, all details of the seller, and a bank account. Tax is 0% until you set it, added to the price or in it.
+  which needs plans on, your name, address and email address, a bank account, and a tax number once the tax is above 0%. Tax is 0% until you set it, added to the price or in it.
 - Staff with `saas.invoices.view` see all invoices, find one by number or person, and print it. Nobody has the
   new permissions yet but super admins: give them under Roles.
 - Customers have a page **Invoices** in their panel while billing is on, and for as long as they have one. It is about the
   person themselves: nobody else in their workspaces finds an invoice, admins included.
 - An invoice prints on A4, or as a PDF from the browser, in English and Indonesian.
 - **Bank transfer.** Customers buy a plan on the page of their plan: they get an invoice with the account and the exact amount,
-  send a proof (JPG, PNG, WebP or PDF), and read what happens next. The plan starts when staff approve. This is offered to who
-  has no plan, a trial, a free plan, or is in grace. Who still has days they paid for can't buy yet: a renewal and an upgrade
-  come later. With billing or bank transfer off, the page says whom to ask, as it did.
+  send a proof (JPG, PNG, WebP or PDF), and read what happens next. The plan starts when staff approve. They have 7 days to
+  pay, or what you choose. Only still pictures are taken. With billing or bank transfer off, the page says whom to ask, as it did.
 - Staff have a page **Payments**, with what waits on top: approve, or reject with a note. `saas.payments.view` shows them and
-  their proofs, `saas.payments.review` decides, and nobody decides about their own. The dashboard says how many wait. The
-  customer gets one mail. Grace doesn't end while a proof waits.
+  their proofs, `saas.payments.review` decides, and nobody decides about their own. The dashboard says how many wait, and an
+  address on the page Billing can get a mail for each. The customer gets one mail. Nothing ends while a proof waits.
+- **Renewals.** With billing on, `saas:tick` makes the invoice for the next period 7 days before a plan or trial ends, also for a
+  plan that staff gave with an end. **So these customers get an invoice and mails once you turn billing on**: the invoice, a
+  reminder the day before the end, one when grace begins, and one on its last day. Never for who paid or cancelled. Who pays
+  early loses no day. Both numbers are new fields of the page Plan rules. An invoice nobody pays is made void 30 days after its last day.
+- **Upgrades.** Who has a paid plan can buy a larger one, or a year instead of a month. The days they paid and don't use are a line of
+  their own on the invoice, and come off the price. The new period starts when it is paid.
 - Proofs are on the disk `local`: `proofs` in `config/sunrice-saas.php` names another one, and the largest size (5 MB). A
   public disk is refused. **Look whether PHP takes files of that size** (`upload_max_filesize`, `post_max_size`).
 - Your app can listen for `Sunrice\Saas\Billing\InvoicePaid`: once for each invoice, after everything is saved.
 - Plans can't be turned off while billing is on. Someone who has an invoice can't be deleted. Their account can be locked.
-- Run `php artisan migrate`: it makes three empty tables, `saas_invoices`, `saas_sequences` and `saas_payments`, and adds a
-  column to `saas_subscriptions`. Until it has run, everything of
+- Run `php artisan migrate`: it makes three empty tables, `saas_invoices`, `saas_sequences` and `saas_payments`, and adds
+  columns to `saas_subscriptions`. Until it has run, everything of
   0.2 goes on as it was, and the new pages are not there.
 - `Isolation` gives the owner an invoice, and looks for its number, the billing details, the amount and the proof in what others see.
   Your own test needs no change for that.

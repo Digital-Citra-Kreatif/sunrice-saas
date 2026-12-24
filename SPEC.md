@@ -416,8 +416,8 @@ A product that somebody ever had or chose cannot be deleted, only made inactive.
 | `next_product_id`, `next_interval` | a downgrade waiting for the period to end. FK restrict |
 | `extended_at` | when they got days because an end was noticed late (section 6.4). Null again with a new period |
 | `paused_at` | set by `saas:off`. Tells `saas:on` how far to move the dates |
-| `invoice_id` | FK restrict: the paid invoice behind this period. Null: it was given, is free, or is a trial |
-| `reminded_at` | with 3.3: the last reminder |
+| `invoice_id`, `paid_until` | FK restrict: the paid invoice behind this period, and the end that was paid for. Staff can have moved `ends_at` since. Null: it was given, is free, or is a trial |
+| `next_invoice_id` | FK restrict: the invoice that paid for the next period already |
 
 The dates of a subscription are in UTC whatever the time zone of the app, so changing that moves nobody's end.
 
@@ -433,8 +433,13 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 | `product`, `customer`, `seller`, `lines` | JSON **snapshots**: name and what it includes; billing name, address and tax number; the same for the seller; and each line |
 | `currency`, `subtotal`, `tax_rate`, `tax_included`, `tax`, `total` | **snapshot**. The rate is in hundredths of a percent: 1100 is 11% |
 | `issued_at`, `due_at`, `paid_at`, `voided_at` | |
+| `renews` | it is for the period after the one that runs. Any other starts when it is paid |
+| `credit` | what came off the price for days that were paid and not used (section 6.4). It is one of the lines too |
+| `worth` | what the period has cost, credit included, once it is paid. Whoever leaves early gets a part of this |
+| `credited` | how much of it was given back as credit on later invoices |
+| `reminded` | the last mail that was sent about it: 1 issued, 2 ends soon, 3 grace, 4 last day of grace |
 
-An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. It refuses to be deleted.
+An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. Of a paid one only its period, its `worth` and what was `credited` can still change. It refuses to be deleted.
 
 **`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that. The model refuses anything else.
 
@@ -566,9 +571,9 @@ There is no "suspended" status. To stop an abuser, staff lock the account or dea
 
 ### 6.3 One "invoice paid" step
 
-Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription or its next period, brings back what fits, and announces `InvoicePaid` after commit, with a mail to the owner. Running it twice changes nothing.
+Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription, or puts the invoice down for its next period, brings back what fits, and announces `InvoicePaid` after commit, with a mail to the owner. Running it twice changes nothing.
 
-It doesn't ask who says that the money is there: that is for the caller. It does look whether the payment fits. One for another amount or currency, or for an invoice that was paid or voided meanwhile, goes to `review` and gives nothing. Whether billing or plans are still on makes no difference. A listener of the app or a mail server that fails is reported, and undoes nothing.
+It doesn't ask who says that the money is there: that is for the caller. It does look whether the payment fits. One for another amount or currency, or for an invoice that was paid or voided meanwhile, goes to `review` and gives nothing. So does a renewal of somebody who has no end any more, or who paid the next period already. Whether billing or plans are still on makes no difference. A listener of the app or a mail server that fails is reported, and undoes nothing.
 
 **Whoever pays an invoice gets what that invoice says.** An invoice has a snapshot of the product, with what it includes. The period it pays for takes its copy from that snapshot, not from the product, at the moment the period starts. So a renewal that is paid a week early changes nothing a week early, and staff who edit the product between the invoice and the start take nothing away that was paid for. A period without an invoice, given by staff, copies the product as it is when it starts.
 
@@ -577,16 +582,19 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 | Case | Rule |
 |---|---|
 | **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
-| **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price |
+| **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price, for what they chose if they did. For everyone whose plan has an end and whose next period costs something: also a trial, and a plan that staff gave. To pay by `ends_at`, or later when there are fewer days than they get to pay. Whoever is in grace without an invoice gets one then |
+| **Something changes while a renewal is open** | Cancelling, choosing something else, buying, and staff who give a plan, end it or move its end void it. If there is still something to renew, the next run issues the right one. Not while a proof waits: then it stands |
+| **They bought another plan and don't pay it** | Until that invoice is due it stands in place of the renewal. After that the renewal comes, and voids it |
 | **Noticed late** | Whatever ended more than an hour before the scheduler looked gets grace from now, and at least one day: also a trial, a cancelled plan, and grace. The app was single tenant or the scheduler stood still, and nobody loses something on the day that is over. **Once, until a new period starts**: after that it ends, however late that is noticed. So with a scheduler that runs once a day a trial or cancelled plan has the days of grace once, and a paid plan twice. The usual grace after a period is not counted as that once. What they chose for the next period begins after it, and a free plan goes on. A limit that staff gave until a day has no grace: it ends |
-| **Reminders** | To the owner: on issue, before the end (setting, 1 day), when grace starts, 1 day before grace ends. A late scheduler sends one, not all |
-| **Paid early or on time** | The new period starts at the old `ends_at`, by `saas:tick`. What the invoice says it includes is copied then, not when it is paid (section 6.3) |
+| **Reminders** | To the owner: on issue, before the end (setting, 1 day), when grace starts, 1 day before grace ends. Each once. A late scheduler sends the last one that is true, not all. None to who paid, cancelled, or waits for us to look at a proof. That it is sent is written down first: when that goes wrong they get none, never two |
+| **Not paid** | An invoice is made void 30 days after its last day, not while a proof waits |
+| **Paid early or on time** | The new period starts at the old `ends_at`, by `saas:tick`. What the invoice says it includes is copied then, not when it is paid (section 6.3). It stays theirs whatever comes first: staff who move the end or give another plan, a pause of `saas:off`, or cancelling, which then means none after it. When staff end the plan it waits: for the plan they give next, or it comes off the price when the customer buys one |
 | **Paid during grace** | Same: no free days, no lost days. If that period has already passed, it starts at payment |
 | **Paid after the end** | The period starts at payment |
 | **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
-| **Transfer waiting for review** | Grace does not end while a proof is waiting. The customer has done their part. If it is rejected after the grace was over, that is noticed late, with the days that gives |
+| **Transfer waiting for review** | Nothing ends while a proof is waiting: a trial, a cancelled plan, or one without days of grace goes into grace, and that doesn't end. The customer has done their part. If it is rejected after the grace was over, that is noticed late, with the days that gives |
 | **Trial** | Once per account, whatever plan it was of and however it ended. Its last day counts in full. Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
-| **Upgrade** | Now. The invoice has the new price and a credit for unused days of the running paid invoice, by its plan price. A new period starts at payment. Not offered when the credit exceeds the price |
+| **Upgrade** | To more of something, or to a year of the same instead of a month. The invoice has the new price and a credit for the days they paid and don't use. A new period starts at payment. Not offered when the credit is the whole price or more. How it is counted: below |
 | **Downgrade** | At the end of the period, paid or not: in grace they have the smaller one, so choosing it gives no day more of the larger. The page shows what would become inactive |
 | **Cancel** | Access until `ends_at`, then `ended` without grace. Can be undone until then |
 | **Product changed by staff** | Existing customers keep their snapshot until their next period. An invoice that was issued before the change keeps what it says, also for the period it pays for |
@@ -598,7 +606,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 | **Missed webhook** | The tick asks the gateway about pending payments, then stops after they expire |
 | **Refund** | Staff refund in the bank or Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it |
 | **Tax** | 0% until staff set a rate on the Billing page, added or included. A change is for new invoices only: each has its own copy. How it is rounded: below. No e-Faktur |
-| **How long to pay** | 7 days, the last one in full. A constant |
+| **How long to pay** | 7 days, the last one in full. A setting, 1 to 60 |
 | **Numbering** | Staff set the format (section 6.5). Void invoices keep their number |
 | **Currency** | One per app, IDR first, in config. Stored on every invoice |
 | **Time zones** | Stored in UTC. Periods end at 23:59:59 in the business time zone. One month after 31 January is the last day of February, and the month after that ends on 31 March again |
@@ -613,6 +621,13 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 So the three always add up, and a total is never something else than what was asked. A price of 99,999 with 11% is 110,999 when it is added (10,999.89 becomes 11,000), and when it is included the tax in it is 9,910 (9,909.81).
 
 **Who is on it.** The customer is the name and address of the account, or what they fill in as the one it is made out to. The seller is what the Billing page says. Both are copied, with the plan and the amounts. The printed page shows the copies only, so a new name, price or address changes no invoice that was issued.
+
+**How credit is counted.** Of the running period: what it has cost × days left ÷ days of the period, in whole numbers, down. Of a period that was paid early: all of it.
+
+- Only days that were **paid** count, never those that staff gave, and today is used. Staff moved the end back: only the days until there. Never more than was paid.
+- It comes off the price before tax, as a line of its own, and tax is counted over the rest. With prices that include tax it is counted with the tax in it. If the rate or that choice changed since, the amount is converted, so that the credit is worth what was paid.
+- Credit that was used counts as paid for the new period. So whoever upgrades twice loses nothing, and gains nothing: going smaller gives no money back, only a smaller plan after the days that were paid.
+- **It is given when the invoice is paid, not when it is made**, under the locks, and written down on the invoice it came from. What is not there any more by then, since days went by or the plan changed or ended, is taken off the new period: as many days less as the missing part of the price, rounded up. So no day is given twice, and nobody is asked for a second payment.
 
 `saas:tick` runs every five minutes without overlap. Each step finds its own work and is safe to repeat: end periods and grace, issue invoices, remind, void old invoices, check pending gateway payments, expire overrides.
 
@@ -635,11 +650,12 @@ The package schedules it itself, in multi-tenant only. In single tenant it does 
 | Cancelling | As any other |
 | A trial of another plan | Is possible beside it, and they go back to it afterwards. Not while something paid is running, also when a free plan comes after it |
 
-**What a customer does on the page of their plan.** Take a trial or a free plan, choose something smaller for the next period, cancel, and buy. Choosing and cancelling can be undone until the end of the period.
+**What a customer does on the page of their plan.** Take a trial or a free plan, choose something smaller for the next period, cancel, buy, and pay for the next period. Choosing and cancelling can be undone until the end of the period.
 
-- *Smaller* means less of something and more of nothing, compared with what they have now. A plan with more of one thing and less of another is not smaller.
+- *Smaller* means less of something and more of nothing, compared with what they have now. A plan with more of one thing and less of another is not smaller, and can be bought. A month of the same instead of a year is smaller.
 - *Buying* makes an invoice, and nothing else: the plan starts when that is paid. The dialog says the total with tax, and from when the period counts. The customer can fill in whom the invoice is made out to.
-- *Who can buy:* who has no plan, is in grace, has a trial (what is left of it is not kept, and the dialog says so), or a free plan that has an end. **Not** who has a period that was paid, or a plan without an end. That is an upgrade or a renewal, and until 3.3 it would charge for days they have already. Nor while a proof of theirs waits.
+- *Who can buy:* who has no plan, is in grace, has a trial (what is left of it is not kept, and the dialog says so), or a free plan that has an end. Who has days they paid for, or that staff gave, can buy *more* than they have: an upgrade. The next period of what they have comes with a renewal invoice. **Not** who has a plan without an end, nor while a proof of theirs waits.
+- *Choosing and undoing* stop once the next period is paid or a proof waits. Cancelling is always possible.
 - One person can make ten invoices an hour, since each has a number for good.
 - Without a way to pay (billing or bank transfer is off, or the app leaves the pages of invoices out) there is a price and no button. One sentence says whom to ask, from `contact` in the config.
 - The page and the server go by the same list of what is possible. The server looks again under the lock of the person, reads price, period and what is included from the database, and refuses a form that was made for a plan that has changed since. A free plan that gets a price at that very moment is not given.
@@ -1024,12 +1040,14 @@ Staff can't give or change a plan while plans are off, because it would then not
 | Free limits, for each capacity key | 1 workspace, 1 of each type | Everyone without a plan or override: at once for something new, by a job for what is in use. The page shows how many people would go over |
 | Free features | none | The same |
 | Grace days | 7 | Grace that starts after the change. One user's own grace days win |
-| Renewal invoice, days before the end | 7 | From the next run. Issued invoices stay |
-| Reminder, days before the end | 1 | From the next run |
+| Renewal invoice, days before the end | 7, 1 to 60 | From the next run. Issued invoices stay |
+| Reminder, days before the end | 1, 1 to 60 | From the next run |
+| Days to pay | 7, 1 to 60 | New invoices |
+| Address that gets a mail for each new proof | none | From the next proof |
 | Bank transfer: on or off, one account, instructions | off, none | New invoices. Who was shown an account keeps that one. Billing needs a way to pay, so it cannot be turned on without |
 | Tax rate, added or included | 0%, added | New invoices |
 | Invoice number: format, digits, whether counting starts again each year | `INV/{year}/{number}`, 4, each year | New invoices |
-| Seller name, address, tax number, email | none | New invoices. Billing cannot be turned on without them |
+| Seller name, address, tax number, email | none | New invoices. Billing cannot be turned on without them. The tax number is only needed with a tax rate above 0% |
 
 Trial length belongs to each product.
 
@@ -1042,7 +1060,7 @@ Trial length belongs to each product.
 | What a member may do | Part of the product, stated in code (section 8.3) |
 | Leaving a workspace, exporting your own data | Never blocked |
 | Notifications, one by one | Reminders protect customers from losing access |
-| How long invitations last, how long somebody has to pay, when unpaid invoices are voided (with 3.3), the reminder in grace (3.3) | Constants: 7 days, 7 days, 30 days, 1 day. Nobody has asked |
+| How long invitations last, when unpaid invoices are voided, the reminder in grace | Constants: 7 days, 30 days, 1 day. Nobody has asked |
 | How many proofs there can be of one invoice | Constant: 5. After that they have to talk to somebody |
 | Closing the customer panel for a while | Laravel's maintenance mode does this |
 | Media library and activity log for customers | Not until they are separated by workspace (section 3.4) |
@@ -1075,11 +1093,12 @@ Commerce solves stock, carts and orders. Sharing its payment layer would make bo
 
 The customer sees the account and the exact amount, and uploads a proof (JPG, PNG, WebP or PDF, size limit). Images are re-encoded and stored on a private disk, as Commerce does (`commerce:src/Payments`, `ProofFiles`). Staff approve, or reject with a note the customer sees. A new proof can be sent while the invoice is open, five in all.
 
-- **What a file is, its bytes say**, never its name or what the browser says. A picture is drawn again as a JPEG of at most 2400 points a side, so what was hidden in it is gone. One of more than 25 million points is refused before it is opened. A PDF is kept as it was sent, and only ever leaves as a download.
+- **What a file is, its bytes say**, never its name or what the browser says. A picture is drawn again as a JPEG of at most 2400 points a side, so what was hidden in it is gone. One of more than 25 million points is refused before it is opened. So is a picture that moves, and a JPEG that loads in more than 50 steps: both can be small and still take minutes to read. Of a PNG only the first picture is ever read. A PDF is kept as it was sent, and only ever leaves as a download.
 - **It is on a private disk**, under a name nobody can guess, and its address checks each time who asks. A disk that the web server hands out by itself is refused. It is sent with `nosniff`, a policy that runs nothing, and `no-store`, as a stream that is copied to the output: some hosts have `fpassthru()` disabled.
-- **It goes away** when the payment is rejected, when saving it failed, and when the account is anonymized. The proof of an approved payment is kept, since it shows why.
+- **It goes away** when the payment is rejected, when saving it failed, and when the account is anonymized. The proof of an approved payment is kept without an end, since it shows why.
 - **Approving** asks whether the money is there, and says which plan it would replace. That answer is the reason in the activity log, unless staff write a note. Rejecting always needs one. It has a permission of its own (`saas.payments.review`) and nobody decides about their own payment, a super admin included. Two who decide at once: the second reads that a colleague was first.
 - One mail goes to the owner of the plan, after the commit: approved with the end date, or rejected with the note.
+- Staff see on the dashboard how many wait. With an address on the Billing page each new proof also gives a mail there, with the number of the invoice and nothing else: no name, amount or proof. When it can't be sent, the proof is there all the same.
 - With billing or bank transfer turned off, whoever has an invoice can still send a proof, and staff still decide.
 
 ### 11.3 Midtrans
@@ -1128,7 +1147,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Invoices: search by number or person, print | `saas.invoices.view`. With 3.4 `.create` (for a plan) and `.void` |
 | Payments, with "to review" first: the proof, approve, reject | `saas.payments.view`, `.review`. With 3.4 `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
-| Widgets | Payments to review. With 3.3 and 3.4 renewals due, in grace, held |
+| Widgets | Payments to review. With 3.4 held |
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 

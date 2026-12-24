@@ -148,7 +148,7 @@ it('answers as 0.2 did until it has migrated, and then too', function () {
     foreach (['', '/1', '/1/print', '/1/proof'] as $page) {
         $this->actingAs($olga, 'account')->get("/app/invoices{$page}")->assertNotFound();
     }
-    $this->artisan('saas:on')->expectsOutputToContain('Missing in the database: saas_sequences, saas_invoices, saas_payments, saas_subscriptions.invoice_id')->assertFailed();
+    $this->artisan('saas:on')->expectsOutputToContain('Missing in the database: saas_sequences, saas_invoices, saas_payments, saas_subscriptions.next_invoice_id')->assertFailed();
 
     $this->artisan('migrate')->assertSuccessful();
     app(SettingsStore::class)->forget();

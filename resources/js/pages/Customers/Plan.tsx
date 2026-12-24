@@ -104,6 +104,7 @@ const planTitle = (plan: Plan | null) => (has(plan) ? change(t('Plan')) : t('Giv
 function then({ then, chosen }: Plan): string | null {
     switch (then) {
         case 'same': return t('Then the next period begins by itself, since it costs nothing.');
+        case 'paid': return t('The next period is paid already, and begins then.');
         case 'next': return t('Then they get what they chose: :plan.', { plan: chosen ?? '' });
         case 'grace': return t('Then the days of grace begin.');
         case 'end': return t('Then the plan ends.');

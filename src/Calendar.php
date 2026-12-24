@@ -40,7 +40,13 @@ final class Calendar
     /** How many days ago a moment was, by the calendar: from late in the evening to the next morning is one. */
     public static function daysSince(CarbonInterface $moment): int
     {
-        return (int) CarbonImmutable::parse(self::day($moment), 'UTC')->diffInDays(CarbonImmutable::parse(self::day(now()), 'UTC'));
+        return self::daysBetween($moment, now());
+    }
+
+    /** The same from one moment to another. Less than nothing when that was before it. */
+    public static function daysBetween(CarbonInterface $from, CarbonInterface $to): int
+    {
+        return (int) CarbonImmutable::parse(self::day($from), 'UTC')->diffInDays(CarbonImmutable::parse(self::day($to), 'UTC'));
     }
 
     /** The same time of the day, so many days later, also when the clock changes in between. */

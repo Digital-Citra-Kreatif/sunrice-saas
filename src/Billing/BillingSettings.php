@@ -20,7 +20,13 @@ final class BillingSettings extends Settings
     /** Off: no new invoices. Those there are stay, and can be read. */
     public bool $billing = false;
 
-    /** Who sells. All four are on every invoice, and billing can't be on without them. */
+    /** How long somebody has to pay a new invoice, the last day in full. */
+    public int $daysToPay = 7;
+
+    /** Who hears by mail of each new proof. Nobody when it is empty. */
+    public string $proofEmail = '';
+
+    /** Who sells. It is on every invoice, and billing can't be on without it. The tax number only when there is tax. */
     public string $sellerName = '';
 
     public string $sellerAddress = '';

@@ -25,7 +25,7 @@ final class PlanRules
 
         return [
             'version' => AccessForm::version($settings),
-            'plans' => $settings->plans, 'trials' => $settings->trials, 'graceDays' => $settings->graceDays,
+            'plans' => $settings->plans, 'trials' => $settings->trials, 'graceDays' => $settings->graceDays, 'renewalDays' => $settings->renewalDays, 'reminderDays' => $settings->reminderDays,
             'people' => [
                 'all' => $has->sum(), 'trialing' => $has['trialing'] ?? 0, 'grace' => $has['grace'] ?? 0,
                 'over' => Subscription::query()->over(now())->count(),
@@ -40,10 +40,11 @@ final class PlanRules
      */
     public static function fill(array $input): PlanSettings
     {
-        /** @var array{plans: bool, trials: bool, graceDays: int} $valid */
+        /** @var array{plans: bool, trials: bool, graceDays: int, renewalDays: int, reminderDays: int} $valid */
         $valid = Validator::validate($input, [
             'plans' => ['required', 'boolean:strict'], 'trials' => ['required', 'boolean:strict'], 'graceDays' => ['required', 'integer:strict', 'min:0', 'max:365'],
-        ], [], ['graceDays' => __('days of grace')]);
+            'renewalDays' => ['required', 'integer:strict', 'min:1', 'max:60'], 'reminderDays' => ['required', 'integer:strict', 'min:1', 'max:60'],
+        ], [], ['graceDays' => __('days of grace'), 'renewalDays' => __('number of days'), 'reminderDays' => __('number of days')]);
         if (! $valid['plans'] && app(BillingSettings::class)->billing) {
             throw ValidationException::withMessages(['plans' => __('Turn off billing first, under Settings → Billing: an invoice is for a plan.')]);
         }
@@ -62,7 +63,7 @@ final class PlanRules
      */
     public static function changes(PlanSettings $now, PlanSettings $new): array
     {
-        $said = fn (PlanSettings $settings): array => ['plans' => $settings->plans ? 'on' : 'off', 'trials' => $settings->trials ? 'on' : 'off', 'days of grace' => (string) $settings->graceDays];
+        $said = fn (PlanSettings $settings): array => ['plans' => $settings->plans ? 'on' : 'off', 'trials' => $settings->trials ? 'on' : 'off', 'days of grace' => (string) $settings->graceDays, 'invoice before the end' => "{$settings->renewalDays} days", 'reminder before the end' => "{$settings->reminderDays} days"];
 
         return ChangeLog::changes($said($now), $said($new));
     }

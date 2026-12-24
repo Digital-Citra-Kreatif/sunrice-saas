@@ -46,7 +46,7 @@ final class PaymentMail extends CustomerMail
         $mail = $payment->status === PaymentStatus::Paid
             ? $this->message(__('We received your payment of :number', $words))
                 ->line($say('We received :amount for invoice :number. Thank you.'))
-                ->line($say('You have :plan until :day.'))
+                ->line($say($invoice->period_end === null ? 'This is for your next period of :plan. It starts when the one you have ends.' : 'You have :plan until :day.'))
                 ->lines($why)
             : $this->message(__('About your payment of :number', $words))
                 ->line($say('We could not accept your payment of :amount for invoice :number.'))

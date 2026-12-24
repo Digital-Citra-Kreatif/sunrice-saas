@@ -9,7 +9,7 @@ import { money } from '../../state';
 
 interface Props {
     /** `start` and `end` are of the period, once it is paid. */
-    invoice: Invoice & { start: string | null; end: string | null };
+    invoice: Invoice & { start: string | null; end: string | null; renews: boolean; credit: number };
     /** Where the list is: an app can put it elsewhere. */
     list: string;
     /** The last attempt. */
@@ -79,6 +79,7 @@ export default function MyInvoicesShow({ invoice, list, payment, takesProof, max
                         </CardContent>
                     )}
                     {takesProof && !impersonating && <Proof url={`${url}/proof`} maxKilobytes={maxKilobytes} />}
+                    {invoice.status === 'open' && invoice.credit > 0 && <CardContent><p className="saas:text-sm saas:text-muted-foreground">{t(':credit came off for days you paid and would not use. If you pay later than the day of this invoice, the new period is shorter by the days you used until then.', { credit: money(invoice.credit, invoice.currency) })}</p></CardContent>}
                     {payment?.hasProof && <CardFooter><Button variant="outline" asChild><a href={`${url}/proof`} target="_blank" rel="noopener">{t('See the proof you sent')}</a></Button></CardFooter>}
                 </Card>
             </div>
@@ -88,10 +89,11 @@ export default function MyInvoicesShow({ invoice, list, payment, takesProof, max
 
     function next(): string {
         switch (true) {
+            case invoice.status === 'paid' && !invoice.end: return t('Nothing. We have your payment. Your next period of :plan starts when the one you have ends.', { plan: invoice.plan });
             case invoice.status === 'paid': return t('Nothing. We have your payment, and you have :plan until :day.', { plan: invoice.plan, day: day(invoice.end ?? '') });
             case invoice.status === 'void': return t('Nothing. This invoice is no longer valid, so do not pay it.');
-            case payment?.status === 'review': return t('You sent a proof on :day. We look whether the money is there, and send you a mail. Your plan starts then.', { day: day(payment?.day ?? '') });
-            case takesProof: return t('Send a picture or PDF of the transfer here. We look whether the money is there, and send you a mail. Your plan starts then.');
+            case payment?.status === 'review': return t('You sent a proof on :day. We look whether the money is there, and send you a mail.', { day: day(payment?.day ?? '') });
+            case takesProof: return t('Send a picture or PDF of the transfer here. We look whether the money is there, and send you a mail.');
             default: return t('You cannot send another proof here. Ask us how to go on.');
         }
     }
