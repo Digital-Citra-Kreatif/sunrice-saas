@@ -274,14 +274,14 @@ it('is made out to who the last one was, at the address of now', function () {
     expect(($this->open)()->customer)->toEqual(['name' => 'CV Roti', 'email' => 'new@example.com', 'address' => 'Jalan Roti 1', 'tax_number' => '02.2']);
 });
 
-it('counts from now when it is paid after the end, and not at all once it is void', function (string $at, bool $settles, array $expected) {
+it('counts from now when it is paid after the end, less the eight days of grace, and not at all once it is void', function (string $at, bool $settles, array $expected) {
     ($this->tick)('2027-02-21 08:00', '2027-03-01 00:05', '2027-03-09 00:05');
     $payment = Transfers::last(($this->open)());
     ($this->tick)($at);
     expect(SettlePayment::run($payment->id))->toBe($settles)->and(($this->has)())->toBe($expected)->and($payment->refresh()->status)->toBe($settles ? PaymentStatus::Paid : PaymentStatus::Review);
 })->with([
-    'ended' => ['2027-03-10 08:00', true, ['active', '2027-04-10']],
-    'on the thirtieth day after it was due' => ['2027-03-30 23:58', true, ['active', '2027-04-30']],
+    'ended' => ['2027-03-10 08:00', true, ['active', '2027-04-02']],
+    'on the thirtieth day after it was due' => ['2027-03-30 23:58', true, ['active', '2027-04-22']],
     'after that' => ['2027-03-31 00:05', false, ['ended', '2027-02-28']],
 ]);
 
@@ -435,4 +435,15 @@ it('takes no second payment for the same period', function () {
     $again = Invoices::issue($this->ana->id, $this->studio->id, Interval::Month, renews: ($this->plan)());
     Transfers::begin($again);
     expect(($this->pay)($again))->toBeFalse()->and(Transfers::last($again)->status)->toBe(PaymentStatus::Review);
+});
+
+it('makes none for who keeps changing what comes next, until the hour is over', function () {
+    ($this->at)('2027-02-21 08:00');
+    foreach (range(1, 11) as $_) {
+        Invoices::count($this->ana->id);
+    }
+    ($this->tick)('2027-02-21 08:05');
+    expect(($this->open)())->toBeNull();
+    ($this->tick)('2027-02-21 09:05');
+    expect(($this->open)())->not->toBeNull();
 });

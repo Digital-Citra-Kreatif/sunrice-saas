@@ -69,7 +69,7 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
             <DialogContent className="saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{t('Make an invoice')}</DialogTitle>
-                    <DialogDescription>{t('For :customer, who gets it by mail and pays it on their own page. One that is still to be paid is no longer valid then.', { customer: customer.name })}</DialogDescription>
+                    <DialogDescription>{t('For :customer, who gets it by mail and pays it on their own page. One that is still to be paid is no longer valid then. Did they transfer the money for that one already? Then ask them to send the proof there, and make no new one.', { customer: customer.name })}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="product" label={t('Plan')} error={errors.product}>

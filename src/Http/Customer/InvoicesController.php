@@ -13,6 +13,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
@@ -21,6 +22,7 @@ use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Http\Listing;
+use Sunrice\Saas\Plans\Subscription;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -48,6 +50,7 @@ final class InvoicesController
 
         return Inertia::render('Saas/MyInvoices/Show', [
             'invoice' => [...Paper::row($invoice), 'start' => $invoice->period_start === null ? null : Calendar::day($invoice->period_start), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end), 'renews' => $invoice->renews, 'credit' => $invoice->credit],
+            'shorter' => $invoice->status === InvoiceStatus::Open ? Subscription::of($invoice->user_id)?->owes($invoice->interval) ?? 0 : 0,
             'list' => dirname($request->url()),
             'payment' => $last === null ? null : [
                 'status' => $last->status->value, 'account' => $last->details['account'] ?? null, 'message' => $last->details['message'] ?? '',

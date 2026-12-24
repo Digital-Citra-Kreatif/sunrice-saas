@@ -137,6 +137,19 @@ it('gives all of a period that was paid early, and that is gone then', function 
         ->and(Invoice::query()->orderBy('id')->pluck('credited')->all())->toBe([3_000, 30_000, 0, 0]);
 });
 
+it('leaves a period that was paid early when it gave none of the credit', function () {
+    ($this->buy)($this->small);
+    $this->travelTo('2027-04-26 02:00');
+    $this->small->forceFill(['currency' => 'USD'])->save();
+    $this->artisan('saas:tick')->assertSuccessful();
+    $next = Invoice::query()->where('status', InvoiceStatus::Open)->sole();
+    ($this->pay)($next); // in dollars, so it comes off nothing in rupiah
+    $invoice = ($this->order)($this->studio);
+    expect($next->currency)->toBe('USD')->and($invoice->credit)->toBeGreaterThan(0);
+    ($this->pay)($invoice);
+    expect(($this->plan)()->next_invoice_id)->toBe($next->id)->and($next->refresh()->credited)->toBe(0);
+});
+
 it('gives no credit twice, and no day for free, when it is paid later', function (string $at, string $end, int $worth) {
     ($this->buy)($this->small); // 1,000 a day, until 1 May
     $invoice = ($this->order)($this->studio); // 3,000 a day, less 30,000
@@ -207,7 +220,7 @@ it('says on the page what comes off, and what there is to pay', function () {
     ($this->buy)($this->small);
     $this->travelTo('2027-04-16 02:00');
     $large = collect($this->actingAs($this->ana->fresh(), 'account')->get('/app/plan')->viewData('page')['props']['products'])->firstWhere('name', 'Large');
-    expect($large['prices'])->toBe([['interval' => 'month', 'price' => 200_000, 'credit' => 15_000, 'total' => 203_500]]);
+    expect($large['prices'])->toBe([['interval' => 'month', 'price' => 200_000, 'shorter' => 0, 'credit' => 15_000, 'total' => 203_500]]);
     ($this->as)('buy', $this->large);
     expect(Invoice::query()->latest('id')->first()->total)->toBe(203_500);
 });

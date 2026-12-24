@@ -19,6 +19,7 @@ use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\Reconcile;
+use Sunrice\Saas\Readiness;
 
 /**
  * The only place that changes a subscription, and with it what somebody may
@@ -47,6 +48,7 @@ final class Subscriptions
     {
         return self::change($user, function (Subscription $plan) use ($product, $interval, $forever): void {
             Invoices::withdraw($plan->user_id);
+            self::leaveGrace($plan);
             $now = now()->toImmutable();
             self::period($plan, $product->id, $interval);
             $plan->starts_at = $now;
@@ -82,7 +84,8 @@ final class Subscriptions
      * of what they have.
      *
      * An invoice with a credit counted days they would not use. They used
-     * some until they paid, so the new period is as much shorter.
+     * some until they paid, so the new period is as much shorter. So it is
+     * for the days of grace they had, when that ended not long ago.
      *
      * @param  mixed  $user  the key of a user
      * @param  Closure(Subscription): (Invoice|null)  $invoice  locks it and gives it, or null when nothing starts. It is asked again when somebody else was first
@@ -104,10 +107,10 @@ final class Subscriptions
                 return true;
             }
             $cancelled = $paid->renews ? $plan->cancelled_at : null; // They paid, and want none after it.
-            self::paid($plan, $paid, follows: $plan->status === SubscriptionStatus::Grace || ($paid->renews && $plan->status !== SubscriptionStatus::Ended), missing: Credit::give($paid, $plan));
+            self::paid($plan, $paid, follows: $plan->status === SubscriptionStatus::Grace || ($paid->renews && $plan->status !== SubscriptionStatus::Ended), missing: Credit::give($paid, $plan), owed: $plan->owes($paid->interval));
             $plan->cancelled_at = $cancelled;
-            if ($paid->credit > 0 && $plan->next_invoice_id !== null) {
-                $plan->next_invoice_id = null; // Its credit was all of it.
+            if (isset($paid->credits[$plan->next_invoice_id ?? 0])) {
+                $plan->next_invoice_id = null; // Its credit was all of it. What gave none, such as in another currency, still comes.
             }
 
             return true;
@@ -189,6 +192,7 @@ final class Subscriptions
     {
         self::change($user, function (Subscription $plan): bool {
             Invoices::withdraw($plan->user_id);
+            self::leaveGrace($plan);
             $plan->status = SubscriptionStatus::Ended;
             $plan->invoice_id === null || Credit::undo($plan->invoice_id); // Their money went back before, and they kept it until now.
 
@@ -265,19 +269,29 @@ final class Subscriptions
             }
             $hasGrace = $plan->status === SubscriptionStatus::Active && $plan->cancelled_at === null;
             $days = $unseen || $hasGrace ? max((int) $unseen, (new Allowance($user, locked: true))->graceDays()) : 0;
-            $days = max($days, (int) $plan->isInReview());
+            $days = max($days, (int) $plan->isHeldByProof());
             if ($days > 0) {
                 $unseen || self::shrink($plan);
                 // Grace they have anyway, of the same plan, is no extension.
                 if ($unseen && ! ($hasGrace && $plan->next_product_id === null)) {
                     $plan->extended_at = now()->toImmutable();
                 }
+                $graceEnd = Calendar::endOf(Calendar::day(now()->addDays($days)));
+                if (Readiness::hasInvoices()) {
+                    // What came from our side is no debt. A proof that held it is not from our side, but that the tick was late after it is.
+                    $had = $plan->status === SubscriptionStatus::Grace ? self::graceDays($plan, $plan->grace_ends_at) : 0;
+                    $held = $plan->heldUntil();
+                    $isOurs = $wasHeld || $end <= app(PlanSettings::class)->resumedAt || ($unseen && $held === null);
+                    $plan->grace_days = $had + ($isOurs ? 0 : Calendar::daysBetween($plan->end() ?? now(), $held ?? now()) + Calendar::daysBetween(now(), $graceEnd));
+                    $plan->graced_until = null;
+                }
                 if ($plan->status === SubscriptionStatus::Trialing) {
                     $plan->starts_at = $plan->ends_at ?? $plan->starts_at; // The periods are counted from there.
                 }
                 $plan->status = SubscriptionStatus::Grace;
-                $plan->grace_ends_at = Calendar::endOf(Calendar::day(now()->addDays($days)));
+                $plan->grace_ends_at = $graceEnd;
             } else {
+                self::leaveGrace($plan);
                 $plan->status = SubscriptionStatus::Ended;
             }
 
@@ -285,6 +299,23 @@ final class Subscriptions
         }, $changed);
 
         return $over;
+    }
+
+    /** Writes down what they had of it, for what they buy next: when it ends, or when something begins that nobody paid for. */
+    private static function leaveGrace(Subscription $plan): void
+    {
+        if ($plan->status !== SubscriptionStatus::Grace || $plan->grace_ends_at === null || ! Readiness::hasInvoices()) {
+            return;
+        }
+        $held = $plan->grace_ends_at->isPast() ? $plan->heldUntil() : null;
+        $plan->grace_days = self::graceDays($plan, $plan->grace_ends_at->min(now())) + ($held === null ? 0 : Calendar::daysBetween($plan->grace_ends_at, $held));
+        $plan->graced_until = $held ?? $plan->grace_ends_at->min(now());
+    }
+
+    /** Of the days that count, those they had by then: staff can have made it shorter, and what they add is a gift. */
+    private static function graceDays(Subscription $plan, ?CarbonImmutable $until): int
+    {
+        return max(0, min($plan->grace_days, $plan->ends_at === null || $until === null ? 0 : Calendar::daysBetween($plan->ends_at, $until)));
     }
 
     /** The next period, in place of the one that is over. */
@@ -314,17 +345,25 @@ final class Subscriptions
      * The period that an invoice is for.
      *
      * @param  int  $missing  how much of its price was neither paid nor credited: that part of the days is left out
+     * @param  int  $owed  days that they had already
      */
-    private static function paid(Subscription $plan, Invoice $paid, bool $follows, int $missing = 0): void
+    private static function paid(Subscription $plan, Invoice $paid, bool $follows, int $missing = 0, int $owed = 0): void
     {
         [$began, $from, $ends] = self::dates($plan, $paid->interval, $follows);
         $price = $paid->lines[0]['amount'];
         if ($missing > 0) {
             $ends = Calendar::later($ends, -(int) ceil($missing * Credit::days($from, $ends) / $price));
         }
+        $worth = $price - $missing;
+        $days = Credit::days($from, $ends);
+        if ($owed > 0 && $owed < $days) {
+            // They paid for those days too, so an upgrade gives nothing back for them.
+            $worth -= (int) ceil($worth * $owed / $days);
+            $ends = Calendar::later($ends, -$owed);
+        }
         self::begin($plan, $paid->product_id, $paid->interval, $paid->product['includes'], $paid->id);
-        $plan->forceFill(['starts_at' => $began, 'ends_at' => $ends, 'paid_until' => $ends]);
-        $paid->forceFill(['period_start' => $from, 'period_end' => $ends, 'worth' => $price - $missing]);
+        $plan->forceFill(['grace_days' => 0, 'graced_until' => null, 'starts_at' => $began, 'ends_at' => $ends, 'paid_until' => $ends]);
+        $paid->forceFill(['period_start' => $from, 'period_end' => $ends, 'worth' => $worth]);
     }
 
     /**

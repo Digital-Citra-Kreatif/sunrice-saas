@@ -21,6 +21,7 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
 - Staff have a page **Billing** in Settings: billing on or off, who sells, tax, and the format of the number, by default
   `INV/2026/0001`. Whoever saves it needs `saas.settings.billing` and gives a reason. **Billing is off until staff turn it on**,
   which needs plans on, your name, address and email address, a bank account, and a tax number once the tax is above 0%. Tax is 0% until you set it, added to the price or in it.
+- The lists of invoices and payments show the name of the account, and the name on the invoice after it when that is another one.
 - Staff with `saas.invoices.view` see all invoices, find one by number or person, and print it. Nobody has the
   new permissions yet but super admins: give them under Roles.
 - Customers have a page **Invoices** in their panel while billing is on, and for as long as they have one. It is about the
@@ -31,11 +32,17 @@ To update: `composer update sunrice/saas -W`, then `php artisan migrate`.
   pay, or what you choose. Only still pictures are taken. With billing or bank transfer off, the page says whom to ask, as it did.
 - Staff have a page **Payments**, with what waits on top: approve, or reject with a note. `saas.payments.view` shows them and
   their proofs, `saas.payments.review` decides, and nobody decides about their own. The dashboard says how many wait, and an
-  address on the page Billing can get a mail for each. The customer gets one mail. Nothing ends while a proof waits.
+  address on the page Billing can get a mail for each. The customer gets one mail. Nothing ends while a proof waits, unless two
+  others were rejected since the period ended.
+- Pictures have limits: 16 million points at most, which fits the photo of a phone, and a file that doesn't say clearly how large it is
+  is refused. Photos are kept upright. One person can send ten files an hour.
 - **Renewals.** With billing on, `saas:tick` makes the invoice for the next period 7 days before a plan or trial ends, also for a
   plan that staff gave with an end. **So these customers get an invoice and mails once you turn billing on**: the invoice, a
   reminder the day before the end, one when grace begins, and one on its last day. Never for who paid or cancelled. Who pays
   early loses no day. Both numbers are new fields of the page Plan rules. An invoice nobody pays is made void 30 days after its last day.
+  Who pays within 30 days after grace ended gets a period that is shorter by the days of grace they had, and reads so before they buy. Days
+  that came from your side don't count.
+- Buying, choosing the next period, cancelling and undoing that count together: ten an hour for one person. Cancelling always works.
 - **Upgrades.** Who has a paid plan can buy a larger one, or a year instead of a month. The days they paid and don't use are a line of
   their own on the invoice, and come off the price. The new period starts when it is paid.
 - **Refunds.** You send the money back in your bank, and record on the page of the payment that it went: all or a part, never more than

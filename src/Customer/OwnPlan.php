@@ -9,7 +9,6 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -51,9 +50,6 @@ final class OwnPlan
 {
     public const ACTIONS = ['trial', 'start', 'buy', 'next', 'cancel', 'keep'];
 
-    /** Each has a number, and they stay for good. */
-    private const INVOICES_PER_HOUR = 10;
-
     public function __construct(private readonly ChangeLog $log, private readonly Impersonation $impersonation) {}
 
     /** With plans off there is no page, and nothing to do. */
@@ -78,7 +74,7 @@ final class OwnPlan
             'version' => Subscription::version($plan),
             'plan' => ! $runs ? null : [
                 'product' => $plan->product_id, 'name' => Product::query()->find($plan->product_id)?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
-                'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(),
+                'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(), 'held' => $plan->isHeldByProof(),
                 'then' => $plan->then($grace), 'paidUntil' => $day($plan->nextEnd()), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
                 'next' => $next === null ? null : ['name' => $next->name, 'free' => $next->price($plan->next_interval ?? $plan->interval) === 0],
             ],
@@ -89,7 +85,7 @@ final class OwnPlan
             'lost' => $runs && in_array($plan->then($grace), ['next', 'grace', 'end'], true) ? self::lost($id, $next !== null && $plan->cancelled_at === null ? $next->includes : []) : [],
             'products' => array_map(fn (Product $product): array => [
                 'id' => $product->id, 'name' => $product->name, 'description' => $product->description, 'currency' => $product->currency, 'trialDays' => $product->trial_days,
-                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), ...self::cost($plan, $product, $interval, $sells)], self::sold($product)),
+                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), 'shorter' => $plan?->owes($interval) ?? 0, ...self::cost($plan, $product, $interval, $sells)], self::sold($product)),
                 'includes' => self::said($allowance->with($product->includes)),
                 'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product, $sells)),
             ], array_values(Product::query()->where('active', true)->orderBy('sort')->orderBy('id')->get()->filter(fn (Product $product): bool => self::sold($product) !== [])->all())),
@@ -118,7 +114,12 @@ final class OwnPlan
             throw ValidationException::withMessages(['to' => __('You are using the panel as someone else. Change a plan on the page of the customer.')]);
         }
 
-        $customer = $what === 'buy' ? self::customer($user, $input) : [];
+        // Each can make an invoice, now or with the next saas:tick. Whoever wants to stop always can.
+        if (in_array($what, ['buy', 'next', 'cancel', 'keep'], true) && ! Invoices::count(Access::id($user)) && $what !== 'cancel') {
+            throw ValidationException::withMessages(['to' => __('You made many changes just now. Try again in an hour.')]);
+        }
+
+        $customer = $what === 'buy' ? self::customer($input) : [];
 
         return DB::transaction(function () use ($user, $what, $input, $customer): ?Invoice {
             $person = Access::person($user)?->lockForUpdate()->first();
@@ -171,14 +172,10 @@ final class OwnPlan
      * @param  array<mixed>  $input
      * @return array{name: string, address: string, tax_number: string}
      */
-    private static function customer(?Authenticatable $user, array $input): array
+    private static function customer(array $input): array
     {
         /** @var array{name?: string|null, address?: string|null, taxNumber?: string|null} $valid */
         $valid = Validator::validate($input, ['name' => ['nullable', 'string', 'max:100'], 'address' => ['nullable', 'string', 'max:500'], 'taxNumber' => ['nullable', 'string', 'max:50']], [], ['name' => __('name'), 'address' => __('address'), 'taxNumber' => __('tax number')]);
-        $key = Access::id($user);
-        if (RateLimiter::hit('saas-invoices:'.(is_scalar($key) ? $key : ''), 3600) > self::INVOICES_PER_HOUR) {
-            throw ValidationException::withMessages(['to' => __('You made many invoices just now. Try again in an hour.')]);
-        }
 
         return ['name' => trim($valid['name'] ?? ''), 'address' => trim($valid['address'] ?? ''), 'tax_number' => trim($valid['taxNumber'] ?? '')];
     }

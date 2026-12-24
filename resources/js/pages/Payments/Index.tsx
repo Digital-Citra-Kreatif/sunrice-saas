@@ -2,16 +2,16 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Card, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { day } from '../../form';
-import { forWhat, PaymentState } from '../../invoices';
+import { forWhat, PaymentState, Whose, type Customer } from '../../invoices';
 import { List, type Listing } from '../../list';
 import { money } from '../../state';
 
 /** One line (PHP: PaymentsController). `day` is when it last changed. */
-export interface Payment { id: number; invoice: string; customer: string; plan: string; interval: string; amount: number; currency: string; status: string; refunded: number; day: string }
+export interface Payment { id: number; invoice: string; plan: string; interval: string; amount: number; currency: string; status: string; refunded: number; day: string }
 
 interface Props {
     query: { search: string; status: string | null };
-    payments: Listing<Payment>;
+    payments: Listing<Payment & { customer: Customer }>;
 }
 
 export default function PaymentsIndex({ query, payments }: Props) {
@@ -45,7 +45,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                         label: t('Invoice'), cell: (row) => (
                             <>
                                 <Link href={adminUrl(`saas/payments/${row.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.invoice}</Link>
-                                <div className="saas:text-xs saas:text-muted-foreground">{row.customer}</div>
+                                <div className="saas:text-xs saas:whitespace-normal saas:text-muted-foreground"><Whose customer={row.customer} link={false} /></div>
                             </>
                         ),
                     },

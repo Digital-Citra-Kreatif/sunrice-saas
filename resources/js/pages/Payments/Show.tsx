@@ -9,18 +9,20 @@ import { money } from '../../state';
 import { Refund, type Refundable } from './Refund';
 
 interface Props {
-    payment: Refundable & { account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
+    payment: Refundable & { customer: string; account: Account | null; message: string; proof: 'picture' | 'pdf' | null };
     /** `renews`: it is for the period after the one they have. */
     invoice: Invoice & { end: string | null; renews: boolean };
+    /** So many days of the new period they had already. */
+    shorter: number;
     customer: { id: number; name: string; email: string };
     /** The plan they have now, which this one replaces. */
-    has: { name: string; status: string; end: string | null } | null;
+    has: { name: string; status: string; held: boolean; end: string | null } | null;
     /** Of what a plan includes, for what goes out of use. */
     labels: Record<string, string>;
     may: { review: boolean; refund: boolean; invoices: boolean; customers: boolean };
 }
 
-export default function PaymentsShow({ payment, invoice, customer, has, labels, may }: Props) {
+export default function PaymentsShow({ payment, invoice, shorter, customer, has, labels, may }: Props) {
     useBreadcrumbs([{ label: t('Payments'), href: adminUrl('saas/payments') }, { label: payment.invoice }]);
     const [choice, setChoice] = useState<'approve' | 'reject' | null>(null);
     const [refunding, setRefunding] = useState(false);
@@ -55,11 +57,12 @@ export default function PaymentsShow({ payment, invoice, customer, has, labels, 
                         {waits && has && (
                             <Warning>
                                 {has.status === 'grace'
-                                    ? t('The period of :plan is over, and they keep it while this waits. The new period follows on that one.', { plan: has.name })
+                                    ? has.held ? t('The period of :plan is over, and they keep it while this waits. The new period follows on that one.', { plan: has.name }) : t('The period of :plan is over, and they keep it until :day. The new period follows on that one.', { plan: has.name, day: day(has.end ?? '') })
                                     : invoice.renews ? t('They have :plan now, until :day. This is for the period after it, which starts then.', { plan: has.name, day: day(has.end ?? '') }) : has.end ? t('They have :plan now, until :day. Approving this starts the new plan at once, in its place.', { plan: has.name, day: day(has.end) }) : t('They have :plan now, without an end. Approving this starts the new plan at once, in its place.', { plan: has.name })}
                             </Warning>
                         )}
                     </CardContent>
+                    {shorter > 0 && <CardContent><p className="saas:text-sm">{t('The new period is :count days shorter, as they kept their plan for that long after the last one ended.', { count: shorter })}</p></CardContent>}
                     {((waits && may.review) || (payment.left > 0 && may.refund)) && (
                         <CardFooter className="saas:flex-wrap saas:gap-2">
                             {waits && may.review && <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>}

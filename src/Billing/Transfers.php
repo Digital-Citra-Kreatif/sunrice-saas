@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Billing;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Mail\ProofMail;
@@ -25,6 +26,9 @@ final class Transfers
 
     /** How many proofs there can be of one invoice. After that they have to talk to somebody. */
     public const ATTEMPTS = 5;
+
+    /** How many files one person can send in an hour, whatever comes of them: each is work. */
+    private const PER_HOUR = 10;
 
     /** Whether it is offered for something new. */
     public static function isOn(): bool
@@ -63,15 +67,20 @@ final class Transfers
      */
     public static function submit(Invoice $seen, mixed $file): void
     {
+        $refuse = fn (string $why) => throw ValidationException::withMessages(['proof' => $why]);
+        self::takesProof($seen, self::last($seen)) || $refuse(__('This is not possible now. Load the page again.'));
+        RateLimiter::hit($key = "saas-proofs:{$seen->user_id}", 3600);
+        RateLimiter::attempts($key) <= self::PER_HOUR || $refuse(__('You sent many files just now. Try again in an hour.'));
         [$bytes, $kind] = ProofFiles::read($file); // Before anybody has to wait for it.
         $path = null;
         try {
-            DB::transaction(function () use ($seen, $bytes, $kind, &$path): void {
+            DB::transaction(function () use ($seen, $bytes, $kind, $refuse, &$path): void {
                 (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($seen->user_id)->lockForUpdate()->firstOrFail();
                 $invoice = Invoice::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
                 $last = Payment::query()->where('invoice_id', $invoice->id)->where('method', self::METHOD)->latest('id')->lockForUpdate()->first();
+                // Again: that was before anything was locked.
                 if ($last === null || ! self::takesProof($invoice, $last)) {
-                    throw ValidationException::withMessages(['proof' => __('This is not possible now. Load the page again.')]);
+                    $refuse(__('This is not possible now. Load the page again.'));
                 }
                 $payment = $last->status !== PaymentStatus::Pending ? Payment::for($invoice, self::METHOD, isset($last->details['account']) ? ['account' => $last->details['account']] : []) : $last;
                 $path ??= ProofFiles::put($invoice, $bytes, $kind);

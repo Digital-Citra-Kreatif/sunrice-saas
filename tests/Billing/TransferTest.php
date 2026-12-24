@@ -22,6 +22,9 @@ use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\Tick;
 
+// Whether Imagick is there decides what draws a picture, and both have to do the same.
+eval('namespace Sunrice\Saas\Billing; function extension_loaded(string $name): bool { return $name !== "imagick" || (! ($GLOBALS["withoutImagick"] ?? false) && \extension_loaded($name)); }');
+
 /** A black picture that is as small as a file as it can be. */
 function wide(int $width, int $height): string
 {
@@ -86,7 +89,7 @@ it('refuses what is no picture and no PDF, and then keeps nothing', function (Cl
     'a GIF' => [fn ($file) => $file('proof.png', "GIF89a\x01\x00\x01\x00\x00\x00\x00;"), 'Send a picture'],
     'an empty file' => [fn ($file) => $file('proof.pdf', ''), 'Send a picture'],
     'half a picture' => [fn ($file) => $file('proof.png', substr(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), 0, 45)), 'can\'t be read'],
-    'a small file with 26 million points' => [fn ($file) => $file('proof.png', wide(5200, 5000)), 'too large'],
+    'a small file with 17 million points' => [fn ($file) => $file('proof.png', wide(4248, 4000)), 'too large'],
     'a picture that moves' => [fn ($file) => $file('proof.webp', base64_decode(MOVES)), 'This picture moves.'],
     'a picture in far more steps than one has' => [fn ($file) => $file('proof.jpg', steps(51)), 'can\'t be read'],
     'too many bytes' => [fn () => UploadedFile::fake()->create('proof.pdf', 5121), 'It can have 5 MB at most.'],
@@ -125,6 +128,94 @@ it('writes to who staff named for each new proof, with the number and nothing el
     Notification::swap(new ChannelManager(app()));
     config(['mail.default' => 'broken']);
     expect(payment(user('Sue'), proof: picture())->status)->toBe(PaymentStatus::Review);
+});
+
+describe('a picture, with and without Imagick', function () {
+    beforeEach(function () {
+        $this->draw = fn (string $bytes): GdImage => imagecreatefromstring(ProofFiles::read(($this->file)('proof', $bytes))[0]);
+        $this->jpeg = function (int $width, int $height): string {
+            $picture = imagecreatetruecolor($width, $height);
+            imagefilledrectangle($picture, 0, 0, intdiv($width, 2), intdiv($height, 2), 0xFF0000); // red at the top left
+            ob_start();
+            imagejpeg($picture, null, 95);
+
+            return (string) ob_get_clean();
+        };
+        /** With one more part in front. */
+        $this->with = fn (string $jpeg, string $part): string => "\xFF\xD8{$part}".substr($jpeg, 2);
+    });
+    afterEach(function () {
+        unset($GLOBALS['withoutImagick']);
+    });
+
+    it('is kept upright, as the phone says it was held', function (bool $without) {
+        $GLOBALS['withoutImagick'] = $without;
+        $turned = "Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        $kept = ($this->draw)(($this->with)(($this->jpeg)(3000, 1500), "\xFF\xE1".pack('n', strlen($turned) + 2).$turned));
+        expect([imagesx($kept), imagesy($kept)])->toBe([1200, 2400])->and(imagecolorat($kept, 1100, 100) >> 16)->toBeGreaterThan(200)->and(imagecolorat($kept, 100, 100) >> 16)->toBeLessThan(50);
+    })->with([false, true]);
+
+    it('has one size, whoever reads it', function (bool $without) {
+        $GLOBALS['withoutImagick'] = $without;
+        $jpeg = ($this->jpeg)(64, 48);
+        $at = (int) strpos($jpeg, "\xFF\xC0");
+        $webp = function (int $width, int $height): string {
+            ob_start();
+            imagewebp(imagecreatetruecolor(64, 48));
+            $parts = 'VP8X'.pack('V', 10)."\0\0\0\0".substr(pack('V', $width - 1), 0, 3).substr(pack('V', $height - 1), 0, 3).substr((string) ob_get_clean(), 12);
+
+            return 'RIFF'.pack('V', 4 + strlen($parts)).'WEBP'.$parts;
+        };
+        expect(imagesx(($this->draw)($jpeg)))->toBe(64)->and(imagesx(($this->draw)($webp(64, 48))))->toBe(64);
+        foreach ([($this->with)($jpeg, "\xFF\x01"), ($this->with)($jpeg, "\xFF\xFE\0\4ab\0\0"), ($this->with)($jpeg, "\xFF\xE1\0\0"), substr($jpeg, 0, $at), $webp(65, 48)] as $bytes) {
+            expect(fn () => ProofFiles::read(($this->file)('proof', $bytes)))->toThrow(ValidationException::class, 'can\'t be read');
+        }
+    })->with([false, true]);
+
+    it('has sixteen million points at most', function (bool $without) {
+        $GLOBALS['withoutImagick'] = $without;
+        expect(imagesx(($this->draw)(wide(4000, 4000))))->toBe(2400);
+    })->with([false, true]);
+
+    it('is read without the parts of a PNG that draw nothing', function (bool $without) {
+        $GLOBALS['withoutImagick'] = $without;
+        $png = wide(16, 16);
+        $text = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $long = substr($png, 0, 33).$text('zTXt', "c\0\0".gzcompress('hidden')).$text('iCCP', 'nothing').$text('tEXt', "a\0b").$text('ABCD', 'what no reader knows').substr($png, 33);
+        expect((new ReflectionMethod(ProofFiles::class, 'bare'))->invoke(null, "{$long}after"))->toBe($png)->and(imagesx(($this->draw)($long)))->toBe(16);
+    })->with([false, true]);
+
+    it('leaves Imagick with the limits it had, also after one that fails', function () {
+        $limits = fn (): array => array_map(Imagick::getResourceLimit(...), [Imagick::RESOURCETYPE_MEMORY, Imagick::RESOURCETYPE_MAP, Imagick::RESOURCETYPE_DISK]);
+        $before = $limits();
+        $set = fn (array $to): array => array_map(Imagick::setResourceLimit(...), [Imagick::RESOURCETYPE_MEMORY, Imagick::RESOURCETYPE_MAP, Imagick::RESOURCETYPE_DISK], $to);
+        $set([600_000_000, 700_000_000, 800_000_000]);
+        $had = $limits();
+        $during = null;
+        (new ReflectionMethod(ProofFiles::class, 'limited'))->invoke(null, function () use ($limits, &$during): string {
+            $during = $limits();
+
+            return '';
+        });
+        expect($during[0])->toBeLessThanOrEqual(512 * 1024 * 1024)->and($during[1])->toBeLessThanOrEqual(512 * 1024 * 1024)->and($during[2])->toEqual(0)->and($limits())->toBe($had);
+        ($this->draw)(wide(3000, 16));
+        expect(fn () => ProofFiles::read(($this->file)('proof', substr(wide(300, 300), 0, 60))))->toThrow(ValidationException::class)->and($limits())->toBe($had);
+        $set($before);
+    })->skip(! \extension_loaded('imagick'), 'Without Imagick there are no limits of it.');
+});
+
+it('reads no file that has nowhere to go, and ten in an hour', function () {
+    $payment = payment($this->ana, proof: picture());
+    // Not even whether it is one.
+    expect(fn () => Transfers::submit($payment->invoice, 'nothing'))->toThrow(ValidationException::class, 'not possible now');
+    $payment = payment($ben = user('Ben'));
+    foreach (range(1, 10) as $_) {
+        expect(fn () => Transfers::submit($payment->invoice, 'nothing'))->toThrow(ValidationException::class, 'Choose a file first.');
+    }
+    expect(fn () => Transfers::submit($payment->invoice, picture()))->toThrow(ValidationException::class, 'You sent many files just now.');
+    $this->travel(61)->minutes();
+    Transfers::submit($payment->invoice, picture());
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Review);
 });
 
 it('takes one at a time, and five in all', function () {
@@ -229,3 +320,7 @@ it('says which file it is by its own name, and lets a browser run nothing of it'
     $response->sendContent();
     expect(ob_get_clean())->toBe(Storage::disk('local')->get($payment->proof_path));
 })->with([['pdf', 'application/pdf', 'attachment; filename=INV-2027-0001.pdf'], ['picture', 'image/jpeg', 'inline; filename=INV-2027-0001.jpg']]);
+
+it('is said to whoever makes a new invoice that the proof of money already sent belongs with the old one', function (string $page, int $times) {
+    expect(substr_count((string) file_get_contents(__DIR__."/../../resources/js/pages/{$page}.tsx"), $page === 'Plan' ? ' replaced,' : 'ask them to send the proof there'))->toBe($times);
+})->with(['to buy, and for the next period' => ['Plan', 2], 'by staff' => ['Customers/Invoices', 1]]);

@@ -98,6 +98,9 @@ final class Renewals
             }
             $invoice = null;
             if (self::unbilled()->whereKey($plan->id)->lockForUpdate()->exists()) {
+                if (Invoices::areMany($id)) {
+                    return; // They keep changing what comes next. In an hour it is there.
+                }
                 $last = Invoice::query()->where('user_id', $id)->latest('id')->lockForUpdate()->first()?->customer;
                 $invoice = Invoices::issue($id, $plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval, array_diff_key($last ?? [], ['email' => 1]), renews: $plan);
                 Transfers::begin($invoice);

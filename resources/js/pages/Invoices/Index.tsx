@@ -1,10 +1,10 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Card, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
-import { columns, type Invoice } from '../../invoices';
+import { columns, Whose, type Customer, type Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
 
-interface Row extends Invoice { customer: { id: number; name: string } }
+interface Row extends Invoice { customer: Customer }
 
 interface Props {
     query: { search: string; status: string | null };
@@ -41,9 +41,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
                         label: t('Number'), cell: (row) => (
                             <>
                                 <Link href={adminUrl(`saas/invoices/${row.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link>
-                                <div className="saas:text-xs saas:text-muted-foreground">
-                                    {may.customers ? <Link href={adminUrl(`saas/customers/${row.customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{row.customer.name}</Link> : row.customer.name}
-                                </div>
+                                <div className="saas:text-xs saas:whitespace-normal saas:text-muted-foreground"><Whose customer={row.customer} link={may.customers} /></div>
                             </>
                         ),
                     },

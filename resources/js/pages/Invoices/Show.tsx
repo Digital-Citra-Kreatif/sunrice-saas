@@ -1,16 +1,16 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Confirm } from '../../confirm';
 import { day, Reason } from '../../form';
-import { Attempts, Facts, forWhat, InvoiceState, PrintButton, type Attempt, type Invoice } from '../../invoices';
+import { Attempts, Facts, forWhat, InvoiceState, PrintButton, Whose, type Attempt, type Customer, type Invoice } from '../../invoices';
 import { money } from '../../state';
 
 interface Props {
     /** `credited`: how much of it was taken off a later invoice. */
     invoice: Invoice & { start: string | null; end: string | null; renews: boolean; credit: number; credited: number; paid: string | null; voided: string | null };
-    customer: { id: number; name: string };
+    customer: Customer;
     payments: Attempt[];
     may: { customers: boolean; payments: boolean; void: boolean };
 }
@@ -34,7 +34,7 @@ export default function InvoicesShow({ invoice, customer, payments, may }: Props
                         <Facts facts={[
                             [t('State'), <InvoiceState status={invoice.status} />],
                             [t('Total'), money(invoice.total, invoice.currency)],
-                            [t('Customer'), may.customers ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name],
+                            [t('Customer'), <Whose customer={customer} link={may.customers} />],
                             [t('Date'), day(invoice.issued)],
                             ...line(invoice.status === 'open', t('To be paid by'), day(invoice.due)),
                             ...line(invoice.paid, t('Paid on'), day(invoice.paid ?? '')),

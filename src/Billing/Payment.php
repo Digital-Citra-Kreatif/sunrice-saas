@@ -77,7 +77,29 @@ final class Payment extends Model
     public function scopeWaiting(Builder $query, mixed $user = null): Builder
     {
         return $query->where('status', PaymentStatus::Review)
-            ->when($user !== null, fn (Builder $theirs) => $theirs->whereIn('invoice_id', Invoice::query()->where('user_id', $user)->select('id')));
+            ->when($user !== null, fn (Builder $theirs) => $theirs->of($user));
+    }
+
+    /**
+     * Those that a person looked at, and that were not what they said. One of
+     * which the money went back isn't.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeRejected(Builder $query): Builder
+    {
+        return $query->where('status', PaymentStatus::Failed)->whereNotNull('reviewed_at');
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @param  mixed  $user  their key
+     * @return Builder<self>
+     */
+    public function scopeOf(Builder $query, mixed $user): Builder
+    {
+        return $query->whereIn('invoice_id', Invoice::query()->where('user_id', $user)->select('id'));
     }
 
     protected static function booted(): void

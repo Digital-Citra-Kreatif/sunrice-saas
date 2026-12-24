@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Staff;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
 
@@ -23,6 +26,23 @@ final class Words
         $email = is_string($email) ? $email : '';
 
         return ['id' => is_int($key = $user?->getKey()) ? $key : 0, 'name' => is_string($name) && trim($name) !== '' ? $name : ($email === '' ? '?' : $email), 'email' => $email];
+    }
+
+    /**
+     * Who has these invoices, for a list of them: the name of their account, and the name on the invoice when it is another one.
+     *
+     * @param  Collection<int, covariant Invoice>  $invoices
+     * @return array<int, array{id: int, name: string, on: string|null}> by the id of the invoice
+     */
+    public static function customers(Collection $invoices): array
+    {
+        $people = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($invoices->pluck('user_id')->unique()->all())->get()->getDictionary();
+
+        return $invoices->mapWithKeys(function (Invoice $invoice) use ($people): array {
+            $name = self::person($people[$invoice->user_id] ?? null)['name'];
+
+            return [$invoice->id => ['id' => $invoice->user_id, 'name' => $name, 'on' => $invoice->customer['name'] === $name ? null : $invoice->customer['name']]];
+        })->all();
     }
 
     /** For whoever may not see their address: that stands in for a name they don't have. */

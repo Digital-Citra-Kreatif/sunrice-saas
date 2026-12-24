@@ -21,6 +21,8 @@ return new class extends Migration
 
         // Last: while it isn't there, the package goes on without any of this.
         Schema::table('saas_subscriptions', function (Blueprint $table): void {
+            $table->unsignedSmallInteger('grace_days')->default(0); // of grace that nobody paid for: not those that came from our side
+            $table->dateTime('graced_until')->nullable(); // when they had the last of them
             $table->dateTime('paid_until')->nullable(); // the end that was paid for, whatever staff made of ends_at
             $table->foreignId('next_invoice_id')->nullable()->constrained('saas_invoices')->restrictOnDelete(); // paid early, for the next period
         });
@@ -30,7 +32,7 @@ return new class extends Migration
     {
         Schema::table('saas_subscriptions', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('next_invoice_id');
-            $table->dropColumn('paid_until');
+            $table->dropColumn(['grace_days', 'graced_until', 'paid_until']);
         });
         Schema::table('saas_invoices', function (Blueprint $table): void {
             $table->dropColumn(['renews', 'credit', 'worth', 'credited', 'credits', 'reminded']);
