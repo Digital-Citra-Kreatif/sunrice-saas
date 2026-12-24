@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-25)
 
 - **Midtrans.** With a server key in `.env`, customers can pay an invoice on a page of Midtrans, and their plan starts by itself.
   Midtrans is asked about every message it sends, and only that answer counts. Money for another amount, or for an invoice that is no
