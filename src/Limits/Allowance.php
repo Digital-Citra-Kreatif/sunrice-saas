@@ -11,6 +11,7 @@ use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -44,15 +45,27 @@ final readonly class Allowance
             return 0;
         }
 
-        return $this->value($key, fn (): ?int => self::free($key));
+        return $this->value($key);
     }
 
-    /** @internal how many someone may have who has nothing of their own */
+    /** @internal what they may have when staff decided nothing for them: by their plan, else as everyone */
+    public function withoutOverride(string $key): ?int
+    {
+        $plan = Subscription::query()->running()->where('user_id', $this->owner)
+            ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->first()->includes ?? [];
+
+        return array_key_exists($key, $plan) ? self::whole($plan[$key]) : self::free($key);
+    }
+
+    /** @internal what everyone may have without a plan: how many, or 0 and 1 for a feature */
     public static function free(string $key): ?int
     {
-        $limits = app(AccessSettings::class)->freeLimits;
+        $settings = app(AccessSettings::class);
+        if (isset(Saas::features()[$key])) {
+            return (int) in_array($key, $settings->freeFeatures, true);
+        }
 
-        return self::whole(array_key_exists($key, $limits) ? $limits[$key] : 1);
+        return self::whole(array_key_exists($key, $settings->freeLimits) ? $settings->freeLimits[$key] : 1);
     }
 
     /** How many they have in all the workspaces they own: active or not, but not in the trash. */
@@ -88,7 +101,7 @@ final readonly class Allowance
             return false;
         }
 
-        return $this->value($feature, fn (AccessSettings $settings): int => (int) in_array($feature, $settings->freeFeatures, true)) === 1;
+        return $this->value($feature) === 1;
     }
 
     /**
@@ -162,23 +175,18 @@ final readonly class Allowance
         return __(Saas::entities()[$key]->label ?? 'Workspaces');
     }
 
-    /**
-     * The first that answers: the override, the plan, the free default.
-     *
-     * @param  callable(AccessSettings): mixed  $default
-     */
-    private function value(string $key, callable $default): ?int
+    /** The first that answers: the override, the plan, the free default. */
+    private function value(string $key): ?int
     {
         $override = DB::table('saas_overrides')->where('user_id', $this->owner)->where('key', $key)
             ->where(fn (Query $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->when($this->locked, fn (Query $query) => $query->lockForUpdate())->first(['value']);
 
-        // The snapshot of the subscription answers here, once there are plans (phase 2).
-        return self::whole($override === null ? $default(app(AccessSettings::class)) : $override->value);
+        return $override === null ? $this->withoutOverride($key) : self::whole($override->value);
     }
 
-    /** Whatever can't be read as a limit is none at all, never unlimited. */
-    private static function whole(mixed $value): ?int
+    /** @internal whatever can't be read as a limit is none at all, never unlimited */
+    public static function whole(mixed $value): ?int
     {
         return $value === null ? null : max(0, (int) filter_var($value, FILTER_VALIDATE_INT));
     }

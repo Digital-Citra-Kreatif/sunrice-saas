@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Saas\Limits\AccessSettings;
+use Sunrice\Saas\Plans\Interval;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Plans\Subscriptions;
+use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Staff\AccessForm;
 use Sunrice\Saas\Tests\Concurrency\ConcurrencyTestCase;
 use Sunrice\Saas\Tests\MultiTenantTestCase;
@@ -24,6 +29,7 @@ pest()->extend(TestCase::class)->in('Feature');
 // Who may do what, whatever the limits: tests/Limits is about those.
 pest()->extend(MultiTenantTestCase::class)->beforeEach(fn () => settings(['freeLimits' => ['workspaces' => null, 'sites' => null]]))->in('Workspaces');
 pest()->extend(MultiTenantTestCase::class)->in('Limits');
+pest()->extend(MultiTenantTestCase::class)->in('Plans');
 pest()->extend(MultiTenantTestCase::class)->in('Staff');
 pest()->extend(MultiTenantTestCase::class)->in('Customer');
 pest()->extend(ConcurrencyTestCase::class)->in('Concurrency');
@@ -75,6 +81,21 @@ function settings(array $values): void
 function override(User $user, string $key, mixed $value, ?DateTimeInterface $until = null): void
 {
     DB::table('saas_overrides')->updateOrInsert(['user_id' => $user->id, 'key' => $key], ['value' => $value, 'expires_at' => $until, 'reason' => 'A test']);
+}
+
+/** A plan to sell, with these limits and features by key. */
+function product(array $includes = [], array $attributes = []): Product
+{
+    return Product::query()->forceCreate(['name' => 'Studio', 'includes' => $includes, ...$attributes]);
+}
+
+/** Gives somebody a plan with these limits and features, from now. */
+function plan(User $user, array $includes, SubscriptionStatus $status = SubscriptionStatus::Active): Subscription
+{
+    $plan = Subscriptions::start($user->id, product($includes), Interval::Month);
+    $plan->forceFill(['status' => $status])->save();
+
+    return $plan;
 }
 
 /** Someone who can open the panel, with these permissions and no others. */

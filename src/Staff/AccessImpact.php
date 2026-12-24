@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Staff;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Override;
+use Sunrice\Saas\Plans\Subscription;
 
 /**
  * How many people a change of the Access settings takes something from.
@@ -21,6 +21,9 @@ use Sunrice\Saas\Limits\Override;
  */
 final class AccessImpact
 {
+    /** What an owner may have, as Allowance says it for one: the override, the plan, the default to bind. MySQL gives the null of JSON as a text. */
+    private const MAY = 'case when max(own.user_id) is not null then max(own.value) when max(plan.user_id) is not null then max(cast(nullif(plan.value, \'null\') as signed)) else ? end';
+
     /** @return array<string, int> by key, only where there are */
     public static function of(AccessSettings $now, AccessSettings $new): array
     {
@@ -54,7 +57,7 @@ final class AccessImpact
         return $limits;
     }
 
-    /** People with more in use than this, or than what they have of their own. Null is unlimited in both: nothing is more. */
+    /** People with more in use than they may have, when this is the default. Null is unlimited: nothing is more. */
     private static function over(string $key, ?int $limit): int
     {
         $inUse = $key === 'workspaces'
@@ -62,30 +65,29 @@ final class AccessImpact
             : DB::query()->fromSub(Saas::entities()[$key]->outOfTrash()->whereNull('inactive_reason')->select('workspace_id')->toBase(), 'used')
                 ->join('saas_workspaces', 'saas_workspaces.id', '=', 'used.workspace_id');
 
-        return DB::query()->fromSub($inUse
-            ->leftJoinSub(Override::query()->current()->where('key', $key)->select('user_id', 'value')->toBase(), 'own', 'own.user_id', '=', 'saas_workspaces.owner_id')
-            ->select('saas_workspaces.owner_id')->groupBy('saas_workspaces.owner_id')
-            ->havingRaw('count(*) > case when max(own.user_id) is null then ? else max(own.value) end', [$limit]), 'people')->count();
+        return self::owners($inUse, $key)->havingRaw('count(*) > '.self::MAY, [$limit])->getCountForPagination();
     }
 
     /** Owners who have a feature now and lose it. */
     private static function without(string $key, string $now, string $new): int
     {
-        $owners = DB::table('saas_workspaces')->distinct();
+        if ($now === 'off' || $now === $new || $new === 'everyone') {
+            return 0;
+        }
+        $owners = self::owners(DB::table('saas_workspaces'), $key);
 
-        return match (true) {
-            $now === 'off' || $now === $new || $new === 'everyone' => 0,
-            // Whoever was given it loses it too, whoever was refused it had nothing.
-            $new === 'off' => ($now === 'everyone' ? self::withOwn($owners->clone(), $key, false)->count('owner_id') : 0) + self::withOwn($owners, $key, true, 1)->count('owner_id'),
-            default => self::withOwn($owners, $key, false)->count('owner_id'),
-        };
+        return ($new === 'off'
+            ? $owners->havingRaw(self::MAY.' = 1', [(int) ($now === 'everyone')]) // Whoever was given it loses it too, whoever was refused it had nothing.
+            : $owners->havingRaw('max(own.user_id) is null and max(plan.user_id) is null'))->getCountForPagination();
     }
 
-    /** Only those with, or without, an override that counts now. */
-    private static function withOwn(Query $query, string $key, bool $has, ?int $value = null): Query
+    /** One row for each owner, with what staff and their plan say about this key. */
+    private static function owners(Query $workspaces, string $key): Query
     {
-        $own = Override::query()->current()->where('key', $key)->when($value !== null, fn (Builder $overrides) => $overrides->where('value', $value));
+        $includes = "includes->{$key}";
 
-        return $query->whereIn('saas_workspaces.owner_id', $own->select('user_id'), not: ! $has);
+        return $workspaces->select('saas_workspaces.owner_id')->groupBy('saas_workspaces.owner_id')
+            ->leftJoinSub(Override::query()->current()->where('key', $key)->select('user_id', 'value')->toBase(), 'own', 'own.user_id', '=', 'saas_workspaces.owner_id')
+            ->leftJoinSub(Subscription::query()->running()->whereJsonContainsKey($includes)->select('user_id', $includes.' as value')->toBase(), 'plan', 'plan.user_id', '=', 'saas_workspaces.owner_id');
     }
 }

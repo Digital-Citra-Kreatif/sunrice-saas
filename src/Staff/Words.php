@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Staff;
 
-use Carbon\CarbonInterface;
-use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\InactiveReason;
@@ -63,19 +61,5 @@ final class Words
             InactiveReason::Choice => __('Switched off by the customer'),
             InactiveReason::Staff => __('Switched off by staff'),
         };
-    }
-
-    /** A moment of the database as a day where the staff are: 2027-01-31. */
-    public static function day(CarbonInterface $moment): string
-    {
-        return $moment->toImmutable()->setTimezone(self::zone())->toDateString();
-    }
-
-    /** Sunrice Admin's own time zone, else the app's. */
-    public static function zone(): DateTimeZone
-    {
-        $zone = config('sunrice-admin.timezone');
-
-        return is_string($zone) && $zone !== '' ? new DateTimeZone($zone) : now()->getTimezone();
     }
 }

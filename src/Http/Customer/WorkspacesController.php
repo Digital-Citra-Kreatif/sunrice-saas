@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\Contents;
 use Sunrice\Saas\Customer\Reach;
 use Sunrice\Saas\Customer\State;
@@ -87,11 +88,11 @@ final class WorkspacesController
             ])->all(), 'people'),
             'invitations' => ! $contacts ? null : Listing::of($found->members()->whereNull('user_id')->with('inviter')->getQuery()->orderByDesc('id'), fn (Collection $page): array => $page->map(fn (Member $member): array => [
                 'id' => $member->id, 'email' => $member->email, 'role' => $member->role->value, 'by' => Words::person($member->inviter)['name'],
-                'until' => Words::day($until = $member->created_at?->addDays(Workspaces::INVITATION_DAYS) ?? now()), 'expired' => $until->isPast() || $member->inviter === null,
+                'until' => Calendar::day($until = $member->created_at?->addDays(Workspaces::INVITATION_DAYS) ?? now()), 'expired' => $until->isPast() || $member->inviter === null,
                 'remove' => $may($member->role === Role::Member ? Ability::RemoveMember : Ability::RemoveAdmin),
             ])->all(), 'invitations'),
             'invited' => $invited->where('invited_by', Access::id($user))->pluck('email')->all(),
-            'offer' => ! $mine ? null : ['by' => self::name($found->owner, $contacts), 'contents' => Contents::of($found), 'until' => Words::day($offer->offered_at?->addDays(Workspaces::OFFER_DAYS) ?? now())],
+            'offer' => ! $mine ? null : ['by' => self::name($found->owner, $contacts), 'contents' => Contents::of($found), 'until' => Calendar::day($offer->offered_at?->addDays(Workspaces::OFFER_DAYS) ?? now())],
             'things' => Things::of($user, $found->id),
             'may' => [
                 'rename' => $may(Ability::Rename),

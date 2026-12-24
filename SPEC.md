@@ -374,38 +374,40 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 | Column | Notes |
 |---|---|
 | `name`, `description`, `sort` | |
-| `monthly_price`, `yearly_price` | null = not offered |
+| `currency` | from the config when it is made, and kept: another currency there later does not change what a price means |
+| `monthly_price`, `yearly_price` | whole, null = not offered |
 | `trial_days` | 0 = no trial |
-| `limits`, `features` | JSON by key. A missing key means the free default |
+| `includes` | JSON: limits and features by key, as in `saas_overrides`. null = unlimited, features are 0 or 1. A missing key means the free default |
 | `active` | false = no longer sold. Existing customers keep it |
 
 A product that was ever used cannot be deleted, only made inactive.
 
-**`saas_subscriptions`**: one row per user
+**`saas_subscriptions`**: one row per user, also when it is over
 
 | Column | Notes |
 |---|---|
 | `user_id` | unique, FK restrict |
-| `product_id`, `interval` | `month` or `year` |
+| `product_id`, `interval` | FK restrict. `month` or `year` |
 | `status` | `trialing`, `active`, `grace`, `ended`. Index (`status`, `ends_at`) |
-| `limits`, `features` | **snapshot** of the product, taken when a period starts |
-| `starts_at`, `ends_at` | `ends_at` null = never ends (staff only) |
+| `includes` | **snapshot** of the product, taken when a period starts. Whatever is not a whole number becomes 0 in it |
+| `starts_at`, `ends_at` | `starts_at` is the start of the first of the periods that follow each other: months are counted from that day. `ends_at` null = never ends (staff only) |
 | `grace_ends_at`, `cancelled_at`, `trialed_at` | `trialed_at` stops a second trial |
-| `next_product_id`, `next_interval` | a downgrade waiting for the period to end |
-| `invoice_id` | the paid invoice behind this period. null = given by hand |
-| `reminded_at` | the last reminder |
+| `next_product_id`, `next_interval` | a downgrade waiting for the period to end. FK restrict |
 | `paused_at` | set by `saas:off`. Tells `saas:on` how far to move the dates |
+| `invoice_id`, `reminded_at` | with phase 3: the paid invoice behind this period (null = given by hand), and the last reminder |
+
+The dates of a subscription are in UTC whatever the time zone of the app, so changing that moves nobody's end.
 
 **`saas_invoices`**
 
 | Column | Notes |
 |---|---|
-| `number` | unique, for example `INV/2026/000123` |
+| `number` | unique, as it was issued, for example `INV/2026/0001` (section 6.5) |
 | `user_id` | FK restrict |
 | `status` | `open`, `paid`, `void`. Index (`user_id`, `status`), (`status`, `due_at`) |
 | `product_id`, `interval` | what paying it starts |
 | `period_start`, `period_end` | null until paid, when the period starts at payment |
-| `product`, `customer`, `seller`, `lines` | JSON **snapshots**: name, limits and features; billing name, address and tax number; the same for the seller; and each line |
+| `product`, `customer`, `seller`, `lines` | JSON **snapshots**: name and what it includes; billing name, address and tax number; the same for the seller; and each line |
 | `currency`, `subtotal`, `tax_rate`, `tax`, `total` | **snapshot** |
 | `issued_at`, `due_at`, `paid_at`, `voided_at` | |
 
@@ -424,7 +426,7 @@ An issued invoice is never edited. To correct one, void it and issue another.
 | `reviewed_by`, `reviewed_at`, `note` | the note is for staff. A rejection has its own text for the customer in `details` |
 | `expires_at`, `paid_at` | |
 
-**`saas_sequences`**: `key` (primary), `value`. The invoice counter, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`).
+**`saas_sequences`**: `key` (primary), `value`, `year`. The invoice counter and the year it is counting in, increased inside the transaction that creates the invoice, so numbers have no gaps. Commerce does the same (`commerce:src/Support/Sequences.php`).
 
 **The app's entity table** gains `workspace_id` (nullable, FK restrict) and `inactive_reason`, with an index on both. The app adds them in its own migration. Why the first may be empty: section 2.3.
 
@@ -486,6 +488,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 - The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
 - Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused, also for what goes into the trash.
+- A plan that starts, changes or ends takes the same locks: the person, their workspaces, the subscription. Then what is in use is made to fit.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
 - **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
 - **What is refused is announced to nobody.** `created`, `updated`, `restored` and `saved` are not sent. Listeners that run before a write (`saving`, `creating`, `updating`, `restoring`) hear of it, as before, and what they put off until after the commit can still run. So those must not tell the outside world. The model can be saved again once there is room.
@@ -539,7 +542,7 @@ There is no "suspended" status. To stop an abuser, staff lock the account or dea
 
 ### 6.3 One "invoice paid" step
 
-Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts or extends the subscription, copies the product snapshot, brings back what fits, and announces `InvoicePaid` after commit. Running it twice changes nothing.
+Manual approval and gateways both call `SettlePayment`. Under the locks of section 5.3 it marks the payment and invoice paid, starts the subscription or its next period, and with it copies the product snapshot (paid early: section 6.4), brings back what fits, and announces `InvoicePaid` after commit. Running it twice changes nothing.
 
 ### 6.4 Rules
 
@@ -548,7 +551,7 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
 | **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price |
 | **Reminders** | To the owner: on issue, before the end (setting, 1 day), when grace starts, 1 day before grace ends. A late scheduler sends one, not all |
-| **Paid early or on time** | The new period starts at the old `ends_at` |
+| **Paid early or on time** | The new period starts at the old `ends_at`, and what the product includes is copied then, not when it is paid |
 | **Paid during grace** | Same: no free days, no lost days. If that period has already passed, it starts at payment |
 | **Paid after the end** | The period starts at payment |
 | **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
@@ -565,12 +568,27 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Two payments for one invoice** | The first settles. The second goes to `review` for refund |
 | **Missed webhook** | The tick asks the gateway about pending payments, then stops after they expire |
 | **Refund** | Staff refund in the bank or Midtrans dashboard and record it with a reason. The subscription does not change by itself: the form asks whether to end it |
-| **Tax** | One rate in settings, default 0, added or included. Snapshotted. No e-Faktur |
-| **Numbering** | Prefix, year, counter. The year follows the business time zone and restarts the counter. Void invoices keep their number |
+| **Tax** | 0% until staff set a rate on the Billing page, added or included. A change is for new invoices only: each has its own copy. No e-Faktur |
+| **Numbering** | Staff set the format (section 6.5). Void invoices keep their number |
 | **Currency** | One per app, IDR first, in config. Stored on every invoice |
-| **Time zones** | Stored in UTC. Periods end at 23:59:59 in the business time zone. One month after 31 January is the last day of February |
+| **Time zones** | Stored in UTC. Periods end at 23:59:59 in the business time zone. One month after 31 January is the last day of February, and the month after that ends on 31 March again |
 
 `saas:tick` runs every five minutes without overlap. Each step finds its own work and is safe to repeat: end periods and grace, issue invoices, remind, void old invoices, check pending gateway payments, expire overrides.
+
+### 6.5 The number of an invoice
+
+Staff set the format on the Billing page. The default is `INV/{year}/{number}`, which gives `INV/2026/0001`.
+
+| Placeholder | Becomes |
+|---|---|
+| `{number}` | The counter, with zeros in front up to the number of digits staff choose (4). It gets longer when it has to |
+| `{year}` | The year it is issued in, four digits, in the business time zone |
+| `{month}` | The month, two digits |
+
+- The page lists the placeholders and shows the next number as staff type.
+- Staff choose whether counting starts again **each year** (the default) or **never**. The choice counts from the next new year: the counter goes on until then, and also when the format changes.
+- **A format that could give the same number twice is refused**: one without `{number}`, one without `{year}` when counting starts again each year, and one that would come to a number that was issued before. The unique column is the last guard.
+- An issued invoice keeps the number it has, whatever is changed later.
 
 ## 7. Inactive
 
@@ -853,7 +871,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 |---|---|
 | Member only | Membership goes. What they made stays |
 | Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant only that is left, since the package may do nothing there: a user who still owns workspaces from before is refused with a database error |
-| Has invoices | Cannot be deleted. They can be anonymized |
+| Has or had a subscription, or has invoices | Cannot be deleted, and staff read why. The account can be locked or anonymized |
 | Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, invitations and proofs go, invoices keep their snapshot |
 
 ## 9. Changes by staff
@@ -921,8 +939,9 @@ Routes stay registered, and a switched-off action answers 404, so cached routes 
 | Renewal invoice, days before the end | 7 | From the next run. Issued invoices stay |
 | Reminder, days before the end | 1 | From the next run |
 | Bank accounts and instructions | none | New payments. Started ones keep the account they showed |
-| Tax rate, added or included | 0, added | New invoices |
-| Seller name, address, tax number, email, invoice prefix | none | New invoices. Billing cannot be turned on without them |
+| Tax rate, added or included | 0%, added | New invoices |
+| Invoice number: format, digits, whether counting starts again each year | `INV/{year}/{number}`, 4, each year | New invoices |
+| Seller name, address, tax number, email | none | New invoices. Billing cannot be turned on without them |
 
 Trial length belongs to each product.
 
@@ -945,7 +964,7 @@ Trial length belongs to each product.
 |---|---|
 | **Access** page (`saas.settings.access`): entity types, features, free limits and features. Creating workspaces, inviting and transfer | The mode, `SUNRICE_MULTI_TENANT` |
 | **Plans** page (`saas.settings.plans`): plans, trials, grace, renewal, reminder | Entity types, features and what members may do |
-| **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
+| **Billing** page (`saas.settings.billing`): billing, methods, bank, tax, invoice number, seller | Currency. The time zone is Admin's (`SUNRICE_TIMEZONE`) |
 | | Midtrans keys and sandbox, in `.env` |
 | | Proof disk and maximum size |
 | | Customer panel: path, brand, theme (provider) |
@@ -1007,7 +1026,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
 | Widgets | Payments to review, renewals due, in grace, held |
 
-**Customers** are everyone who owns a workspace, is in one or has an override, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
+**Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed.
 
 `saas.customers.*`, `saas.workspaces.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 
@@ -1085,6 +1104,6 @@ The only allowed differences are listed in the pull request. A release waits unt
 | 3 | Does a first payment by transfer give access before approval? | No. Only renewals keep access while a proof waits |
 | 4 | Do upgrades credit unused days? | Yes. Without it, customers wait for the end of the period to upgrade |
 | 5 | When multi-tenant is turned off, do paid days keep running? | No. They pause, and continue when it is turned on again. If it stays off, refunds are yours to decide: the command lists who paid |
-| 6 | Is tax charged, and must invoice numbers follow a set format? | Start at 0% with `INV/year/number`, and ask your accountant before phase 3 |
+| 6 | Is tax charged, and must invoice numbers follow a set format? | Tax is 0% until staff set it. The format of the number is a setting, by default `INV/{year}/{number}` (section 6.5) |
 
 Also decided: the customer panel's brand is set in code, and the Midtrans code is this package's own copy (section 11.1).

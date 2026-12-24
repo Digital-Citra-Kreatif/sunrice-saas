@@ -28,7 +28,7 @@ final class Readiness
     /** @return list<string> the tables, and the columns of entities, that `migrate` has yet to make */
     public static function missing(): array
     {
-        $missing = array_filter(['saas_workspaces', 'saas_members', 'saas_overrides'], fn (string $table): bool => ! Schema::hasTable($table));
+        $missing = array_filter(['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions'], fn (string $table): bool => ! Schema::hasTable($table));
         foreach (Saas::entities() as $entity) {
             $model = new $entity->model;
             $columns = $model->getConnection()->getSchemaBuilder()->getColumnListing($model->getTable());

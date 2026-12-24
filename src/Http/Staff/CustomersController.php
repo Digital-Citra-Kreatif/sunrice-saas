@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Limits\AccessSettings;
@@ -77,7 +78,7 @@ final class CustomersController
             'customer' => Words::person($user),
             'limits' => $this->limits($customer),
             'features' => $this->features($customer),
-            'suggested' => now(Words::zone())->addMonth()->toDateString(),
+            'suggested' => now(Calendar::zone())->addMonth()->toDateString(),
             // Their names are for who may see workspaces.
             'workspaces' => StaffPermission::ViewWorkspaces->isFor($staff) ? Listing::of($theirs->orderBy('name')->orderBy('id'), fn (Collection $page): array => $page->map(fn (Model $workspace): array => [
                 'id' => $workspace->getKey(), 'name' => $workspace->getAttribute('name'),
@@ -128,7 +129,7 @@ final class CustomersController
         $own = $this->own($customer);
 
         return array_map(fn (string $key): array => [
-            'key' => $key, 'label' => Words::key($key), 'limit' => $allowance->limit($key), 'free' => Allowance::free($key),
+            'key' => $key, 'label' => Words::key($key), 'limit' => $allowance->limit($key), 'free' => $allowance->withoutOverride($key),
             ...$usage[$key], 'own' => $own[$key] ?? null,
         ], ['workspaces', ...array_keys(Saas::entities())]);
     }
@@ -153,10 +154,10 @@ final class CustomersController
 
         return $overrides->mapWithKeys(fn (Override $own): array => [$own->key => [
             'value' => $own->value,
-            'until' => $own->expires_at === null ? null : Words::day($own->expires_at),
+            'until' => $own->expires_at === null ? null : Calendar::day($own->expires_at),
             'reason' => $own->reason,
             'by' => $own->created_by === null ? null : Words::person($people->find($own->created_by))['name'],
-            'on' => $own->updated_at === null ? null : Words::day($own->updated_at),
+            'on' => $own->updated_at === null ? null : Calendar::day($own->updated_at),
         ]])->all();
     }
 }
