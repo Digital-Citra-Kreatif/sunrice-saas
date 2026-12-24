@@ -187,7 +187,7 @@ describe('a trial', function () {
         expect(($this->now)())->toBe(['Studio', 'trialing', '2027-01-24', null, 3]);
         $line = Activity::query()->latest('id')->first();
         expect([$line->action, $line->subject_label, $line->user_name, $line->note()])->toBe(['changed the plan of', 'Olga', 'Olga', 'By the customer.'])
-            ->and($line->properties['values']['status'])->toBe(['from' => 'none', 'to' => 'trialing']);
+            ->and($line->properties['values']['status'])->toEqual(['from' => 'none', 'to' => 'trialing']);
         ($this->tick)('2027-01-24 23:59');
         expect(($this->now)()[1])->toBe('trialing');
         ($this->tick)('2027-01-25 00:00');
