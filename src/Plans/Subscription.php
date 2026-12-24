@@ -34,6 +34,8 @@ use Sunrice\Saas\Readiness;
  * @property CarbonImmutable|null $paused_at
  * @property CarbonImmutable|null $extended_at when they got days because an end was noticed late: once, until a new period
  * @property int|null $invoice_id what paid for this period, null for one that was given or is free
+ * @property int $grace_days how many days they had after an end that nobody paid for, but not those that came from our side
+ * @property CarbonImmutable|null $graced_until when they had the last of them
  * @property CarbonImmutable|null $paid_until the end that was paid for: staff can have given days after it, or taken some away
  * @property int|null $next_invoice_id what paid for the next period already
  * @property int|null $next_product_id what the next period is of, when that is something else
@@ -44,12 +46,18 @@ use Sunrice\Saas\Readiness;
  */
 final class Subscription extends Model
 {
+    /** For so many days after grace what they buy is shorter by the days they had. */
+    private const OWED = 30;
+
+    /** After so many rejected proofs another one holds nothing. */
+    private const REJECTED = 2;
+
     protected $table = 'saas_subscriptions';
 
     protected $casts = [
-        'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer', 'invoice_id' => 'integer', 'next_invoice_id' => 'integer',
+        'user_id' => 'integer', 'product_id' => 'integer', 'next_product_id' => 'integer', 'invoice_id' => 'integer', 'next_invoice_id' => 'integer', 'grace_days' => 'integer',
         'interval' => Interval::class, 'next_interval' => Interval::class, 'status' => SubscriptionStatus::class, 'includes' => 'array',
-        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class, 'paid_until' => Utc::class,
+        'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class, 'extended_at' => Utc::class, 'paid_until' => Utc::class, 'graced_until' => Utc::class,
     ];
 
     /**
@@ -99,7 +107,7 @@ final class Subscription extends Model
      * Those that are still where they were when their end had passed at that
      * moment. One that is paused has no end until its dates are moved, and
      * grace has none while a person looks at a payment: the customer has done
-     * their part.
+     * their part, unless two others were rejected since the period ended.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -111,15 +119,19 @@ final class Subscription extends Model
         return $query->whereNull('paused_at')->when(self::holds(), fn (Builder $query) => $query->whereNotIn('id', self::query()->held()->select('id')))->where(fn (Builder $any) => $any
             ->where(fn (Builder $period) => $period->whereIn('status', [SubscriptionStatus::Trialing, SubscriptionStatus::Active])->where('ends_at', '<', $at))
             ->orWhere(fn (Builder $grace) => $grace->where('status', SubscriptionStatus::Grace)->where('grace_ends_at', '<', $at)
-                ->when(Readiness::hasInvoices(), fn (Builder $grace) => $grace->whereNotExists(Invoice::query()->whereColumn('saas_invoices.user_id', 'saas_subscriptions.user_id')
-                    ->whereIn('id', Payment::query()->waiting()->select('invoice_id'))->toBase()))));
+                ->when(Readiness::hasInvoices(), function (Builder $grace): void {
+                    $theirs = Invoice::query()->whereColumn('saas_invoices.user_id', 'saas_subscriptions.user_id')->select('id');
+                    $rejected = Payment::query()->rejected()->whereColumn('reviewed_at', '>=', 'saas_subscriptions.ends_at')->whereIn('invoice_id', $theirs)
+                        ->select('status')->groupBy('status')->havingRaw('count(*) >= ?', [self::REJECTED])->toBase();
+                    $grace->where(fn (Builder $any) => $any->whereNotExists((clone $theirs)->whereIn('id', Payment::query()->waiting()->select('invoice_id'))->toBase())->orWhereExists($rejected));
+                })));
     }
 
     /** The same of this one, now. */
     public function isOver(): bool
     {
         return $this->paused_at === null && $this->end()?->isPast() === true && ! $this->isHeld()
-            && ! ($this->status === SubscriptionStatus::Grace && $this->isInReview());
+            && ! ($this->status === SubscriptionStatus::Grace && $this->isHeldByProof());
     }
 
     /**
@@ -159,6 +171,35 @@ final class Subscription extends Model
     public function isInReview(): bool
     {
         return Readiness::hasInvoices() && Payment::query()->waiting($this->user_id)->exists();
+    }
+
+    /** The same, and it counts: after two that were rejected since the end of the period another one holds nothing. */
+    public function isHeldByProof(): bool
+    {
+        return $this->isInReview() && ($this->ends_at === null
+            || Payment::query()->rejected()->of($this->user_id)->where('reviewed_at', '>=', $this->ends_at->utc())->count() < self::REJECTED);
+    }
+
+    /**
+     * Until when a proof of theirs held what was over: until now, or until
+     * the last of them was rejected. Null when that isn't why.
+     */
+    public function heldUntil(): ?CarbonImmutable
+    {
+        $end = $this->end();
+        if ($end === null || ! Readiness::hasInvoices()) {
+            return null;
+        }
+
+        return $this->isHeldByProof() ? now()->toImmutable() : Payment::query()->rejected()->of($this->user_id)->where('reviewed_at', '>=', $end->utc())->latest('reviewed_at')->first()?->reviewed_at;
+    }
+
+    /** How many days shorter a period is that they buy now, for the days of grace they had. None when that would be all of it. */
+    public function owes(Interval $interval): int
+    {
+        $isOwed = $this->graced_until !== null && Calendar::daysSince($this->graced_until) <= self::OWED;
+
+        return $isOwed && $this->grace_days < ($interval === Interval::Year ? 365 : 28) ? $this->grace_days : 0;
     }
 
     /** Until when they paid, with the period that they paid early. Null when there is none. */

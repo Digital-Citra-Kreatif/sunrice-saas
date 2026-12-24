@@ -10,6 +10,8 @@ import { money } from '../../state';
 interface Props {
     /** `start` and `end` are of the period, once it is paid. */
     invoice: Invoice & { start: string | null; end: string | null; renews: boolean; credit: number };
+    /** So many days of the new period they had already. */
+    shorter: number;
     /** Where the list is: an app can put it elsewhere. */
     list: string;
     /** The last attempt. */
@@ -23,7 +25,7 @@ interface Props {
     impersonating: boolean;
 }
 
-export default function MyInvoicesShow({ invoice, list, payment, history, takesProof, maxKilobytes, ask, impersonating }: Props) {
+export default function MyInvoicesShow({ invoice, shorter, list, payment, history, takesProof, maxKilobytes, ask, impersonating }: Props) {
     useBreadcrumbs([{ label: t('Invoices'), href: list }, { label: invoice.number }]);
     const url = `${list}/${invoice.id}`;
     const total = money(invoice.total, invoice.currency);
@@ -81,6 +83,7 @@ export default function MyInvoicesShow({ invoice, list, payment, history, takesP
                                 : <p className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment?.message}</p>}
                         </CardContent>
                     )}
+                    {shorter > 0 && <CardContent><p className="saas:text-sm">{t('The new period is :count days shorter, as you kept your plan for that long after the last one ended.', { count: shorter })}</p></CardContent>}
                     {takesProof && !impersonating && <Proof url={`${url}/proof`} maxKilobytes={maxKilobytes} />}
                     {invoice.status === 'open' && invoice.credit > 0 && <CardContent><p className="saas:text-sm saas:text-muted-foreground">{t(':credit came off for days you paid and would not use. If you pay later than the day of this invoice, the new period is shorter by the days you used until then.', { credit: money(invoice.credit, invoice.currency) })}</p></CardContent>}
                     {payment?.hasProof && <CardFooter><Button variant="outline" asChild><a href={`${url}/proof`} target="_blank" rel="noopener">{t('See the proof you sent')}</a></Button></CardFooter>}

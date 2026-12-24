@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Billing;
 
+use Closure;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Imagick;
+use ImagickException;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
+use Intervention\Image\Exceptions\DecoderException;
 use Intervention\Image\Exceptions\RuntimeException as ImageException;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\DriverInterface;
 use LogicException;
 use RuntimeException;
 use Sunrice\Admin\Support\FileStream;
@@ -31,8 +36,14 @@ final class ProofFiles
     /** By what the bytes say. */
     private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'jpg', 'image/webp' => 'jpg', 'application/pdf' => 'pdf'];
 
-    /** A small file can be a picture that needs more memory than there is. */
-    private const PIXELS = 25_000_000;
+    /** A small file can be a picture that needs more memory than there is. A photo of a phone has twelve million. */
+    private const PIXELS = 16_000_000;
+
+    /** Of a PNG, what draws it. The rest is texts and colours for other programs, and can be packed. */
+    private const DRAWS = ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND'];
+
+    /** What Imagick can take for one picture, in bytes. It is outside the limit of PHP. */
+    private const MEMORY = 512 * 1024 * 1024;
 
     /** One that loads in steps has about ten. Each is work for all of its points, and takes a few bytes. */
     private const SCANS = 50;
@@ -65,16 +76,109 @@ final class ProofFiles
         if ($type === 'image/webp' && substr($bytes, 12, 4) === 'VP8X' && (ord($bytes[20] ?? '') & 2) !== 0) {
             $refuse(__('This picture moves. Send a screenshot, or a PDF.'));
         }
-        [$width, $height] = @getimagesizefromstring($bytes) ?: [0, 0];
-        if ($width < 1 || $height < 1 || $width * $height > self::PIXELS || ($type === 'image/jpeg' && substr_count($bytes, "\xFF\xDA") > self::SCANS)) {
+        try {
+            return [self::drawn($bytes, $type), $kind];
+        } catch (ImageException|ImagickException) {
             $refuse(__('This picture can\'t be read, or it is too large. Send a screenshot, or a PDF.'));
         }
-        try {
-            $manager = new ImageManager(extension_loaded('imagick') ? new ImagickDriver : new GdDriver);
+    }
 
-            return [(string) $manager->read($bytes)->scaleDown(self::SIDE, self::SIDE)->toJpeg(85), $kind];
-        } catch (ImageException) {
-            $refuse(__('This picture can\'t be read, or it is too large. Send a screenshot, or a PDF.'));
+    /** A picture, drawn again and upright. How large it is, is known before any of it is unpacked. */
+    private static function drawn(string $bytes, string $type): string
+    {
+        $bytes = $type === 'image/png' ? self::bare($bytes) : $bytes;
+        $found = @getimagesizefromstring($bytes);
+        [$width, $height] = $said = $found === false ? [0, 0] : [$found[0], $found[1]];
+        // What draws it has to see the same picture, and not another one in the same file.
+        if ($width < 1 || $height < 1 || $width * $height > self::PIXELS || ($type === 'image/jpeg' && ($said !== self::frame($bytes) || substr_count($bytes, "\xFF\xDA") > self::SCANS))) {
+            throw new DecoderException('Not a picture that we read.');
+        }
+        if (! extension_loaded('imagick')) {
+            return self::draw(new GdDriver, $bytes);
+        }
+
+        return self::limited(function () use ($bytes, $said): string {
+            $seen = new Imagick;
+            $seen->pingImageBlob($bytes);
+            if ([$seen->getImageWidth(), $seen->getImageHeight()] !== $said) {
+                throw new DecoderException('Not a picture that we read.');
+            }
+
+            $picture = new Imagick; // One that has only looked at the size never reads more.
+            $picture->readImageBlob($bytes);
+            // Before anything makes a copy of it.
+            max($said) <= self::SIDE || $picture->scaleImage(self::SIDE, self::SIDE, true);
+
+            return self::draw(new ImagickDriver, $picture);
+        });
+    }
+
+    /** Turned after it is made small: that takes less memory. */
+    private static function draw(DriverInterface $driver, string|Imagick $picture): string
+    {
+        return (string) (new ImageManager($driver, autoOrientation: false))->read($picture)->scaleDown(self::SIDE, self::SIDE)->orient()->toJpeg(85, strip: true);
+    }
+
+    private static function bare(string $png): string
+    {
+        [$bare, $at] = [substr($png, 0, 8), 8];
+        do {
+            $type = substr($png, $at + 4, 4);
+            $length = 12 + self::number(substr($png, $at, 4));
+            $bare .= in_array($type, self::DRAWS, true) ? substr($png, $at, $length) : '';
+            $at += $length;
+        } while ($type !== 'IEND' && $at < strlen($png));
+
+        return $bare;
+    }
+
+    /**
+     * The size in the header that draws a JPEG. Nothing is skipped over to
+     * find one: what isn't as it should be on the way there is refused.
+     *
+     * @return array{int, int}
+     */
+    private static function frame(string $jpeg): array
+    {
+        $at = 2;
+        while (preg_match('/\G\xFF+([\xC0-\xCF\xDB-\xFE])(..)(?:.(..)(..))?/s', $jpeg, $part, 0, $at) === 1) {
+            [$marker, $length] = [ord($part[1]), self::number($part[2])];
+            if ($marker < 0xD0 && ! in_array($marker, [0xC4, 0xC8, 0xCC], true)) {
+                return [self::number($part[4] ?? ''), self::number($part[3] ?? '')];
+            }
+            if ($length < 2) {
+                break;
+            }
+            $at += strlen($part[0]) - (isset($part[3]) ? 7 : 2) + $length;
+        }
+
+        return [0, 0];
+    }
+
+    private static function number(string $bytes): int
+    {
+        return (int) hexdec(bin2hex($bytes));
+    }
+
+    /**
+     * With less than Imagick may take otherwise, and nothing on the disk. Put
+     * back afterwards: the same process answers others.
+     *
+     * @param  Closure(): string  $do
+     */
+    private static function limited(Closure $do): string
+    {
+        $was = [];
+        foreach ([Imagick::RESOURCETYPE_MEMORY => self::MEMORY, Imagick::RESOURCETYPE_MAP => self::MEMORY, Imagick::RESOURCETYPE_DISK => 0] as $what => $limit) {
+            $was[$what] = Imagick::getResourceLimit($what);
+            Imagick::setResourceLimit($what, min($was[$what], $limit));
+        }
+        try {
+            return $do();
+        } finally {
+            foreach ($was as $what => $limit) {
+                Imagick::setResourceLimit($what, $limit);
+            }
         }
     }
 

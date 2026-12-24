@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Billing;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Calendar;
@@ -24,6 +25,9 @@ use Sunrice\Saas\Staff\Words;
  */
 final class Invoices
 {
+    /** Each has a number, and they stay for good. */
+    private const PER_HOUR = 10;
+
     /**
      * For one period of this product. Another one that was open becomes void:
      * nobody has two to pay. Refused while a person looks at a payment of it.
@@ -73,6 +77,29 @@ final class Invoices
 
             return $invoice;
         }, 3);
+    }
+
+    /**
+     * Counts what makes an invoice, or lets saas:tick make one: each has a
+     * number, and they stay for good.
+     *
+     * @return bool whether this is still within what one person can do in an hour
+     */
+    public static function count(mixed $user): bool
+    {
+        RateLimiter::hit(self::key($user), 3600);
+
+        return ! self::areMany($user);
+    }
+
+    public static function areMany(mixed $user): bool
+    {
+        return RateLimiter::attempts(self::key($user)) > self::PER_HOUR;
+    }
+
+    private static function key(mixed $user): string
+    {
+        return 'saas-invoices:'.(is_scalar($user) ? $user : '');
     }
 
     /**

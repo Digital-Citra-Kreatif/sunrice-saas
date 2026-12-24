@@ -1,4 +1,4 @@
-import { t } from '@imajiner/admin-sdk';
+import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Badge, Button } from '@imajiner/admin-sdk/ui';
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
@@ -10,6 +10,13 @@ import { money } from './state';
 /** One line of a list (PHP: Billing\Paper). */
 export interface Invoice {
     id: number; number: string; status: string; plan: string; interval: string; total: number; currency: string; issued: string; due: string;
+}
+
+/** The name of the account, and `on` the invoice when that is another one (PHP: Staff\Words). */
+export interface Customer { id: number; name: string; on: string | null }
+
+export function Whose({ customer, link }: { customer: Customer; link: boolean }) {
+    return <>{link ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name}{customer.on && ` (${t('on the invoice: :name', { name: customer.on })})`}</>;
 }
 
 export function InvoiceState({ status }: { status: string }) {

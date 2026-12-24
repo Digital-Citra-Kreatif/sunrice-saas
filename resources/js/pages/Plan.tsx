@@ -12,6 +12,8 @@ interface Mine {
     name: string; interval: string; status: string; end: string | null; graceEnd: string | null;
     /** Its end has passed, and what follows starts within minutes. */
     over: boolean;
+    /** They keep it for as long as we look at their proof. */
+    held: boolean;
     /** What comes at the end: "never", "paid", "held", "same", "next", "grace" or "end". */
     then: string;
     /** Until when, with the period that they paid early. */
@@ -21,8 +23,8 @@ interface Mine {
 }
 interface Product {
     id: number; name: string; description: string | null; currency: string; trialDays: number;
-    /** `credit` comes off for days they paid and will not use. `total` is what there is to pay, with the tax that comes on top. */
-    prices: { interval: string; price: number; credit: number; total: number }[];
+    /** `credit` comes off for days they paid and will not use. `shorter`: so many days of the new period they had already. `total` is what there is to pay, with the tax that comes on top. */
+    prices: { interval: string; price: number; shorter: number; credit: number; total: number }[];
     includes: Included[];
     options: { what: What; interval: string }[];
 }
@@ -89,7 +91,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
                         {plan?.status === 'grace' && <Badge variant="warning">{t('Period over')}</Badge>}
                         {plan?.cancelled && <Badge variant="secondary">{t('Cancelled')}</Badge>}
                     </CardTitle>
-                    <CardDescription>{plan === null ? t('This is what you have without a plan.') : <Until plan={plan} waits={invoice?.waits === true} renews={renews} />}</CardDescription>
+                    <CardDescription>{plan === null ? t('This is what you have without a plan.') : <Until plan={plan} renews={renews} />}</CardDescription>
                 </CardHeader>
                 <CardContent className="saas:grid saas:gap-5">
                     <Includes items={has} />
@@ -120,8 +122,8 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
 }
 
 /** Until when they have it, and what that end means. */
-function Until({ plan, waits, renews }: { plan: Mine; waits: boolean; renews: boolean }) {
-    if (plan.status === 'grace' && waits) return t('Your period is over. You keep what you have while we look at your payment.');
+function Until({ plan, renews }: { plan: Mine; renews: boolean }) {
+    if (plan.status === 'grace' && plan.held) return t('Your period is over. You keep what you have while we look at your payment.');
     if (plan.then === 'held') return t('Paid until :day. You can\'t pay for the next period now, so you keep what you have after that day too. You get an invoice when you can.', { day: day(plan.end ?? '') });
     if (plan.over) return t('This period is over. What comes next starts within a few minutes.');
     if (plan.then === 'never') return t('It has no end date.');
@@ -221,6 +223,7 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
     const name = product?.name ?? plan?.name ?? '';
     const end = plan?.end ? day(plan.end) : '';
     const price = product?.prices.find((one) => one.interval === interval);
+    const replaced = open ? t('Invoice :number is no longer valid then. Did you transfer the money for it already? Then go back and send the proof of that one.', { number: open }) : '';
     const said = {
         trial: { title: t('Try :plan?', { plan: name }), action: t('Start the trial'), text: [t('You get it now, for :count days. It costs nothing and stops by itself.', { count: product?.trialDays ?? 0 }), t('You can try one plan, once.')] },
         start: { title: t('Take :plan?', { plan: name }), action: t('Take this plan'), text: [t('It starts now, goes on by itself, and costs nothing.')] },
@@ -230,10 +233,11 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
                 price && price.credit > 0 ? t('The price is :price. :credit comes off, for days you paid and will not use. If you pay later than today, the new period is shorter by the days you used until then.', { price: money(price.price, product?.currency ?? ''), credit: money(price.credit, product?.currency ?? '') }) : '',
                 plan?.status === 'grace' ? t('It follows on your period that ended on :day, so that is the day it counts from.', { day: end }) : t('The plan starts when we have your payment, in place of what you have.'),
                 plan?.status === 'trialing' ? t('Days of your trial that are left by then are not kept.') : '',
-                open ? t('Invoice :number is no longer valid then. Did you transfer the money for it already? Then go back and send the proof of that one.', { number: open }) : '',
+                price && price.shorter > 0 ? t('The new period is :count days shorter, as you kept your plan for that long after the last one ended.', { count: price.shorter }) : '',
+                replaced,
             ],
         },
-        next: { title: t('Take :plan after this period?', { plan: name }), action: t('Take it after this period'), text: [t('You keep what you have until :day. Then you get :plan.', { day: end, plan: name }), price && price.price > 0 ? (renews ? t('It costs :price. You get an invoice before that day.', { price: cost(price.price, price.interval, product?.currency ?? '') }) : t('It costs :price. Ask us before that day how to pay for it.', { price: cost(price.price, price.interval, product?.currency ?? '') })) : t('It costs nothing.'), t('You can undo this until then.')] },
+        next: { title: t('Take :plan after this period?', { plan: name }), action: t('Take it after this period'), text: [t('You keep what you have until :day. Then you get :plan.', { day: end, plan: name }), price && price.price > 0 ? (renews ? t('It costs :price. You get an invoice before that day.', { price: cost(price.price, price.interval, product?.currency ?? '') }) : t('It costs :price. Ask us before that day how to pay for it.', { price: cost(price.price, price.interval, product?.currency ?? '') })) : t('It costs nothing.'), replaced, t('You can undo this until then.')] },
         cancel: { title: t('Cancel :plan?', { plan: name }), action: t('Cancel plan'), text: [t('You keep it until :day.', { day: plan?.paidUntil ? day(plan.paidUntil) : end }), WITHOUT(), open ? t('Invoice :number is no longer valid then, unless you sent a proof for it.', { number: open }) : '', t('You can undo this until then.')] },
         keep: { title: t('Keep :plan?', { plan: name }), action: t('Yes, undo it'), text: [t('What you chose for after this period is undone.')] },
     }[what];

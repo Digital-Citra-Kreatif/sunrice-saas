@@ -57,7 +57,11 @@ final class PaymentsController
 
         return Inertia::render('Saas/Payments/Index', [
             'query' => ['search' => $search, 'status' => $status],
-            'payments' => Listing::of($payments, fn (Collection $page): array => $page->map(self::row(...))->values()->all()),
+            'payments' => Listing::of($payments, function (Collection $page): array {
+                $customers = Words::customers($page->map(fn (Payment $payment): Invoice => $payment->invoice)->toBase());
+
+                return $page->map(fn (Payment $payment): array => [...self::row($payment), 'customer' => $customers[$payment->invoice_id]])->values()->all();
+            }),
         ]);
     }
 
@@ -73,7 +77,7 @@ final class PaymentsController
 
         return Inertia::render('Saas/Payments/Show', [
             'payment' => [
-                ...self::row($payment), 'left' => Refund::left($payment), 'has' => Refund::has($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
+                ...self::row($payment), 'customer' => $invoice->customer['name'], 'left' => Refund::left($payment), 'has' => Refund::has($payment), 'account' => $payment->details['account'] ?? null, 'message' => $payment->details['message'] ?? '',
                 'proof' => match (true) {
                     $payment->proof_path === null => null,
                     ProofFiles::isPicture($payment) => 'picture',
@@ -81,10 +85,11 @@ final class PaymentsController
                 },
             ],
             'invoice' => [...Paper::row($invoice), 'end' => $invoice->period_end === null ? null : Calendar::day($invoice->period_end), 'renews' => $invoice->renews],
+            'shorter' => $payment->status === PaymentStatus::Review ? $plan?->owes($invoice->interval) ?? 0 : 0,
             'customer' => ['id' => $invoice->user_id, ...Words::person($person)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             // It is replaced when this is approved, so staff have to know of it.
-            'has' => ! $has ? null : ['name' => Product::query()->find($plan->product_id)?->name, 'status' => $plan->status->value, 'end' => $plan->end() === null ? null : Calendar::day($plan->end())],
+            'has' => ! $has ? null : ['name' => Product::query()->find($plan->product_id)?->name, 'status' => $plan->status->value, 'held' => $plan->isHeldByProof(), 'end' => $plan->end() === null ? null : Calendar::day($plan->end())],
             'may' => ['review' => StaffPermission::ReviewPayments->isFor($staff), 'refund' => StaffPermission::Refund->isFor($staff) && Access::id($staff) !== $invoice->user_id, 'invoices' => StaffPermission::ViewInvoices->isFor($staff), 'customers' => StaffPermission::ViewCustomers->isFor($staff)],
         ]);
     }
@@ -127,11 +132,11 @@ final class PaymentsController
         return response()->json($changes->refundImpact($request->user(), Payment::query()->findOrFail($payment), $request->all()));
     }
 
-    /** @return array{id: int, invoice: string, customer: string, plan: string, interval: string, amount: int, currency: string, status: string, refunded: int, day: string} */
+    /** @return array{id: int, invoice: string, plan: string, interval: string, amount: int, currency: string, status: string, refunded: int, day: string} */
     private static function row(Payment $payment): array
     {
         return [
-            'id' => $payment->id, 'invoice' => $payment->invoice->number, 'customer' => $payment->invoice->customer['name'], 'plan' => $payment->invoice->product['name'], 'interval' => $payment->invoice->interval->value,
+            'id' => $payment->id, 'invoice' => $payment->invoice->number, 'plan' => $payment->invoice->product['name'], 'interval' => $payment->invoice->interval->value,
             'amount' => $payment->amount, 'currency' => $payment->currency, 'status' => $payment->status->value, 'refunded' => $payment->refunded_amount, 'day' => Calendar::day($payment->updated_at ?? now()),
         ];
     }

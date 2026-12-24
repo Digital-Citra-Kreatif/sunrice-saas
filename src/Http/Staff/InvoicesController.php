@@ -22,6 +22,7 @@ use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Staff\Customers;
 use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Staff\StaffPermission;
+use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Access;
 
 /**
@@ -47,9 +48,11 @@ final class InvoicesController
 
         return Inertia::render('Saas/Invoices/Index', [
             'query' => ['search' => $search, 'status' => $status],
-            'invoices' => Listing::of($invoices, fn (Collection $page): array => $page->map(fn (Invoice $invoice): array => [
-                ...Paper::row($invoice), 'customer' => ['id' => $invoice->user_id, 'name' => $invoice->customer['name']],
-            ])->values()->all()),
+            'invoices' => Listing::of($invoices, function (Collection $page): array {
+                $customers = Words::customers($page);
+
+                return $page->map(fn (Invoice $invoice): array => [...Paper::row($invoice), 'customer' => $customers[$invoice->id]])->values()->all();
+            }),
             'may' => ['customers' => StaffPermission::ViewCustomers->isFor($staff)],
         ]);
     }
@@ -68,7 +71,7 @@ final class InvoicesController
                 ...Paper::row($invoice), 'start' => $day($invoice->period_start), 'end' => $day($invoice->period_end), 'renews' => $invoice->renews, 'credit' => $invoice->credit, 'credited' => $invoice->credited,
                 'paid' => $day($invoice->paid_at), 'voided' => $day($invoice->voided_at),
             ],
-            'customer' => ['id' => $invoice->user_id, 'name' => $invoice->customer['name']],
+            'customer' => Words::customers(collect([$invoice]))[$invoice->id],
             'payments' => array_values($payments->map(Paper::payment(...))->all()),
             'may' => [
                 'customers' => StaffPermission::ViewCustomers->isFor($staff), 'payments' => StaffPermission::ViewPayments->isFor($staff),

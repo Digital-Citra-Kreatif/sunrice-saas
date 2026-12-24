@@ -133,7 +133,7 @@ it('puts first what waits, the oldest on top, and finds one by its customer or n
     $rows = function (string $query = ''): array {
         $found = [];
         $this->get("/admin/saas/payments{$query}")->assertOk()->assertInertia(function (Page $page) use (&$found): void {
-            $found = array_column($page->toArray()['props']['payments']['rows'], 'customer');
+            $found = array_column(array_column($page->toArray()['props']['payments']['rows'], 'customer'), 'name');
         });
 
         return $found;
@@ -154,7 +154,7 @@ it('tells on the dashboard how many wait, only who may decide', function () {
 
 it('says what they have now, and that this comes in its place', function () {
     Subscriptions::start($this->ana->id, product(['sites' => 9], ['name' => 'Gift']), Interval::Month);
-    $this->get("/admin/saas/payments/{$this->payment->id}")->assertInertia(fn (Page $page) => $page->where('has', ['name' => 'Gift', 'status' => 'active', 'end' => '2027-02-10']));
+    $this->get("/admin/saas/payments/{$this->payment->id}")->assertInertia(fn (Page $page) => $page->where('has', ['name' => 'Gift', 'status' => 'active', 'held' => true, 'end' => '2027-02-10']));
 });
 
 it('sends a PDF only as a download', function () {

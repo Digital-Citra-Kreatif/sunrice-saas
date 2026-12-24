@@ -68,7 +68,7 @@ beforeEach(function () {
 });
 
 it('goes from the plan to an invoice, the account and the exact amount, a proof, and the plan', function () {
-    $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('billTo', ['name' => 'Olga', 'address' => '', 'taxNumber' => ''])->where('invoice', null)->where('products.0.prices.0', ['interval' => 'month', 'price' => 100_000, 'credit' => 0, 'total' => 111_000]));
+    $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('billTo', ['name' => 'Olga', 'address' => '', 'taxNumber' => ''])->where('invoice', null)->where('products.0.prices.0', ['interval' => 'month', 'price' => 100_000, 'shorter' => 0, 'credit' => 0, 'total' => 111_000]));
 
     ($this->buy)(['name' => 'CV Roti', 'address' => 'Jalan Roti 1', 'taxNumber' => '02.2'])->assertRedirect('/app/invoices/'.($invoice = Invoice::query()->sole())->id);
     expect([$invoice->user_id, $invoice->total, $invoice->customer])->toEqual([$this->olga->id, 111_000, ['name' => 'CV Roti', 'email' => 'olga@example.com', 'address' => 'Jalan Roti 1', 'tax_number' => '02.2']])
@@ -197,9 +197,23 @@ it('replaces the invoice they had not paid, ten times an hour', function () {
     foreach (range(1, 10) as $i) {
         ($this->buy)(['interval' => $i % 2 === 0 ? 'month' : 'year'])->assertSessionHasNoErrors();
     }
-    ($this->buy)()->assertSessionHasErrors(['to' => 'You made many invoices just now. Try again in an hour.']);
+    ($this->buy)()->assertSessionHasErrors(['to' => 'You made many changes just now. Try again in an hour.']);
     expect(Invoice::query()->count())->toBe(10)->and(Invoice::query()->where('status', InvoiceStatus::Open)->sole()->number)->toBe('INV/2027/0010')
         ->and(Payment::query()->where('status', PaymentStatus::Pending)->count())->toBe(1);
+});
+
+it('counts what they choose for later in the same ten, but always lets them cancel', function () {
+    Subscriptions::start($this->olga->id, $this->studio, Interval::Month);
+    $do = fn (string $what) => $this->post("/app/plan/{$what}", ['version' => Subscription::version(Subscription::of($this->olga->id))]);
+    foreach (range(1, 5) as $_) {
+        $do('cancel')->assertSessionHasNoErrors();
+        $do('keep')->assertSessionHasNoErrors();
+    }
+    $do('cancel')->assertSessionHasNoErrors();
+    $do('keep')->assertSessionHasErrors(['to' => 'You made many changes just now. Try again in an hour.']);
+    $this->post('/app/plan/next', ['version' => Subscription::version(Subscription::of($this->olga->id)), 'product' => $this->studio->id, 'interval' => 'year'])->assertSessionHasErrors('to');
+    ($this->buy)()->assertSessionHasErrors('to');
+    expect(Subscription::of($this->olga->id)->cancelled_at)->not->toBeNull();
 });
 
 it('still takes the proof with billing turned off meanwhile, and the page stays', function () {
