@@ -17,6 +17,7 @@ use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Workspaces\Role;
 use Workbench\App\Models\Site;
+use Workbench\App\Models\User;
 
 final class PanelWithPlanElsewhere extends CustomerPanelProvider
 {
@@ -202,7 +203,7 @@ describe('a trial', function () {
         expect(($this->now)())->toBe(['Studio', 'ended', '2027-01-24', null, 1]);
     });
 
-    it('is had once ever', function (Closure $before) {
+    it('is had once per account', function (Closure $before) {
         $before->call($this);
         $was = ($this->now)();
         expect(implode(' ', ($this->offers)()))->not->toContain('trial');
@@ -369,6 +370,16 @@ describe('cancelling', function () {
         ($this->paid)(forever: true);
         ($this->send)('cancel')->assertSessionHasErrors('to');
     });
+});
+
+it('says nothing about others in the version of a plan', function () {
+    $zoe = user('Zoe');
+    array_map(fn (User $user) => Subscriptions::start($user->id, $this->studio, Interval::Month), [$this->olga, $zoe]);
+    $of = fn (User $user): string => Subscription::version(Subscription::query()->firstWhere('user_id', $user->id));
+    $version = $of($this->olga);
+    expect($of($zoe))->toBe($version); // no id in it
+    config(['app.key' => 'another']);
+    expect($of($this->olga))->not->toBe($version);
 });
 
 it('changes only the plan they saw', function () {

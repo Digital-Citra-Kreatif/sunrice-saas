@@ -66,15 +66,16 @@ it('cannot be undone once the tick has ended it', function () {
     expect($results)->toBe([ValidationException::class, 'ok', ValidationException::class])->and(($this->plan)()->status->value)->toBe('ended');
 });
 
-it('gives nothing for free that gets a price at that moment', function (Closure $given, Closure $ask, string $status) {
+it('gives a plan as staff have it at that moment', function (Closure $given, Closure $ask, string $status, array $edit) {
     $given->call($this);
     $ask = $ask->call($this);
 
-    DB::transaction(function () use ($ask): void {
-        expect($this->free->fresh()->monthly_price)->toBe(0);
+    DB::transaction(function () use ($ask, $edit): void {
+        $prices = fn (): array => [$this->free->fresh()->monthly_price, $this->studio->fresh()->monthly_price];
+        expect($prices())->toBe([0, 100]);
         config(['database.connections.second' => config('database.connections.'.config('database.default'))]);
-        DB::connection('second')->table('saas_products')->where('id', $this->free->id)->update(['monthly_price' => 500, 'includes' => '{"sites":50}']);
-        expect($this->free->fresh()->monthly_price)->toBe(0); // still the old moment
+        DB::connection('second')->table('saas_products')->update([...$edit, 'includes' => '{"sites":50}']);
+        expect($prices())->toBe([0, 100]); // still the old moment
         try {
             $ask();
         } catch (ValidationException) {
@@ -83,9 +84,25 @@ it('gives nothing for free that gets a price at that moment', function (Closure 
 
     expect(Saas::for($this->olga)->limit('sites'))->not->toBe(50)->and(($this->plan)()?->status->value ?? 'none')->toBe($status);
 })->with([
-    'who takes it' => [fn () => null, fn () => ($this->ask)('start', $this->free->id), 'none'],
+    'who takes it' => [fn () => null, fn () => ($this->ask)('start', $this->free->id), 'none', ['monthly_price' => 500]],
+    'who takes it when it is retired' => [fn () => null, fn () => ($this->ask)('start', $this->free->id), 'none', ['active' => false]],
+    'who tries one that is retired' => [fn () => null, fn () => ($this->ask)('trial', $this->studio->id), 'none', ['active' => false]],
+    'who tries one that has no trial any more' => [fn () => null, fn () => ($this->ask)('trial', $this->studio->id), 'none', ['trial_days' => 0]],
     'who has it, at the end of the period' => [
         fn () => Subscriptions::start($this->olga->id, $this->free, Interval::Month)->forceFill(['ends_at' => now()->subHour()])->save(),
-        fn () => fn () => Subscriptions::expire($this->olga->id), 'grace',
+        fn () => fn () => Subscriptions::expire($this->olga->id), 'grace', ['monthly_price' => 500],
     ],
 ]);
+
+it('gives a trial of as many days, and with as much, as it has at that moment', function () {
+    $ask = ($this->ask)('trial', $this->studio->id);
+
+    DB::transaction(function () use ($ask): void {
+        expect($this->studio->fresh()->trial_days)->toBe(14);
+        config(['database.connections.second' => config('database.connections.'.config('database.default'))]);
+        DB::connection('second')->table('saas_products')->where('id', $this->studio->id)->update(['trial_days' => 3, 'includes' => '{"sites":7}']);
+        $ask();
+    });
+
+    expect(($this->plan)()->ends_at->lessThan(now()->addDays(4)->endOfDay()))->toBeTrue()->and(Saas::for($this->olga)->limit('sites'))->toBe(7);
+});

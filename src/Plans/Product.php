@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * A plan that can be sold. Whoever has it goes by the copy in their
  * subscription, so a change here reaches them with their next period. One
- * that was ever used can't be deleted, only made inactive.
+ * that somebody ever had or chose can't be deleted, only made inactive.
  *
  * @property int $id
  * @property string $name
@@ -56,7 +56,7 @@ final class Product extends Model
         // The foreign keys only see who has it now.
         self::deleting(function (self $product): void {
             if (self::query()->whereKey($product->id)->whereNotNull('used_at')->exists()) {
-                throw ValidationException::withMessages(['product' => __('Somebody has or had this plan, so it can\'t be deleted. Stop selling it instead.')]);
+                throw ValidationException::withMessages(['product' => __('Somebody has, had or chose this plan, so it can\'t be deleted. Stop selling it instead.')]);
             }
         });
     }

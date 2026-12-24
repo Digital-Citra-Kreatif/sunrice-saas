@@ -120,7 +120,7 @@ it('puts them in another order, only when it is about all of them', function () 
     expect(($this->names)())->toBe(['C', 'A', 'B']);
 });
 
-it('deletes only one that nobody ever had', function () {
+it('deletes only one that nobody ever had or chose', function () {
     plan(user('Olga'), ['sites' => 5]);
     $studio = Product::query()->sole();
     Subscription::query()->delete(); // Even then.

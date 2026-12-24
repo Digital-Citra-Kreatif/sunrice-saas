@@ -1398,7 +1398,7 @@ function Fa({ version: s, plans: t, trials: i, graceDays: l, people: r, settings
               a("Nobody loses it today: they get the days of grace from now, and at least one. A free plan goes on.")
             ] })
           ] }),
-          /* @__PURE__ */ e.jsx(X, { id: "trials", label: a("Trials"), help: a("On: a customer can try one plan that has days of trial, once ever."), checked: x.trials, onChange: (h) => d.setData("trials", h) }),
+          /* @__PURE__ */ e.jsx(X, { id: "trials", label: a("Trials"), help: a("On: a customer can try one plan that has days of trial, once per account."), checked: x.trials, onChange: (h) => d.setData("trials", h) }),
           i && !x.trials && r.trialing > 0 && /* @__PURE__ */ e.jsx(D, { children: r.trialing === 1 ? a("1 person is on trial now, and finishes it.") : a(":count people are on trial now, and finish it.", { count: r.trialing }) })
         ] })
       ] }),
@@ -1480,7 +1480,7 @@ function La({ id: s, product: t, customers: i, list: l }) {
           },
           h
         )) }),
-        /* @__PURE__ */ e.jsx(k, { id: "trial", label: a("Days of trial"), error: x.trial, help: a("0: no trial. A customer can try one plan, once ever, and starts it themselves. Then they pay, or have what everyone has."), children: /* @__PURE__ */ e.jsx(n.Input, { id: "trial", type: "number", min: 0, max: 365, step: 1, inputMode: "numeric", required: !0, className: "saas:w-28", value: d.trial, "aria-invalid": x.trial !== void 0, onChange: (h) => o.setData("trial", h.target.value) }) }),
+        /* @__PURE__ */ e.jsx(k, { id: "trial", label: a("Days of trial"), error: x.trial, help: a("0: no trial. A customer can try one plan, once per account, and starts it themselves. Then they pay, or have what everyone has."), children: /* @__PURE__ */ e.jsx(n.Input, { id: "trial", type: "number", min: 0, max: 365, step: 1, inputMode: "numeric", required: !0, className: "saas:w-28", value: d.trial, "aria-invalid": x.trial !== void 0, onChange: (h) => o.setData("trial", h.target.value) }) }),
         /* @__PURE__ */ e.jsxs("div", { className: "saas:flex saas:items-start saas:gap-3", children: [
           /* @__PURE__ */ e.jsx(n.Switch, { id: "active", checked: d.active, onCheckedChange: (h) => o.setData("active", h) }),
           /* @__PURE__ */ e.jsxs("div", { className: "saas:grid saas:gap-0.5", children: [
@@ -1591,7 +1591,7 @@ function Ma({ products: s, may: t }) {
         destructive: !0,
         onClose: () => l(null),
         send: (u) => f.router.delete(C(`saas/products/${i.id}`), u),
-        children: a("Nobody ever had this plan. It can't be brought back.")
+        children: a("Nobody ever had or chose this plan. It can't be brought back.")
       }
     )
   ] });

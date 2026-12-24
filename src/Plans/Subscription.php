@@ -40,10 +40,10 @@ final class Subscription extends Model
         'starts_at' => Utc::class, 'ends_at' => Utc::class, 'grace_ends_at' => Utc::class, 'cancelled_at' => Utc::class, 'trialed_at' => Utc::class, 'paused_at' => Utc::class,
     ];
 
-    /** What it is now, so that nobody changes what they have not seen. */
+    /** What it is now, so that nobody changes what they have not seen. It goes to the browser, and tells nothing there. */
     public static function version(?self $plan): string
     {
-        return $plan === null ? 'none' : hash('xxh128', serialize(array_diff_key($plan->getRawOriginal(), ['created_at' => 1, 'updated_at' => 1])));
+        return $plan === null ? 'none' : hash_hmac('sha256', serialize(array_diff_key($plan->getRawOriginal(), array_flip(['id', 'user_id', 'created_at', 'updated_at']))), config()->string('app.key'));
     }
 
     /**

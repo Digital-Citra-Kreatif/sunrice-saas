@@ -78,7 +78,7 @@ export default function ProductsIndex({ products, may }: Props) {
             {deleting && (
                 <Confirm title={t('Delete :name?', { name: deleting.name })} action={t('Delete')} destructive onClose={() => setDeleting(null)}
                     send={(options) => router.delete(adminUrl(`saas/products/${deleting.id}`), options)}>
-                    {t('Nobody ever had this plan. It can\'t be brought back.')}
+                    {t('Nobody ever had or chose this plan. It can\'t be brought back.')}
                 </Confirm>
             )}
         </div>

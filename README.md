@@ -229,7 +229,8 @@ In multi-tenant, staff have Customers, Plans, Workspaces, and under Settings the
 - Everyone may have one workspace and one of each entity, until you change that in Settings → Access, or for one customer.
 - Under Plans you make what you sell: prices, limits and features. A change reaches the customers who have a plan with their next period. Customers can't pay for one yet: staff give it on the page of the customer, for a month, a year or without an end.
 - **Plans are off until you turn them on** in Settings → Plan rules. Until then nobody gets one, and customers see nothing of them. Turn them off again and everybody keeps what they have: nothing ends until they are on again, and nobody loses anything that day.
-- With plans on, customers see their own plan under Plan. They can try one that has days of trial, once ever, take one with price 0, choose something smaller for the next period, and cancel. A price of 0 is for everybody who wants it. Leave the price empty for a plan that only staff give.
+- Whoever may make or change plans decides what customers can take, and for what price: one with price 0 is taken without asking anybody. Give those permissions as you would one to set prices.
+- With plans on, customers see their own plan under Plan. They can try one that has days of trial, once per account, take one with price 0, choose something smaller for the next period, and cancel. A price of 0 is for everybody who wants it. Leave the price empty for a plan that only staff give.
 - Set `activity.keep_days` in `config/sunrice-admin.php` to `null` if you want to keep who changed what, and why, for ever.
 
 ## The customer panel
@@ -383,7 +384,7 @@ A tool gets an `id`, a `workspace_id` and the values for a new one. If it takes 
 ])
 ```
 
-`Isolation::panel()` says in its docblock what it cannot see.
+`Isolation::panel()` says in its docblock what it cannot see. The plan and the limits of a workspace's owner are theirs alone, and the test looks for them in every answer to others. A feature that is on or off stays invisible to it: there is nothing in a yes or no to search for.
 
 ## In your own code
 

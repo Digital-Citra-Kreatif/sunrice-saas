@@ -82,7 +82,7 @@ final class Subscriptions
             $plan->trialed_at === null || throw ValidationException::withMessages(['to' => __('You had your trial already.')]);
             $now = now()->toImmutable();
             $back = $plan->exists && $plan->status === SubscriptionStatus::Active && $plan->goesOnForFree(locked: true) ? [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] : [null, null];
-            self::period($plan, $product->id, $interval);
+            $product = self::period($plan, $product->id, $interval);
             $plan->forceFill([
                 'status' => SubscriptionStatus::Trialing, 'starts_at' => $now, 'ends_at' => Calendar::endOf(Calendar::day($now->addDays($product->trial_days))), 'trialed_at' => $now,
                 'next_product_id' => $back[0], 'next_interval' => $back[1],
@@ -208,14 +208,16 @@ final class Subscriptions
         }
     }
 
-    /** What begins with a period: what they have is fixed until the next. */
-    private static function period(Subscription $plan, int $id, Interval $interval): void
+    /** What begins with a period: what they have is fixed until the next. Gives the product as it is now, locked. */
+    private static function period(Subscription $plan, int $id, Interval $interval): Product
     {
         $product = self::used($id);
         $plan->forceFill([
             'product_id' => $id, 'interval' => $interval, 'status' => SubscriptionStatus::Active, 'includes' => array_map(Allowance::whole(...), $product->includes),
             'grace_ends_at' => null, 'cancelled_at' => null, 'next_product_id' => null, 'next_interval' => null,
         ]);
+
+        return $product;
     }
 
     /** As it is now. From here on it can't be deleted: somebody has it, or chose it. */

@@ -127,6 +127,8 @@ The override comes before the entities move, and each thousand of them is one tr
 | Public site | Works. An entity without a workspace counts as active, in this state and after. Only `active()` needs the app's own column, in either mode, so the app migrates before it uses it |
 | Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
 
+**After an update, before `migrate`.** The code of a new version is there before its tables and columns are. Limits and features then answer as they did in the version before, so a site goes on, and customers can add what they may. It is looked up once for each request or job, so a worker sees it when `migrate` has run.
+
 **Turning off**
 
 | Step | Who | What happens |
@@ -512,7 +514,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 
 | From | To | When | Access |
 |---|---|---|---|
-| none, `ended`, `active` on a free plan | `trialing` | They start a trial, once per person ever | Plan |
+| none, `ended`, `active` on a free plan | `trialing` | They start a trial, once per account | Plan |
 | none, `trialing`, `grace`, `ended` | `active` | Invoice paid, or staff | Plan |
 | `active` | `active` | Renewal paid, upgrade paid, or staff. By itself when the next period costs nothing | Plan |
 | `active` | `grace` | `ends_at` passed, not cancelled | **Plan, unchanged**. Who chose something smaller has that from now on |
@@ -559,7 +561,7 @@ Manual approval and gateways both call `SettlePayment`. Under the locks of secti
 | **Paid after the end** | The period starts at payment |
 | **Paid after the invoice was voided** | Payment goes to `review`. Staff apply it or refund it |
 | **Transfer waiting for review** | Grace does not end while a proof is waiting. The customer has done their part |
-| **Trial** | Once per person ever, whatever plan it was of and however it ended. Its last day counts in full. Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
+| **Trial** | Once per account, whatever plan it was of and however it ended. Its last day counts in full. Starts at once, no invoice. An invoice is issued as for a renewal, or on day one of a shorter trial |
 | **Upgrade** | Now. The invoice has the new price and a credit for unused days of the running paid invoice, by its plan price. A new period starts at payment. Not offered when the credit exceeds the price |
 | **Downgrade** | At the end of the period, paid or not: in grace they have the smaller one, so choosing it gives no day more of the larger. The page shows what would become inactive |
 | **Cancel** | Access until `ends_at`, then `ended` without grace. Can be undone until then |
@@ -828,7 +830,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
 | Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
 | Something the isolation test could not run: no valid input, or an action refused to everyone who may do it | `Isolation::panel()` fails and names it. It asks an action about an entity in use and one switched off, or about one in the trash if it is for that. What can't run there gets a test of its own and is named in `covered` |
-| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. What only reads has to answer the same, in any order, when there is one more workspace, so counts and ids are found there. Its docblock says what it cannot see |
+| Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. What only reads has to answer the same, in any order, when there is one more workspace, so counts and ids are found there. The name of the plan of an owner and their limits, a number that is nowhere else, are searched for in every answer to others. Its docblock says what it cannot see, such as whether a feature is on for the owner |
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope, and name its resource and ability. Otherwise boot fails. `Isolation::panel()` asks each tool as everybody, with ids and texts of another workspace in each argument, and fails for an argument it was not given. The list of tools is read as each person |
 | Link to a record | Its route goes through `CustomerLink::guard()`. `Isolation::panel()` asks each as everybody, in every method of the route, with a link of their own to what isn't theirs. One made for someone else opens nothing, whatever the app does |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
@@ -924,7 +926,8 @@ Everything is done from one **Customers** screen: plan, dates, limits with where
 - **The status by hand** is one of two things. "Ended" is at once. "Running" starts the next period: after grace it follows on the last period, after a trial or an ended plan it starts now. Nobody is put into grace or a trial by hand: for more time, staff change the date.
 - **The dates by hand** are the last day of the period or trial, or of the grace that is running. Only a period can be without one.
 - **The days of grace** of one person are kept with their overrides, under the key `grace_days`, from 0 to 365. They count for grace that begins later.
-- **A plan that is not what they saw is not changed.** The form sends a version of the subscription. When the tick, a colleague or the customer changed it meanwhile, it is refused and they look again.
+- **Whoever makes or changes plans decides what customers can take, and for what price.** With `saas.products.create` or `.update` alone, a plan at price 0 is there for every customer, with whatever it includes. The names of the permissions say so. It is not refused: a price of 1 would do nearly the same once customers can pay.
+- **A plan that is not what they saw is not changed.** The form sends a version of the subscription, a keyed hash of what is stored, without any id. When the tick, a colleague or the customer changed it meanwhile, it is refused and they look again.
 - **A reason is required** for each, checked on the server. No reason, no change.
 - **Not for yourself.** Nobody changes their own limits, switches their own workspace or gives one to themselves here, super admins included, and not while using the panel as someone else. A colleague does it. The free limits are for everyone, so they also count for staff who are customers.
 - **No role gets these permissions by itself.** Only super admins start with them.
@@ -1066,7 +1069,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 |---|---|
 | Customers | section 9 |
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
-| Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had) |
+| Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had or chose) |
 | Invoices | `saas.invoices.view`, `.create` (for a plan), `.void` |
 | Payments, with "to review" first | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |

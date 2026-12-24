@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\ReconcileOwners;
 use Sunrice\Saas\Readiness;
+use Sunrice\Saas\Workspaces\Workspace;
 use Workbench\App\Models\User;
 
 /*
@@ -58,13 +61,37 @@ it('leaves everybody what they had', function () {
     $before = $rows();
     expect(Readiness::missing())->toBe(['saas_products', 'saas_subscriptions']);
 
+    // The code is there before the tables are. Asked by hand: SQLite takes a name it doesn't know for a text.
+    $asked = [];
+    DB::listen(function (QueryExecuted $query) use (&$asked): void {
+        $asked[] = $query->sql;
+    });
+    $assertAll = function (): void {
+        foreach (CUSTOMERS as $name => [$limit]) {
+            $plan = Saas::for(User::query()->firstWhere('name', $name));
+            expect([$plan->limit('sites'), $plan->limit('workspaces'), $plan->allows('custom_domain')])->toBe([$limit, 1, $name === 'More'], $name);
+        }
+    };
+    $assertAll();
+    $place = fn (string $name): Workspace => Workspace::query()->firstWhere('name', $name);
+    DB::beginTransaction();
+    expect(site('One more', $place('More'))->refresh()->isActive())->toBeTrue()
+        ->and(fn () => site('One too many', $place('Until last year')))->toThrow(LimitReached::class);
+    DB::rollBack();
+    $new = array_filter($asked, fn (string $sql): bool => preg_match('/from "saas_(products|subscriptions)"/', $sql) === 1);
+    $looked = array_filter($asked, fn (string $sql): bool => str_contains($sql, 'sqlite_master'));
+    expect($new)->toBe([])->and($looked)->toHaveCount(1)->and($rows())->toBe($before);
+
     $this->artisan('migrate')->assertSuccessful();
     app(SettingsStore::class)->forget();
+    app()->forgetScopedInstances(); // as a worker does before its next job
 
-    foreach (CUSTOMERS as $name => [$limit]) {
-        $plan = Saas::for(User::query()->firstWhere('name', $name));
-        expect([$plan->limit('sites'), $plan->limit('workspaces'), $plan->allows('custom_domain')])->toBe([$limit, 1, $name === 'More'], $name);
-    }
+    $assertAll();
+    $more = User::query()->firstWhere('name', 'Default');
+    plan($more, ['sites' => 8]);
+    expect(Saas::for($more)->limit('sites'))->toBe(8);
+    DB::table('saas_subscriptions')->delete();
+    DB::table('saas_products')->delete();
     expect(Readiness::isReady())->toBeTrue()->and($rows())->toBe($before);
 
     ReconcileOwners::dispatch(); // as after the next change of the settings

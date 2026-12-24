@@ -16,6 +16,15 @@ use Sunrice\Saas\Workspaces\Workspace;
  */
 final class Readiness
 {
+    /** Bound for as long as one request or job, so a worker sees that `migrate` has run. */
+    public const PLANS = 'sunrice-saas.has-plans';
+
+    /** Whether anybody can have a plan yet. Until `migrate` has run after an update, limits and features answer without. */
+    public static function hasPlans(): bool
+    {
+        return app(self::PLANS) === true;
+    }
+
     /** Not when saas:on was skipped: something is missing, or there are entities and not one workspace. */
     public static function isReady(): bool
     {

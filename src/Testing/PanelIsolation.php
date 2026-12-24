@@ -53,7 +53,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * @internal
  *
- * @phpstan-type Side array{marker: string, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
+ * @phpstan-type Side array{marker: string, limit: int, workspace: Workspace, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
  * @phpstan-type Ask array{name: string, method: string, url: Closure(int|string, Authenticatable|null): string, data: Closure(int|string): array<mixed>, of: string, ability: Ability|EntityAbility, which: int, always: bool, type?: string, lists?: bool, tool?: string}
  */
 final class PanelIsolation
@@ -123,8 +123,10 @@ final class PanelIsolation
             $assertUnseen = function (string $is, string $text) use ($strangers, $role, $ours): void {
                 if ($role !== Role::Owner) {
                     Assert::assertStringNotContainsString("plan-{$ours['marker']}", $text, "{$is}, shows the plan of the owner.");
+                    Isolation::assertNoLimit($ours['limit'], $text, "{$is}, shows a limit of the owner.");
                 }
                 foreach ($strangers as $side) {
+                    Isolation::assertNoLimit($side['limit'], $text, "{$is}, shows a limit of someone they have nothing to do with.");
                     Assert::assertStringNotContainsStringIgnoringCase($side['marker'], $text, "{$is}, shows a workspace they don't belong to.");
                 }
             };

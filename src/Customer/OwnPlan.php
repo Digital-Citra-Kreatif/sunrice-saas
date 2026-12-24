@@ -108,10 +108,13 @@ final class OwnPlan
             [, $change] = self::wanted($id, $now, $what, $input);
             $had = self::features(new Allowance($id));
             $change(function (Subscription $was, Subscription $plan) use ($person, $id, $what, $input, $had): void {
-                // Staff can have given it a price since we looked: now nobody can.
-                $what === 'start' && ! $plan->goesOnForFree(locked: true) && self::refuse();
-                // The others begin when this period ends, and what is in use by then nobody knows now.
-                in_array($what, ['trial', 'start'], true) && Excess::confirm(Excess::of($id) + array_fill_keys(array_diff($had, self::features(new Allowance($id))), 1), $input);
+                if (in_array($what, ['trial', 'start'], true)) {
+                    // Staff can have changed it since we looked. Now it is locked, last as always, and nobody can.
+                    $product = Product::query()->lockForUpdate()->findOrFail($plan->product_id);
+                    in_array([$what, $plan->interval], self::options($was->exists ? $was : null, $product), true) || self::refuse();
+                    // The others begin when this period ends, and what is in use by then nobody knows now.
+                    Excess::confirm(Excess::of($id) + array_fill_keys(array_diff($had, self::features(new Allowance($id))), 1), $input);
+                }
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($person)['name'], 'By the customer.', ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)));
             });
         }, 3);

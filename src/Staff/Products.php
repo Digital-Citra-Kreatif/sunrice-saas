@@ -155,7 +155,7 @@ final class Products
         }, 3);
     }
 
-    /** Only one that nobody ever had: the model refuses the others. */
+    /** Only one that nobody ever had or chose: the model refuses the others. */
     public function delete(?Authenticatable $staff, Product $product): void
     {
         StaffPermission::DeleteProducts->require($staff);

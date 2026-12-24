@@ -51,7 +51,7 @@ function RulesForm({ version, plans, trials, graceDays, people, settingsNav }: P
                                 {people.over > 0 && <>{people.over === 1 ? t('For 1 of them the end has passed.') : t('For :count of them the end has passed.', { count: people.over })} {t('Nobody loses it today: they get the days of grace from now, and at least one. A free plan goes on.')}</>}
                             </Warning>
                         )}
-                        <Choice id="trials" label={t('Trials')} help={t('On: a customer can try one plan that has days of trial, once ever.')} checked={data.trials} onChange={(checked) => form.setData('trials', checked)} />
+                        <Choice id="trials" label={t('Trials')} help={t('On: a customer can try one plan that has days of trial, once per account.')} checked={data.trials} onChange={(checked) => form.setData('trials', checked)} />
                         {trials && !data.trials && people.trialing > 0 && <Warning>{people.trialing === 1 ? t('1 person is on trial now, and finishes it.') : t(':count people are on trial now, and finish it.', { count: people.trialing })}</Warning>}
                     </CardContent>
                 </Card>

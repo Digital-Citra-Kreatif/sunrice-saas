@@ -14,6 +14,7 @@ use stdClass;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -53,7 +54,7 @@ final readonly class Allowance
     /** @internal what they may have when staff decided nothing for them: by their plan, else as everyone */
     public function withoutOverride(string $key): ?int
     {
-        $plan = Subscription::query()->running()->where('user_id', $this->owner)
+        $plan = ! Readiness::hasPlans() ? [] : Subscription::query()->running()->where('user_id', $this->owner)
             ->when($this->locked, fn (Builder $query) => $query->lockForUpdate())->first()->includes ?? [];
 
         return self::planned($plan, $key);

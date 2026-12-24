@@ -80,7 +80,7 @@ function ProductForm({ id, product, customers, list }: Props) {
                             </Field>
                         ))}
                     </div>
-                    <Field id="trial" label={t('Days of trial')} error={errors.trial} help={t('0: no trial. A customer can try one plan, once ever, and starts it themselves. Then they pay, or have what everyone has.')}>
+                    <Field id="trial" label={t('Days of trial')} error={errors.trial} help={t('0: no trial. A customer can try one plan, once per account, and starts it themselves. Then they pay, or have what everyone has.')}>
                         <Input id="trial" type="number" min={0} max={365} step={1} inputMode="numeric" required className="saas:w-28" value={data.trial} aria-invalid={errors.trial !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('trial', e.target.value)} />
                     </Field>
                     <div className="saas:flex saas:items-start saas:gap-3">

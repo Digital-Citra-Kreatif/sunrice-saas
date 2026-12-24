@@ -54,8 +54,9 @@ use Throwable;
  *
  * Put the marker given as the name in every text of the entity. An entity
  * type of the app that isn't named fails, and so does an action() without an
- * ability. Its people have no limits. It needs multi-tenant and leaves no
- * rows behind.
+ * ability. Its people have room for all of it: no limits, or for an owner one
+ * so high that it is found wherever it is shown. It needs multi-tenant and
+ * leaves no rows behind.
  *
  * @api
  */
@@ -189,6 +190,9 @@ final class Isolation
      * id is found there. What this can't see:
      *
      * - a count or an id of another workspace, in the answer of what writes
+     * - of what the owner of a workspace may have, whether a feature is on or
+     *   off, how many they have in use, and when their plan ends. The name of
+     *   their plan and their limits are searched for in every answer to others
      * - what is in $covered, and that is every resource that is no entity,
      *   with its tools and links
      * - a route of the app that isn't in the panel, such as a download
@@ -290,9 +294,9 @@ final class Isolation
      * invitation, and of each entity one in use, one switched off and one in the trash, if
      * it has that: LIVE, OFF and TRASHED. "gone" are ids that
      * existed and don't any more. "tokens" are of an invitation for an address
-     * that nobody here has.
+     * that nobody here has. "limit" is what the owner may have of everything.
      *
-     * @return array{marker: string, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
+     * @return array{marker: string, limit: int, workspace: Workspace, people: array<string, Model&Authenticatable>, ids: array<string, list<int|string>>, gone: array<string, int|string>, ghost: Workspace, tokens: array{open: string, revoked: string}}
      */
     private function workspace(string $name): array
     {
@@ -309,7 +313,10 @@ final class Isolation
         $revoked = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com");
         $open = $workspaces->invite($people['owner'], $workspace, "private-{$marker}-invited@example.com"); // Instead of the one before.
 
-        $plan = (new Product)->forceFill(['name' => "plan-{$marker}", 'includes' => []]);
+        // Past what anything else counts to, a moment too. Ends in nines, so that what is left of it begins the same.
+        $limit = random_int(2_000_000_000, 9_999_999_999) * 1000 + 999;
+        DB::table('saas_overrides')->where('user_id', $people['owner']->getKey())->update(['value' => $limit]);
+        $plan = (new Product)->forceFill(['name' => "plan-{$marker}", 'includes' => array_fill_keys(['workspaces', ...array_keys(Saas::entities())], $limit)]);
         $plan->save();
         Subscriptions::start($people['owner']->getKey(), $plan, Interval::Month);
 
@@ -334,7 +341,7 @@ final class Isolation
         }
         $ghost->delete();
 
-        return ['marker' => $marker, 'workspace' => $workspace, 'people' => $people, 'ids' => $ids, 'gone' => $gone, 'ghost' => $ghost, 'tokens' => ['open' => (string) $open->plainToken, 'revoked' => (string) $revoked->plainToken]];
+        return ['marker' => $marker, 'limit' => $limit, 'workspace' => $workspace, 'people' => $people, 'ids' => $ids, 'gone' => $gone, 'ghost' => $ghost, 'tokens' => ['open' => (string) $open->plainToken, 'revoked' => (string) $revoked->plainToken]];
     }
 
     /**
@@ -394,6 +401,13 @@ final class Isolation
         ];
     }
 
+    /** @internal Not the limit, nor what is left of it, however the thousands are written: with anything between them, or its code in JSON. */
+    public static function assertNoLimit(int $limit, string $text, string $message): void
+    {
+        $groups = explode(',', number_format(intdiv($limit, 1000)));
+        Assert::assertDoesNotMatchRegularExpression('/'.implode('(\\\\u\w{4}|\D{1,6})?', $groups).'/', $text, $message);
+    }
+
     /** @return array<string, array{int, string}> */
     private function readAll(?Authenticatable $user): array
     {
@@ -407,8 +421,8 @@ final class Isolation
 
     /**
      * @param  array<string, array{int, string}>|null  $before  what they read when the other workspace wasn't there
-     * @param  array{marker: string}  $ours
-     * @param  array{marker: string}  $theirs
+     * @param  array{marker: string, limit: int}  $ours
+     * @param  array{marker: string, limit: int}  $theirs
      */
     private function assertReads(string $who, ?Authenticatable $user, ?Role $role, ?array $before, array $ours, array $theirs): void
     {
@@ -416,6 +430,7 @@ final class Isolation
             $is = "\"{$name}\", read by {$who},";
             if ($who !== 'the owner of another workspace') {
                 Assert::assertStringNotContainsString($theirs['marker'], $answer[1], "{$is} shows another workspace.");
+                self::assertNoLimit($theirs['limit'], $answer[1], "{$is} shows a limit of someone they have nothing to do with.");
                 Assert::assertSame($before[$name] ?? null, $answer, "{$is} changes with what is in another workspace.");
             }
             if ($role === null) {
@@ -425,6 +440,7 @@ final class Isolation
             }
             if ($role !== Role::Owner) {
                 Assert::assertStringNotContainsString("plan-{$ours['marker']}", $answer[1], "{$is} shows the plan of the owner.");
+                self::assertNoLimit($ours['limit'], $answer[1], "{$is} shows a limit of the owner.");
             }
             foreach (array_keys($this->entities) as $key) {
                 if ($role !== null && ! $this->sees($role, $key)) {
