@@ -379,9 +379,9 @@ An offer to take a workspace over is `offered_at` on the member's own row: at mo
 | `trial_days` | 0 = no trial |
 | `includes` | JSON: limits and features by key, as in `saas_overrides`. null = unlimited, features are 0 or 1. A missing key means the free default |
 | `active` | false = no longer sold. Existing customers keep it |
-| `used_at` | when somebody first got it |
+| `used_at` | when somebody first got it, or chose it for their next period |
 
-A product that was ever used cannot be deleted, only made inactive.
+A product that somebody ever had or chose cannot be deleted, only made inactive.
 
 **`saas_subscriptions`**: one row per user, also when it is over
 

@@ -106,11 +106,12 @@ final class OwnPlan
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
             }
             [, $change] = self::wanted($id, $now, $what, $input);
-            $change(function (Subscription $was, Subscription $plan) use ($person, $id, $what, $input): void {
+            $had = self::features(new Allowance($id));
+            $change(function (Subscription $was, Subscription $plan) use ($person, $id, $what, $input, $had): void {
                 // Staff can have given it a price since we looked: now nobody can.
                 $what === 'start' && ! $plan->goesOnForFree(locked: true) && self::refuse();
                 // The others begin when this period ends, and what is in use by then nobody knows now.
-                in_array($what, ['trial', 'start'], true) && Excess::confirm(Excess::of($id), $input);
+                in_array($what, ['trial', 'start'], true) && Excess::confirm(Excess::of($id) + array_fill_keys(array_diff($had, self::features(new Allowance($id))), 1), $input);
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($person)['name'], 'By the customer.', ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan)));
             });
         }, 3);
@@ -237,9 +238,15 @@ final class OwnPlan
     {
         $allowance = new Allowance($id);
         $then = $allowance->with($includes);
-        $features = array_filter(array_keys(Saas::features()), fn (string $key): bool => $allowance->allows($key) && $then[$key] !== 1);
+        $features = array_filter(self::features($allowance), fn (string $key): bool => $then[$key] !== 1);
 
         return Excess::of($id, instead: $then) + array_fill_keys($features, 1);
+    }
+
+    /** @return list<string> the keys of what is on for them */
+    private static function features(Allowance $allowance): array
+    {
+        return array_values(array_filter(array_keys(Saas::features()), $allowance->allows(...)));
     }
 
     /**

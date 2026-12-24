@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
@@ -127,6 +128,13 @@ describe('who', function () {
         }
         expect(Subscription::query()->sole()->toArray())->toBe($before);
     });
+});
+
+it('lets staff delete no plan that somebody chose for later', function () {
+    ($this->paid)();
+    ($this->send)('next', $this->small)->assertSessionHasNoErrors();
+    expect(fn () => $this->small->fresh()->delete())->toThrow(ValidationException::class)
+        ->and(Product::query()->find($this->small->id)?->used_at)->not->toBeNull()->and(Product::query()->find($this->big->id)->delete())->toBeTrue();
 });
 
 describe('the page', function () {
@@ -267,6 +275,8 @@ describe('what costs nothing', function () {
         $this->postJson('/app/plan/start/impact', ['product' => $this->basic->id, 'interval' => 'month'])->assertExactJson(['sites' => 1, 'custom_domain' => 1]);
         ($this->send)('start', $this->basic)->assertSessionHasErrors('confirmed');
         expect(($this->now)()[1])->toBe('grace');
+        // Nor a feature that was not shown, such as when staff took it out of the plan meanwhile.
+        ($this->send)('start', $this->basic, ['confirmed' => ['sites' => 1]])->assertSessionHasErrors('confirmed');
         ($this->send)('start', $this->basic, ['confirmed' => ['sites' => 1, 'custom_domain' => 1]])->assertSessionHasNoErrors();
         expect(($this->now)())->toBe(['Basic', 'active', '2027-03-11', null, 2]);
     });
