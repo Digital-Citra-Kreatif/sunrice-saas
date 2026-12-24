@@ -77,6 +77,21 @@ it('lets staff approve the second in the place of the first, once all of that is
     }],
 ]);
 
+it('gives back what the period was worth once, also when the second went back too and a third came', function (bool $isRecorded) {
+    ($this->says)('settlement');
+    $second = ($this->again)();
+    ($this->says)('chargeback');
+    $isRecorded && ($this->record)($this->first, 100_000);
+    ($this->approve)($second);
+    ($this->record)($second, 100_000);
+    expect($this->invoice->refresh()->worth)->toBe(0);
+    $this->midtrans->orders['third'] = [...$this->midtrans->orders['other'], 'transaction_id' => 'mt-third'];
+    $this->postJson('/saas/midtrans', $this->midtrans->message('third'))->assertOk();
+    $third = Payment::query()->latest('id')->first();
+    ($this->approve)($third);
+    expect($third->refresh()->status)->toBe(PaymentStatus::Paid)->and($this->invoice->refresh()->worth)->toBe(100_000)->and([$this->first->refresh()->status, $second->refresh()->status])->toBe([PaymentStatus::Refunded, PaymentStatus::Refunded]);
+})->with(['the first was recorded' => [true], 'or not' => [false]]);
+
 it('approves no second one that isn\'t as much, or not all there, or for what they no longer have', function (Closure $but) {
     ($this->says)('settlement');
     $second = $but($this);

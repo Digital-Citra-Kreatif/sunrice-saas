@@ -103,12 +103,13 @@ final class SettlePayment
                 return false;
             }
             $first = $payments->findOrFail($first->id);
-            $invoice->forceFill(['worth' => $invoice->worth + Midtrans::taken($first)])->save();
+            // One that took this place before can have gone back too. What each took off is given back once.
+            $invoice->forceFill(['worth' => $invoice->worth + $payments->sum(Midtrans::restored(...))])->save();
             if ($first->status === PaymentStatus::Paid) {
                 $first->forceFill(['refunded_amount' => $first->received(), 'status' => PaymentStatus::Refunded]);
                 Midtrans::recorded($first);
-                $first->save();
             }
+            $payments->each->save();
             $with($second);
             $second->forceFill(['status' => PaymentStatus::Paid, 'paid_at' => now()])->save();
             DB::afterCommit(fn () => rescue(fn () => Notification::send((new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->findOrFail($invoice->user_id), new PaymentMail($second))));

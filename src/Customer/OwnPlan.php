@@ -255,7 +255,7 @@ final class OwnPlan
             }
             $isNext = $plan !== null && $plan->next_product_id === $product->id && $plan->next_interval === $interval;
             $isLess = $plan !== null && (self::isLess($product, $plan) || ($plan->product_id === $product->id && $interval === Interval::Month));
-            if ($mayChoose && ! $isNow && ! $isNext && ($isFree || ($status === SubscriptionStatus::Active && $isLess && OwnInvoices::canPay($product->currency)))) {
+            if ($mayChoose && ! $isNow && ! $isNext && ($isFree || ($status === SubscriptionStatus::Active && $isLess && (! BillingSettings::isOn() || OwnInvoices::canPay($product->currency))))) {
                 $options[] = ['next', $interval];
             }
         }

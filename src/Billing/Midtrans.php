@@ -397,13 +397,21 @@ final class Midtrans
     public static function took(Payment $payment, int $worth): void
     {
         if ($payment->method === self::METHOD) {
-            $payment->details = [...$payment->details, 'midtrans' => [...self::gateway($payment), 'took' => self::taken($payment) + $worth]];
+            $payment->details = [...$payment->details, 'midtrans' => [...self::gateway($payment), 'took' => (self::gateway($payment)['took'] ?? 0) + $worth]];
         }
     }
 
-    public static function taken(Payment $payment): int
+    /** That, now that other money takes its place: it counts once. Not saved. */
+    public static function restored(Payment $payment): int
     {
-        return self::gateway($payment)['took'] ?? 0;
+        $gateway = self::gateway($payment);
+        $took = $gateway['took'] ?? 0;
+        if ($took > 0) {
+            unset($gateway['took']);
+            $payment->details = [...$payment->details, 'midtrans' => $gateway];
+        }
+
+        return $took;
     }
 
     /**
