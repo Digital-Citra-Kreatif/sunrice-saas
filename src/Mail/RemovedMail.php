@@ -20,7 +20,7 @@ final class RemovedMail extends CustomerMail
     public function __construct(Workspace $workspace)
     {
         parent::__construct();
-        [$this->workspaceId, $this->workspace] = [$workspace->id, self::plain($workspace->name)];
+        [$this->workspaceId, $this->workspace] = [$workspace->id, self::workspace($workspace->name)];
     }
 
     /** Not when they are back already. */

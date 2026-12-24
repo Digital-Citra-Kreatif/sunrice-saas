@@ -94,7 +94,8 @@ final class Workspaces
     /**
      * Invites an address, or again: that replaces the open invitation, and
      * its link stops working. Says nothing about whether it has an account.
-     * The mail with the link is sent after the commit.
+     * The mail with the link is sent after the commit. While the mailbox gets
+     * no more mail, the one that is open is changed instead: its link was sent.
      */
     public function invite(?Authenticatable $actor, Workspace $workspace, string $email, Role $role = Role::Member): Member
     {
@@ -102,7 +103,7 @@ final class Workspaces
             $this->requireOpen(app(AccessSettings::class)->invite);
             $this->requireToGive($role, $require);
             $email = self::address($email);
-            Validator::validate(['email' => $email], ['email' => ['required', 'email', 'max:255']]);
+            Validator::validate(['email' => $email], ['email' => ['required', 'email:strict', 'max:255']]);
             if ($this->hasPersonWith($workspace, $email)) {
                 throw ValidationException::withMessages(['email' => __('This person is already in the workspace.')]);
             }
@@ -111,16 +112,25 @@ final class Workspaces
             if ($open?->role === Role::Admin) {
                 $require(Ability::RemoveAdmin);
             }
-            $open?->delete();
-
-            if ($workspace->members()->open()->lockForUpdate()->count() >= self::OPEN_INVITATIONS) {
+            if ($workspace->members()->open()->where('email', '!=', $email)->lockForUpdate()->count() >= self::OPEN_INVITATIONS) {
                 throw ValidationException::withMessages(['email' => __('There are :count open invitations. Withdraw one first, or wait until it is accepted.', ['count' => self::OPEN_INVITATIONS])]);
             }
 
+            $values = ['role' => $role, 'invited_by' => Access::id($actor), 'created_at' => now()];
+            $canReceive = Postage::canReceive($email);
+            if ($open !== null && ! $canReceive) {
+                $open->forceFill($values)->save();
+
+                return $open;
+            }
+            $open?->delete();
+
             $token = Str::random(64);
-            $invitation = $workspace->members()->forceCreate(['email' => $email, 'role' => $role, 'token' => hash('sha256', $token), 'invited_by' => Access::id($actor)]);
+            $invitation = $workspace->members()->forceCreate(['email' => $email, 'token' => hash('sha256', $token), ...$values]);
             $invitation->plainToken = $token;
-            self::mail($email, Notification::route('mail', $email), new InvitationMail($invitation, $workspace->name, Words::called($actor instanceof Model ? $actor : null)));
+            if ($canReceive) {
+                Notification::route('mail', $email)->notify(new InvitationMail($invitation, $workspace->name, Words::called($actor instanceof Model ? $actor : null)));
+            }
 
             return $invitation;
         });

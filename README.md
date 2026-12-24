@@ -43,6 +43,8 @@ Isolation::make()
     ->assertIsolated();
 ```
 
+`input` has valid values for a new one, and for the forms of your own actions. What the test cannot run makes it fail, with the name to put in `covered` once it has a test of its own.
+
 ## Requirements
 
 Requires `sunrice/admin`. The customer area also needs `sunrice/account`. `sunrice/cms` is optional.

@@ -23,6 +23,7 @@ final class SaasServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/sunrice-saas.php', 'sunrice-saas');
         $this->app->singleton(Saas::class);
+        $this->app->booting($this->guardAccounts(...));
     }
 
     public function boot(): void
@@ -35,9 +36,27 @@ final class SaasServiceProvider extends ServiceProvider
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');
             $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
-            Event::listen('eloquent.deleting: *', OwnerStays::deleting(...));
             Event::listen(Anonymized::class, OwnerStays::anonymized(...));
-            Event::listen('eloquent.updating: *', ProvenAddress::updating(...));
+        }
+    }
+
+    /**
+     * Before any provider boots: Laravel stops at the first listener that
+     * returns something, so one of the app can't come before these. They look
+     * at the user model of the panel. The names are from the config, since
+     * asking the panel now would build it too early.
+     */
+    private function guardAccounts(): void
+    {
+        if (! Mode::multiTenant()) {
+            return;
+        }
+        foreach (['deleting' => OwnerStays::deleting(...), 'updating' => ProvenAddress::updating(...)] as $event => $guard) {
+            foreach (array_unique(array_filter(array_column((array) config('auth.providers'), 'model'), is_string(...))) as $model) {
+                Event::listen("eloquent.{$event}: ".ltrim($model, '\\'), $guard);
+            }
+            // And a model that extends it.
+            Event::listen("eloquent.{$event}: *", fn (string $name, array $payload) => $guard($payload[0]));
         }
     }
 }

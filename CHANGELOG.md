@@ -51,7 +51,8 @@
   resource, nor with one of a model that is no entity and has no `scope()` and `allowed()`. For something that
   belongs to an entity, `within()` asks the role and state of that one.
 - `Isolation::panel()` asks every route of the customer panel as everybody, and fails for a route without a case. It searches
-  each answer for another workspace, and tries whether a field tells what others have.
+  each answer for another workspace, and tries whether a field tells what others have. It also fails for what it could
+  not run, such as an action whose form got no valid input.
 - An address that changes is not verified any more, whoever changes it, in multi-tenant.
 - Sunrice Account cannot take away the personal data of who still owns a workspace.
 - An entity without a trash is deleted, and switched off, by the owner only.
@@ -61,9 +62,10 @@
   verified address it went to. The table has only a hash of its token. Open
   invitations are withdrawn when who sent them is removed, leaves, or may no longer send them. The list of people
   says who invited each.
-- One person sends 20 invitations and offers an hour at most and 3 a day to one mailbox, which gets 5 a day from all.
+- One person sends 20 invitations and offers an hour at most and 3 a day to one mailbox, which gets 20 a day from all.
+  An open invitation keeps its link when its mailbox gets no more.
 - Mails about an invitation, a removal, an offer and a transfer. They are queued, so an app needs a queue worker, and
-  their links start with `APP_URL`.
+  their links start with `APP_URL`. A name that looks like an address is not in them.
 - Settings → Access can close making workspaces, inviting and transfer for customers. It is then refused on the server
   too, and open invitations and offers stop working.
 - Texts in Indonesian, the staff screens included.

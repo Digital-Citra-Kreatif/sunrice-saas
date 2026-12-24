@@ -16,14 +16,9 @@ use Sunrice\Admin\Panel;
  */
 final class ProvenAddress
 {
-    /**
-     * For every model that is about to be updated, in the app too.
-     *
-     * @param  array<mixed>  $payload
-     */
-    public static function updating(string $event, array $payload): void
+    /** For every model that is about to be updated, in the app too. */
+    public static function updating(mixed $user): void
     {
-        $user = $payload[0] ?? null;
         $class = app(Panel::class)->getUserModel();
         if ($user instanceof $class && $user->isDirty('email') && ! $user->isDirty('email_verified_at')) {
             $user->setAttribute('email_verified_at', null);

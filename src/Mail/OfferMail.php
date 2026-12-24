@@ -25,7 +25,7 @@ final class OfferMail extends CustomerMail
     public function __construct(Member $to, Workspace $workspace)
     {
         parent::__construct();
-        [$this->member, $this->workspaceId, $this->workspace, $this->contents] = [$to->id, $workspace->id, self::plain($workspace->name), Contents::of($workspace)];
+        [$this->member, $this->workspaceId, $this->workspace, $this->contents] = [$to->id, $workspace->id, self::workspace($workspace->name), Contents::of($workspace)];
     }
 
     protected function isTrue(object $person): bool

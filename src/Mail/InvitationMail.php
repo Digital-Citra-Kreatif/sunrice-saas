@@ -21,7 +21,7 @@ final class InvitationMail extends CustomerMail
     public function __construct(Member $invitation, string $workspace, string $inviter)
     {
         parent::__construct();
-        [$this->workspace, $this->inviter] = [self::plain($workspace), self::person($inviter)];
+        [$this->workspace, $this->inviter] = [self::workspace($workspace), self::person($inviter)];
         $this->token = (string) $invitation->plainToken;
     }
 

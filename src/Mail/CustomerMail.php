@@ -61,16 +61,28 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
         return (new MailMessage)->subject($subject)->greeting(__('Hello,'))->salutation(__('Regards,')."  \n".$this->brand);
     }
 
-    /** A name somebody typed: one line, and not a story. */
-    final protected static function plain(string $name): string
+    /** The name of a workspace, as its owner typed it. */
+    final protected static function workspace(string $name): string
     {
-        return Str::limit(Str::squish((string) preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', ' ', $name)), self::LONGEST, '…');
+        return self::plain($name) ?? __('a workspace');
     }
 
-    /** That of a person can be anything, so one with an address in it isn't in our mail. */
     final protected static function person(string $name): string
     {
-        return preg_match('~://|www\.|@~i', $name) === 1 ? __('Someone without a name') : self::plain($name);
+        return self::plain($name) ?? __('Someone without a name');
+    }
+
+    /**
+     * One line, and not a story. Null for one that a mail program could make
+     * a link of, or that has something in it nobody sees. "J. Jansen" and
+     * "Jansen B.V." are names: after the dot of an address come two letters.
+     */
+    private static function plain(string $name): ?string
+    {
+        $address = '~[\p{L}\p{M}\p{N}-][.\x{2024}\x{3002}\x{FF0E}\x{FF61}]\p{L}[\p{L}\p{M}\p{N}-]|[/\\\\@\x{2044}\x{2215}\x{FF0F}\x{FF20}\x{FE6B}]~u';
+        $unseen = '/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\x{034F}\x{115F}\x{1160}\x{2800}\x{3164}\x{FFA0}]/u';
+
+        return preg_match($address, $name) === 0 && preg_match($unseen, $name) === 0 ? Str::limit(Str::squish($name), self::LONGEST, '…') : null;
     }
 
     /**

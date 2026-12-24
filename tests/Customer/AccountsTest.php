@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Validation\ValidationException;
 use Sunrice\Account\Admin\AccountResource;
 use Sunrice\Account\Profiles\Actions\AnonymizeAccount;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Saas\Workspaces\Role;
+use Workbench\App\Models\User;
 
 /** What happens to an account elsewhere, and what that means for the workspaces. */
 beforeEach(function () {
@@ -32,6 +34,24 @@ describe('an address that changes', function () {
         $this->olga->update(['name' => 'Olga B.']);
         expect($this->olga->fresh()->email_verified_at)->not->toBeNull();
     });
+});
+
+it('is looked after before the app does anything with it', function () {
+    User::updating(fn (User $user): string => $user->name = trim($user->name));
+    User::deleting(fn (): string => 'done');
+
+    $this->olga->update(['email' => 'new@example.com', 'name' => ' Olga B. ']);
+    expect($this->olga->fresh())->email_verified_at->toBeNull()
+        ->and(fn () => $this->olga->delete())->toThrow(ValidationException::class, 'Olga B. still owns Bakery');
+});
+
+it('is looked after in a model that extends the user too', function () {
+    $olga = (new class extends User
+    {
+        protected $table = 'users';
+    })->newQuery()->findOrFail($this->olga->id);
+    $olga->update(['email' => 'new@example.com']);
+    expect($olga->fresh()->email_verified_at)->toBeNull()->and(fn () => $olga->delete())->toThrow(ValidationException::class, 'still owns Bakery');
 });
 
 describe('taking away the personal data', function () {

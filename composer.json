@@ -21,7 +21,7 @@
         "orchestra/testbench": "^11.0",
         "pestphp/pest": "^4.0",
         "pestphp/pest-plugin-laravel": "^4.1",
-        "sunrice/account": "^0.3.15"
+        "sunrice/account": "^0.3.16"
     },
     "suggest": {
         "sunrice/account": "Registration and sign-in for the customer panel"

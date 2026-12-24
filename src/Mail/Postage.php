@@ -21,8 +21,8 @@ final class Postage
 
     private const TO_ONE_MAILBOX = 3;
 
-    /** What one mailbox gets in a day, whoever sends it. */
-    private const FROM_ALL = 5;
+    /** What one mailbox gets in a day, whoever sends it: so much more that a few people can't use it up for the others. */
+    private const FROM_ALL = 20;
 
     /** Whether this person can send one more to this address. They are told. */
     public static function canSend(mixed $person, string $email): bool
@@ -39,9 +39,11 @@ final class Postage
         return RateLimiter::hit('saas-mail-to:'.self::mailbox($email), 86400) <= self::FROM_ALL;
     }
 
-    /** ana+1@example.com and ana+2@example.com are both read by Ana. */
+    /** ana+1@example.com and ana+2@example.com are both read by Ana, and Gmail reads over the dots too. */
     private static function mailbox(string $email): string
     {
-        return hash('sha256', (string) preg_replace('/\+[^@]*(?=@)/', '', Str::lower(trim($email))));
+        $email = (string) preg_replace(['/\+[^@]*(?=@)/', '/@googlemail\.com$/'], ['', '@gmail.com'], Str::lower(trim($email)));
+
+        return hash('sha256', str_ends_with($email, '@gmail.com') ? str_replace('.', '', $email) : $email);
     }
 }

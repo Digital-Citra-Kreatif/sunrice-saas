@@ -31,7 +31,7 @@ final class TransferredMail extends CustomerMail
     public function __construct(Workspace $workspace, Model&Authenticatable $owner)
     {
         parent::__construct();
-        [$this->workspace, $this->contents] = [self::plain($workspace->name), Contents::of($workspace)];
+        [$this->workspace, $this->contents] = [self::workspace($workspace->name), Contents::of($workspace)];
         [$this->name, $this->owner] = [self::person(Words::called($owner)), Access::id($owner)];
     }
 
@@ -40,7 +40,7 @@ final class TransferredMail extends CustomerMail
         $words = ['workspace' => $this->workspace, 'contents' => $this->contents, 'name' => $this->name];
 
         return Access::id($person) === $this->owner
-            ? $this->message(__('You now own :workspace', $words))->line(new HtmlString(__(':workspace is yours now, with everything in it: :contents. It counts for your account.', self::coded($words))))
+            ? $this->message(__('You now own :workspace', $words))->line(new HtmlString(__('You now own :workspace, with everything in it: :contents. It counts for your account.', self::coded($words))))
             : $this->message(__(':name now owns :workspace', $words))->line(new HtmlString(__(':name took over :workspace, with everything in it: :contents. It no longer counts for your account. You are a workspace admin there.', self::coded($words))));
     }
 }

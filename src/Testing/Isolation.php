@@ -23,6 +23,7 @@ use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
@@ -53,6 +54,15 @@ use Throwable;
  */
 final class Isolation
 {
+    /** @internal Which one of an entity: in use, switched off by a customer, in the trash. */
+    public const LIVE = 0;
+
+    /** @internal */
+    public const OFF = 1;
+
+    /** @internal */
+    public const TRASHED = 2;
+
     /** @var array<string, Closure> */
     private array $entities = [];
 
@@ -62,7 +72,7 @@ final class Isolation
     /** @var array<string, array{string, Closure}> */
     private array $finds = [];
 
-    /** @var array<string, array{Ability|EntityAbility|null, Closure, string|null, int|null}> with the type, and which one of it (live, trashed) */
+    /** @var array<string, array{Ability|EntityAbility|null, Closure, string|null, int|null}> with the type, and which one of it */
     private array $actions = [];
 
     private ?PanelIsolation $panel = null;
@@ -123,7 +133,7 @@ final class Isolation
      */
     public function entityAction(string $name, string $of, ?EntityAbility $ability, Closure $action, bool $trashed = false): self
     {
-        $this->actions[$name] = [$ability, $action, $of, (int) $trashed];
+        $this->actions[$name] = [$ability, $action, $of, $trashed ? self::TRASHED : self::LIVE];
 
         return $this;
     }
@@ -137,6 +147,12 @@ final class Isolation
      *
      *     ->panel(input: ['sites' => fn () => ['name' => Str::random()]], covered: ['reports.*'])
      *
+     * What never ran proves nothing, so this fails for an entity without valid
+     * input, and for whatever is refused to everyone who may do it. An action
+     * is asked about one in use and one that is switched off, or about one in
+     * the trash if it is for that; what its form needs goes in $input as well.
+     * The message has the name to put in $covered when it can't run here.
+     *
      * Every answer is searched for the marker, so what shows another workspace
      * without a text of it isn't seen. Nor can this see:
      *
@@ -146,7 +162,8 @@ final class Isolation
      *   people and the entities
      * - an action that forgot its ability: that is Sunrice Admin's "update",
      *   and it is tested as if that was meant
-     * - what a field tells that isn't in $input, or whose text the marker isn't in
+     * - what an action only does for one that staff or a limit switched off
+     * - what a field tells whose text the marker isn't in
      *
      * @param  array<string, Closure(): array<string, mixed>>  $input  valid values for a new one, by entity type
      * @param  list<string>  $covered
@@ -189,7 +206,8 @@ final class Isolation
 
     /**
      * A workspace with an owner, an admin, a member and an open invitation,
-     * and of each entity one in use and one in the trash. "gone" are ids that
+     * and of each entity one in use, one switched off and one in the trash, if
+     * it has that: LIVE, OFF and TRASHED. "gone" are ids that
      * existed and don't any more. "tokens" are of an invitation for an address
      * that nobody here has.
      *
@@ -214,7 +232,10 @@ final class Isolation
         $ids = ['workspaces' => [$workspace->id], 'members' => [$this->rowOf($people['member'], $workspace)]];
         $gone = ['workspaces' => $ghost->id, 'members' => $revoked->id];
         foreach ($this->entities as $key => $create) {
-            $ids[$key] = [$this->key($create($workspace, "{$marker}-{$key}"))];
+            $off = $create($workspace, "{$marker}-{$key}");
+            Assert::assertInstanceOf(Model::class, $off);
+            $ids[$key] = [$this->key($create($workspace, "{$marker}-{$key}")), $this->key($off)];
+            $off->newQueryWithoutScopes()->whereKey($off->getKey())->toBase()->update(['inactive_reason' => InactiveReason::Choice->value]);
             $extra = $create($workspace, "{$marker}-{$key}");
             Assert::assertInstanceOf(Model::class, $extra);
             if (in_array(SoftDeletes::class, class_uses_recursive($extra), true)) {

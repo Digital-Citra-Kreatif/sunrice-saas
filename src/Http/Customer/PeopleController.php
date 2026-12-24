@@ -35,7 +35,7 @@ final class PeopleController
         // The same words whether or not the address has an account.
         $this->workspaces->invite($request->user(), $found, $email, $request->enum('role', Role::class) ?? Role::Member);
 
-        return back()->with('success', __('The invitation is sent.'));
+        return back()->with('success', __('The invitation is sent. If it does not arrive, invite them again tomorrow.'));
     }
 
     public function update(Request $request, int $workspace, int $member): RedirectResponse

@@ -355,7 +355,7 @@ Eight tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in 
 | `offered_at` | when the owner offered them the workspace, or null |
 | timestamps | unique (`workspace_id`, `user_id`), unique (`workspace_id`, `email`), index `user_id` |
 
-An invitation is a member row without a user. The link in the mail ends with a random token of 64 characters, works once within seven days, and needs a signed-in account with that verified email. The table has only a hash of it, so whoever reads the table cannot use it; the token and the address are encrypted in the queue. Deleting the row revokes it, and inviting the address again replaces it. A workspace has at most 50 open invitations.
+An invitation is a member row without a user. The link in the mail ends with a random token of 64 characters, works once within seven days, and needs a signed-in account with that verified email. The table has only a hash of it, so whoever reads the table cannot use it; the token and the address are encrypted in the queue. Deleting the row revokes it, and inviting the address again replaces it. Only while the mailbox gets no more mail (8.5) is the open one changed instead, so that the link it has goes on working. A workspace has at most 50 open invitations.
 
 An offer to take a workspace over is `offered_at` on the member's own row: at most one, gone when they leave, and it says who it is for without a link that could be passed on.
 
@@ -484,7 +484,7 @@ Counting and then inserting lets two requests both take the last place. So creat
 
 - The trait works at the moment the row is written, after every listener that can change it, and for quiet saves too. It takes what is not being written from the database, not from the model, which may be long out of date.
 - The trait throws a `LogicException` outside a transaction, so a mistake shows up in the first test. Resource saves already run in one (`admin:src/Actions/Resources/SaveRecord.php`).
-- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused.
+- Locks are always taken in this order: users (lowest id first), workspace, subscription, invoice, payment. Every change to who belongs to a workspace locks the people it is about and the workspace, then looks at who may do it. So does whoever creates, restores or moves an entity in the customer panel: a role that ends at that moment is refused, also for what goes into the trash.
 - Writes that go past the model (`insert()`, `upsert()`, `update()` on a query, extra columns of `increment()`) are not checked. This is documented, and import code must save models.
 - **Written first, counted after.** Counting none locks the free place in the index where the next customer's first entity goes. When everyone counts first, two customers wait for each other and MySQL ends one with a deadlock. Measured with twenty owners who create their first at the same moment, 240 in all: counting first took up to 8 tries on MySQL 8.0 and 4 on MariaDB 10.11, counting after took 1 on both. Moving gained the same. Restoring did not need it here, and follows the same rule.
 - **What is refused is announced to nobody.** `created`, `updated`, `restored` and `saved` are not sent. Listeners that run before a write (`saving`, `creating`, `updating`, `restoring`) hear of it, as before, and what they put off until after the commit can still run. So those must not tell the outside world. The model can be saved again once there is room.
@@ -722,9 +722,9 @@ A token follows the person through all their workspaces. Limiting one to a singl
 
 To anyone else an invitation says only "This invitation is for another address." It names neither the address nor the workspace. One that does not work any more says so in the same words whatever the reason. Both are answered with 404, and so is anything else that is refused at that address: Sunrice Admin's log keeps the address of a 403, and this one has the token in it.
 
-**A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. In single tenant the package leaves this alone.
+**A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. It comes before any listener of the app. In single tenant the package leaves this alone.
 
-**Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A person without a name, or with a web or email address in it, is "Someone without a name": nobody's address is told to a stranger.
+**Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
 
 | Mail | To | Contains |
 |---|---|---|
@@ -762,6 +762,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Action without an ability | Is Sunrice Admin's `update`, which a member has by default. The isolation test tries it as that, and cannot see that another was meant. An action given to the test by hand, with `action()`, does fail without one |
 | Something that belongs to an entity, such as a page of a site | `within()` in `scope()`, `allowed()` and the relation field: only entities they may do this with, by role and state |
 | Own route in the customer panel | `Isolation::panel()` asks every route in the router as everybody, and fails on one it has no case for |
+| Something the isolation test could not run: no valid input, or an action refused to everyone who may do it | `Isolation::panel()` fails and names it. It asks an action about an entity in use and one switched off, or about one in the trash if it is for that. What can't run there gets a test of its own and is named in `covered` |
 | Another workspace in an own page, a list of choices or a message, or a rule that tells what others have | `Isolation::panel()` searches every answer for it, and sends the name of something of another workspace and one that nobody has: the answer has to be the same. Its docblock says what it cannot see |
 | MCP tool | Must extend `CustomerTool`, which finds records through the scope. Otherwise boot fails |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
@@ -779,8 +780,8 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Over the limit | Numbers for the owner only (section 5.2) |
 | Workspace address already in use | No message: a number is added |
 | Public name already in use (subdomain) | "Taken". This cannot be hidden: anyone can open the address |
-| Inviting an address | Same answer whether or not it has an account. One person sends at most 20 mails an hour, and 3 a day to one mailbox; `ana+1@` and `ana+2@` are one. Offers of a workspace count too. They are told when it is too much |
-| A mailbox that got 5 of these mails in a day, from anybody | The invitation or offer stands and is answered as always. Only the mail is not sent, and nobody is told, since that would say what others sent |
+| Inviting an address | Same answer whether or not it has an account. One person sends at most 20 mails an hour, and 3 a day to one mailbox; `ana+1@` and `ana+2@` are one, and so is an address at Gmail with and without dots. An address in quotes or with a comment is refused. Offers of a workspace count too. They are told when it is too much |
+| A mailbox that got 20 of these mails in a day, from anybody | The invitation or offer stands and is answered as always, and an invitation that was open keeps its link. Only the mail is not sent. That is not told, since it would say what others sent: the page always says to invite again tomorrow if it does not arrive |
 | Errors | Never contain ids, names or SQL from outside the scope |
 
 Two things are visible and accepted: entity ids and invoice numbers go up by one, so a customer can guess how many exist in total. Gap-free invoice numbers are required, and ids give no access.

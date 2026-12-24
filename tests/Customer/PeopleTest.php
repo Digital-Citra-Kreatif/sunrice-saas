@@ -12,6 +12,7 @@ use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Mail\CustomerMail;
 use Sunrice\Saas\Mail\InvitationMail;
 use Sunrice\Saas\Mail\OfferMail;
+use Sunrice\Saas\Mail\Postage;
 use Sunrice\Saas\Mail\RemovedMail;
 use Sunrice\Saas\Mail\TransferredMail;
 use Sunrice\Saas\Staff\StaffChanges;
@@ -54,7 +55,7 @@ function mailedPath(): string
 describe('an invitation', function () {
     it('goes from the page to the mail to the workspace, and works once', function () {
         ($this->as)($this->adi);
-        ($this->invite)('New@Example.com')->assertSessionHasNoErrors()->assertSessionHas('success', 'The invitation is sent.');
+        ($this->invite)('New@Example.com')->assertSessionHasNoErrors()->assertSessionHas('success', 'The invitation is sent. If it does not arrive, invite them again tomorrow.');
         expect(mails())->toHaveCount(1)->and(mails()[0])->to->toBe('new@example.com')->subject->toBe('You are invited to Bakery');
         $link = mailedPath();
 
@@ -131,6 +132,9 @@ describe('an invitation', function () {
         ($this->as)(user('New', ['email_verified_at' => null]))->get($link);
         $this->getJson($link)->assertNotFound(); // Any other page answers a 403, which Sunrice Admin keeps with its address.
         $this->postJson($link)->assertNotFound();
+        // Nor where there is no such page.
+        $this->putJson($link)->assertNotFound();
+        $this->getJson("{$link}/more")->assertNotFound();
         $this->getJson('/app/workspaces')->assertForbidden();
 
         $log = Activity::query()->get()->toJson(JSON_UNESCAPED_SLASHES);
@@ -168,32 +172,57 @@ describe('an invitation', function () {
         ($this->invite)('last@example.com')->assertSessionHasNoErrors();
     });
 
-    it('goes five times a day to one mailbox, whoever sends it, and nobody is told', function () {
+    it('goes twenty times a day to one mailbox, whoever sends it, and nobody is told', function () {
         $invite = function (string $name, string $email): void {
             $workspace = workspaces()->create($user = user($name), $name);
-            ($this->as)($user)->post("/app/workspaces/{$workspace->id}/invitations", ['email' => $email, 'role' => 'member'])->assertSessionHasNoErrors()->assertSessionHas('success', 'The invitation is sent.');
+            ($this->as)($user)->post("/app/workspaces/{$workspace->id}/invitations", ['email' => $email, 'role' => 'member'])->assertSessionHasNoErrors()->assertSessionHas('success', 'The invitation is sent. If it does not arrive, invite them again tomorrow.');
             expect($workspace->members()->open()->count())->toBe(1);
         };
-        foreach (range(1, 5) as $i) {
+        foreach (range(1, 20) as $i) {
             $invite("Sender {$i}", 'New+'.$i.'@example.com');
         }
-        expect(mails())->toHaveCount(5);
-        $invite('Sender 6', 'new@example.com');
-        expect(mails())->toHaveCount(5);
-        $invite('Sender 7', 'newer@example.com');
+        expect(mails())->toHaveCount(20);
+        $invite('Sender 21', 'new@example.com');
+        expect(mails())->toHaveCount(20);
+        $invite('Sender 22', 'newer@example.com');
         $this->travel(25)->hours();
-        $invite('Sender 8', 'new@example.com');
-        expect(mails())->toHaveCount(7);
+        $invite('Sender 23', 'new@example.com');
+        expect(mails())->toHaveCount(22);
     });
 
-    it('counts what goes to one mailbox under several names as one address', function () {
-        ($this->as)($this->adi);
-        foreach (range(1, 3) as $i) {
-            ($this->invite)("new+{$i}@example.com")->assertSessionHasNoErrors();
+    it('keeps its link while the mailbox gets no more mail, and is otherwise as asked', function () {
+        workspaces()->invite($this->adi, $this->bakery, 'new@example.com');
+        $link = mailedPath();
+        foreach (range(2, 20) as $i) {
+            Postage::canReceive('new@example.com');
         }
-        ($this->invite)('new+4@example.com')->assertSessionHasErrors('email');
-        expect(mails())->toHaveCount(3);
+        $this->travel(1)->hours();
+        ($this->as)($this->olga);
+        ($this->invite)('new@example.com', 'admin')->assertSessionHasNoErrors()->assertSessionHas('success', 'The invitation is sent. If it does not arrive, invite them again tomorrow.');
+        expect(mails())->toHaveCount(1)->and($this->bakery->members()->open()->sole())->role->toBe(Role::Admin)->invited_by->toBe($this->olga->id);
+
+        ($this->as)($new = user('New'))->post($link)->assertRedirect($this->url);
+        expect($this->bakery->roleOf($new))->toBe(Role::Admin);
     });
+
+    it('is not for an address that can be written in many ways', function (string $email) {
+        ($this->as)($this->adi);
+        ($this->invite)($email)->assertSessionHasErrors('email');
+        expect(mails())->toBe([]);
+    })->with(['"new"@example.com', '"\\new"@example.com', 'new(x)@example.com']);
+
+    it('counts what goes to one mailbox under several names as one address', function (array $names, string $another) {
+        ($this->as)($this->adi);
+        foreach (array_slice($names, 0, 3) as $name) {
+            ($this->invite)($name)->assertSessionHasNoErrors();
+        }
+        ($this->invite)($names[3])->assertSessionHasErrors('email');
+        ($this->invite)($another)->assertSessionHasNoErrors();
+        expect(mails())->toHaveCount(4);
+    })->with([
+        'a tag' => [['new+1@example.com', 'new+2@example.com', 'new@example.com', 'new+4@example.com'], 'n.ew@example.com'],
+        'dots at Gmail' => [['new.one@gmail.com', 'n.ewone@gmail.com', 'newone@googlemail.com', 'new.on.e+4@googlemail.com'], 'newtwo@gmail.com'],
+    ]);
 
     it('is one of fifty at most, old ones not counted, and replacing one is not another', function () {
         $rows = fn (int $many, $at) => array_map(fn (int $i): array => ['workspace_id' => $this->bakery->id, 'email' => "{$at->day}-{$i}@example.com", 'role' => 'member', 'invited_by' => $this->olga->id, 'created_at' => $at, 'updated_at' => $at], range(1, $many));
@@ -431,11 +460,11 @@ describe('a mail', function () {
 
     it('makes no link or markup of a name, and links to the app\'s own address', function () {
         $this->olga->update(['name' => '![x](https://evil.example/a.png)']);
-        workspaces()->rename($this->adi, $this->bakery, '[Win a prize](//evil.example) <b>now</b>');
+        workspaces()->rename($this->adi, $this->bakery, '[Win a prize](evil) <b>now');
         // Whoever asks says which address the app has.
         ($this->as)($this->olga)->post("http://evil.example{$this->url}/invitations", ['email' => 'new@example.com', 'role' => 'member'])->assertSessionHasNoErrors();
 
-        expect(mails()[0]['html'])->not->toContain('href="https://evil')->not->toContain('src="https://evil')->not->toContain('<b>now')->toContain('Win a prize')
+        expect(mails()[0]['html'])->not->toContain('href="evil')->not->toContain('src="https://evil')->not->toContain('<b>now')->toContain('Win a prize')
             ->and(mailedPath())->toStartWith('/app/invitations/');
     });
 
@@ -459,7 +488,21 @@ describe('a mail', function () {
         $link = '/app/invitations/'.workspaces()->invite($this->olga, $this->bakery, 'new@example.com')->plainToken;
         expect(mails()[0]['html'])->toContain('Someone without a name invites you')->not->toContain('olga@')->not->toContain('evil');
         ($this->as)(user('New'))->get($link)->assertDontSee('olga@example.com');
-    })->with(['', ' ', 'Unlock: https://evil.example', 'WWW.evil.example', 'help@evil.example']);
+    })->with(['', ' ', 'Unlock: https://evil.example', 'WWW.evil.example', 'help@evil.example', 'Bank evil.example', 'evil。example', 'Bank/evil', "ev\u{200B}il"]);
+
+    it('has other words for a workspace whose name looks like an address', function (string $name) {
+        $this->bakery->forceFill(['name' => $name])->save();
+        workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
+        expect(mails()[0])->subject->toBe('You are invited to a workspace')->html->toContain('Olga invites you to work together in a workspace.')->not->toContain('evil');
+    })->with(['Unlock at evil-login.example/unlock', 'evil.example', 'https:/evil', '//evil', 'mailto:x@evil', "evil\u{200E}", "https\u{FF1A}\u{FF0F}\u{FF0F}evil", 'http:\\\\evil', "evil\u{2028}two"]);
+
+    it('has every other name as it was typed', function (string $name) {
+        $this->olga->forceFill(['name' => $name])->save();
+        workspaces()->rename($this->olga, $this->bakery, $name);
+        workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
+        $mail = app('mailer')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        expect($mail->getSubject())->toBe("You are invited to {$name}")->and((string) $mail->getTextBody())->toContain("{$name} invites you to work together in {$name}.");
+    })->with(['J. Jansen', 'Jansen B.V.', 'PT. Roti Enak, Tbk.', 'No.1 Café & Söhne', "D'Angelo-Smith (2.0)", 'Budi S.T., M.M.']);
 
     it('is in the language of who sent it', function () {
         app()->setLocale('id');
