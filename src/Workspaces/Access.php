@@ -16,7 +16,8 @@ use Sunrice\Saas\Facades\Saas;
 
 /**
  * Who reaches a workspace: the owner and the accepted members, as the
- * database has them now. Nothing here is kept between two checks.
+ * database has them now. Nothing here is kept between two checks. Inside
+ * Saas::only() no other workspace is there, for reading and for writing.
  *
  * @internal
  */
@@ -68,6 +69,7 @@ final class Access
         }
 
         $id = self::id($user);
+        Scope::narrowToWorkspace($workspaces, 'reached.id');
 
         return $workspaces->whereExists($person->toBase())->where(function (Query $query) use ($id, $roles): void {
             foreach ($roles as $role) {
@@ -134,7 +136,7 @@ final class Access
     public static function role(?Authenticatable $user, ?Workspace $workspace, bool $lock = false): ?Role
     {
         $person = self::person($user)?->when($lock, fn (Builder $query) => $query->lockForUpdate())->first();
-        if ($person === null || $workspace === null) {
+        if ($person === null || $workspace === null || ! Scope::holds($workspace->id)) {
             return null;
         }
         if ($workspace->owner_id === $person->getKey()) {

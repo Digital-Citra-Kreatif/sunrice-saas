@@ -25,6 +25,7 @@ use Sunrice\Saas\Limits\Activation;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * A screen of the customer panel, which takes no other resources.
@@ -100,6 +101,9 @@ abstract class CustomerResource extends Resource
         if ($query->getQuery()->wheres === []) {
             throw new LogicException(static::class.'::scope() narrows nothing, so customers would see every '.static::model().'.');
         }
+        if (Scope::isOn() && ! str_contains($query->toSql(), 'saas_workspaces')) {
+            throw new LogicException(static::class.'::scope() asks for no workspace, so inside Saas::only() it would show what belongs to others too. Use within() in it.');
+        }
 
         return $query->whereExists($person->toBase());
     }
@@ -149,6 +153,7 @@ abstract class CustomerResource extends Resource
         }
 
         return isset($workspaces[self::workspaceOf($record)])
+            && Scope::has($entity->key, $record->getOriginal($record->getKeyName()))
             && ($record->getOriginal('inactive_reason') === null || ! $ability->needsActiveEntity());
     }
 

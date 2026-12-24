@@ -510,6 +510,10 @@ $site->plan()->allows('custom_domain');   // works without a workspace, in singl
 // May this person do it? Asked of the entity, or of the workspace when there is none yet
 $site->allows($user, EntityAbility::Delete);
 $workspace->allowsEntity($user, 'sites', EntityAbility::Create);
+
+// As if there were no other workspace, or nothing but these two sites (section 8.10)
+Saas::only($workspace, null, fn () => ...);
+Saas::only($workspace, ['sites' => [12, 15]], fn () => ...);
 ```
 
 The entity model uses one trait, `BelongsToWorkspace`: the relation, `active()`, `accessibleTo($user)` and enforcement. Creating over the limit throws `LimitReached`. It extends `ValidationException`, so forms, HTTP and MCP tools already show it properly. Only the owner is told numbers. Others read: "This workspace cannot take more sites. Ask its owner."
@@ -849,7 +853,7 @@ Someone's role is that of the workspace of the record, never the best one they h
 | Staff | The staff endpoint only, by staff permissions |
 | Any token of a locked person, or in single tenant (customer tokens) | Nothing |
 
-A token follows the person through all their workspaces. Limiting one to a single workspace is left out of version 1 (section 14).
+A token follows the person through all their workspaces. Limiting one to a single workspace is left out of version 1 (section 14). Code can limit a call: section 8.10.
 
 There is no AI access until the app asks for it with `aiAccess()` and `tools()` in its panel. Tokens, their page, the endpoint, its limits and the log are Sunrice Admin's. A tool names one resource and one ability, and the resource answers for it as for its screens: `query()` for what there is, `can()` for the role, and the same check where an entity is saved. Every call asks again. A tool that views or exports is marked read-only and no other is, or the app does not start. A read-only token has only those. Every tool runs in one transaction, its answer included, and what it wrote is undone when it only reads or answers with an error. Not undone: jobs, mail, cache, files and other connections. A tool that ends that transaction itself fails, but what it wrote before stays. What a tool did is in the activity log, with its name and that of the token.
 
@@ -997,6 +1001,44 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 | Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant only that is left, since the package may do nothing there: a user who still owns workspaces from before is refused with a database error |
 | Has or had a subscription, or has invoices | Cannot be deleted, and staff read why. The account can be locked or anonymized |
 | Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, open invitations to their address and their proofs go, an open invoice becomes void, and invoices keep their snapshot, with the name. In single tenant the same is taken away, from what was kept before the switch, but nothing is refused: nobody can hand over a workspace there |
+
+### 8.10 Held to one workspace
+
+`Saas::only($workspace, $things, $closure)` runs a piece of code as if there were no other workspace, or with `$things` nothing but those things in it. It is for a call that acts for a person in one place only, such as a tool.
+
+**What it reaches = what the person may do now, in this workspace, with these things.** It only narrows. It is asked where roles are read (`Access`), so there is no second list of rights that could differ. What is outside gets the same "not found" as what does not exist.
+
+| | One workspace | Things chosen |
+|---|---|---|
+| Lists, one record, counts, exports, pages and tools of an entity | Those of this workspace | Only the chosen ones. Other types are not there |
+| Change, delete, switch off, download link | As the role | The chosen ones, as the role |
+| Create, copy, restore, switch on | In this workspace, as the role | Refused: a new one was not chosen, and an old one is not told apart from it |
+| Move, out of it or into it | Refused, for the owner of both too | Refused |
+| What belongs to an entity (`within()`) | With its entity | With its entity |
+| A resource for something else, whose `scope()` asks for no workspace | An error that says so | The same |
+| The workspace: its name, somebody's own role | This one | This one |
+| Its people, invitations, offer, name, switch, deleting it | As the role | Not there, refused |
+| A new workspace, accepting an invitation | Refused: both are outside it | Refused |
+| Plan, invoices, proofs, the usage page | Not there: they are about all somebody owns | Not there |
+| "You already have one with this name" | Only among what is reached, so a name can be used twice | The same |
+| No room for more | Refused as always, and the owner reads no numbers: they count what is outside it | |
+
+**Limits count everything the owner has**, inside it too. Otherwise it would give room that isn't there. A place that comes free is for whatever waits longest, also in another workspace, and the app is told of it as always.
+
+**Where an entity is created, restored or moved** it is checked on every panel, in jobs and commands, and for quiet saves, not only in the customer panel.
+
+| Situation | What happens |
+|---|---|
+| One inside another | What both allow |
+| An error in it | It ends all the same, so the next request or job of the same worker starts without |
+| No things (`[]`), or a type without ids | An error, never "all". All is `null` |
+| An unknown workspace, type or id | Nothing |
+| A generator, lazy collection, closure or streamed answer is returned | An error: it would work after the end, without the boundary |
+| A query made inside | Stays narrow. One made before stays wide |
+| A listener, or a job that runs at once | Runs inside it |
+| A job, mail or `DB::afterCommit()` that runs later | Runs without it. Give a job the ids of what was found, not the person |
+
+It can't hold code that asks nobody: `Site::find()`, `DB::table()`, `$workspace->members`. That is so everywhere (8.4). Nor what other packages show about a person, such as their profile and tokens, or what staff do by permission.
 
 ## 9. Changes by staff
 
@@ -1326,7 +1368,7 @@ The only allowed differences are listed in the pull request. A release waits unt
 
 | Left out | Until |
 |---|---|
-| An AI token for one workspace only | Someone needs it. It adds a column to Admin's token table |
+| An AI token for one workspace only | Someone needs it. The boundary is there (`Saas::only()`, section 8.10). It still takes a column in Admin's token table, and a place that reads it |
 | Add-ons, limits on members, usage-based billing | Add-ons are planned. They would add one table and one step in 5.1 |
 | Plans per workspace, several plans per user | Decided against |
 | Custom workspace roles | An app needs one |

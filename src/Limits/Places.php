@@ -18,6 +18,7 @@ use Sunrice\Saas\Http\Customer\InCustomerPanel;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -51,14 +52,10 @@ final class Places
         }
 
         [$id, $trashed] = $destination = self::destination($entity, $values);
-        if (InCustomerPanel::now()) {
-            self::authorize($type, $entity, $id, $trashed);
-        }
+        self::authorize($type, $entity, $id, $trashed);
         if ($trashed) { // The trash takes no place.
             self::destination($entity, $values, lock: true) === $destination || self::refuse(__('This has just been changed. Please try again.'));
-            if (InCustomerPanel::now()) {
-                self::authorize($type, $entity, $id, $trashed, lock: true);
-            }
+            self::authorize($type, $entity, $id, $trashed, lock: true);
 
             return null;
         }
@@ -74,9 +71,7 @@ final class Places
         if ($workspace->owner_id !== $owner || self::destination($entity, $values, lock: true) !== $destination) {
             self::refuse(__('This has just been changed. Please try again.')); // Locking another owner now would break the order.
         }
-        if (InCustomerPanel::now()) {
-            self::authorize($type, $entity, $id, $trashed, lock: true); // Their role can have ended since the first look.
-        }
+        self::authorize($type, $entity, $id, $trashed, lock: true); // Their role can have ended since the first look.
         $workspace->isActive() || self::refuse(__('This workspace is not in use.'));
 
         $allowance = new Allowance($owner, locked: true);
@@ -89,13 +84,21 @@ final class Places
     /**
      * In the customer panel, whatever form or handler saves it: only where
      * the one who is signed in may add one, or move it, themselves. With
-     * $lock as it is now, past the snapshot of the transaction.
+     * $lock as it is now, past the snapshot of the transaction. Inside
+     * Saas::only() it stays in there, whatever panel this is and whoever saves it.
      */
     private static function authorize(Entity $type, Model $entity, mixed $to, bool $trashed, bool $lock = false): void
     {
+        if (! InCustomerPanel::now() && ! Scope::isOn()) {
+            return;
+        }
         $from = $entity->exists ? $entity->newQueryWithoutScopes()->whereKey(self::key($entity))->toBase()->when($lock, fn (Query $query) => $query->lockForUpdate())->value('workspace_id') : $to;
+        $isChosen = $trashed && $entity->exists ? Scope::has($type->key, self::key($entity)) : Scope::allows($type->key, EntityAbility::Create);
+        if (! Scope::holds($from) || ! Scope::holds($to) || ! $isChosen) {
+            throw (new ModelNotFoundException)->setModel($entity::class);
+        }
         $moves = $from != $to; // One of them can be the text of a form.
-        if ($to === null || ($trashed && $entity->exists && ! $moves)) {
+        if (! InCustomerPanel::now() || $to === null || ($trashed && $entity->exists && ! $moves)) {
             return; // The first is refused below, the second is a delete.
         }
         foreach ($moves ? [$from, $to] : [$to] as $id) {

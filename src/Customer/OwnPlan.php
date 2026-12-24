@@ -34,6 +34,7 @@ use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Staff\ChangeLog;
 use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * What somebody sees of their own plan, and may do with it. It is about the
@@ -52,10 +53,10 @@ final class OwnPlan
 
     public function __construct(private readonly ChangeLog $log, private readonly Impersonation $impersonation) {}
 
-    /** With plans off there is no page, and nothing to do. */
+    /** With plans off there is no page, and nothing to do. Nor inside Saas::only(): a plan is no part of a workspace. */
     public static function isOpen(): bool
     {
-        return app(PlanSettings::class)->plans;
+        return app(PlanSettings::class)->plans && ! Scope::isOn();
     }
 
     /** @return array<string, mixed> */

@@ -13,6 +13,7 @@ use Sunrice\Saas\CustomerResource;
 use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\EntityAbility;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * What there is in somebody's workspaces, by entity type, and its pages in
@@ -35,6 +36,7 @@ final class Things
                 continue;
             }
             $all = $entity->existing(array_keys($here(EntityAbility::View)));
+            Scope::narrowToThings($all, $key, $all->getModel()->getQualifiedKeyName());
             $resource = self::resource($entity);
             $create = $here(EntityAbility::Create) !== [] && $resource !== null && $user instanceof Authorizable && $resource::can($user, EntityAbility::Create->value);
 

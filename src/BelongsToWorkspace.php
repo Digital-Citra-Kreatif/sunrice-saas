@@ -17,6 +17,7 @@ use Sunrice\Saas\Limits\Places;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 use Throwable;
 
@@ -73,9 +74,13 @@ trait BelongsToWorkspace
     public function scopeAccessibleTo(Builder $query, ?Authenticatable $user): Builder
     {
         $workspace = $query->getModel()->qualifyColumn('workspace_id');
-        $roles = Saas::entityOf($query->getModel())->roles(EntityAbility::View);
+        $id = $query->getModel()->getQualifiedKeyName();
+        $type = Saas::entityOf($query->getModel());
 
-        return Access::narrow($query, fn (Query $rows) => $rows->whereIn($workspace, Access::workspaces($user, $roles)));
+        return Access::narrow($query, function (Query $rows) use ($workspace, $id, $type, $user): void {
+            $rows->whereIn($workspace, Access::workspaces($user, $type->roles(EntityAbility::View)));
+            Scope::narrowToThings($rows, $type->key, $id);
+        });
     }
 
     /**
@@ -87,8 +92,11 @@ trait BelongsToWorkspace
         $entity = $this->exists ? $this->newQueryWithoutScopes()->whereKey($this->getKey())->first() : null;
         $workspace = $entity === null ? null : Workspace::query()->whereKey($entity->getAttribute('workspace_id'))->first();
 
+        $type = Saas::entityOf($this)->key;
+
         return $workspace !== null
-            && $workspace->allowsEntity($user, Saas::entityOf($this)->key, $ability)
+            && $workspace->allowsEntity($user, $type, $ability)
+            && Scope::has($type, $this->getKey())
             && ($entity->isActive() || ! $ability->needsActiveEntity());
     }
 

@@ -14,6 +14,8 @@ use Sunrice\Admin\Panel;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
+use Sunrice\Saas\Workspaces\Scope;
+use Sunrice\Saas\Workspaces\Workspace;
 
 /** What apps call, through the Facades\Saas facade. */
 final class Saas
@@ -114,6 +116,36 @@ final class Saas
     public function isCustomer(?Authenticatable $user): bool
     {
         return Access::person($user)?->exists() === true;
+    }
+
+    /**
+     * Runs the closure with one workspace, or with chosen things in it, as if
+     * there were no others:
+     *
+     *     Saas::only($workspace, null, fn () => app(ListSites::class)->handle($request));
+     *     Saas::only($workspace, ['sites' => [12, 15]], fn () => …);
+     *
+     * It gives no right: what somebody may not do, they may not do here. With
+     * things chosen, there is nothing but those, and nothing can be added. One
+     * inside another gives what both allow. It ends with the closure, whatever
+     * happens in it, so nothing that does its work later may be returned.
+     *
+     * It narrows whatever asks who may do what: accessibleTo(), allows(),
+     * CustomerResource, CustomerTool, Workspaces, Activation, and where an
+     * entity is created, restored or moved. Not a query that starts from the
+     * model or was made before, and not a job that runs later: give that the
+     * ids of what was found. Limits still count all the owner has.
+     *
+     * @template TResult
+     *
+     * @param  Workspace|int  $workspace  or its id. One that doesn't exist has nothing in it
+     * @param  array<string, non-empty-list<int|string>>|null  $things  ids by the key of the entity, null for all in the workspace
+     * @param  Closure(): TResult  $do
+     * @return TResult
+     */
+    public function only(Workspace|int $workspace, ?array $things, Closure $do): mixed
+    {
+        return Scope::during($workspace, $things, $do);
     }
 
     /** What this owner of workspaces may have. Ask it for the owner, whoever is signed in. */

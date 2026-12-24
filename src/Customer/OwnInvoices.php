@@ -17,6 +17,7 @@ use Sunrice\Saas\Calendar;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * The invoices of the person who is signed in, and of nobody else: also not
@@ -65,10 +66,10 @@ final class OwnInvoices
         ];
     }
 
-    /** @return Builder<Invoice> */
+    /** @return Builder<Invoice> none inside Saas::only(): they are no part of a workspace */
     public static function of(?Authenticatable $user): Builder
     {
         // Without a person `user_id` would be compared with null, which is nobody's.
-        return Invoice::query()->where('user_id', Access::id($user) ?? 0);
+        return Invoice::query()->where('user_id', Scope::isOn() ? 0 : Access::id($user) ?? 0);
     }
 }

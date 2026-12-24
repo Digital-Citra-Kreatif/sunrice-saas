@@ -14,6 +14,7 @@ use Sunrice\Saas\Entity;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -37,7 +38,7 @@ final class HomeController
             'workspaces' => $workspaces,
             'more' => max(0, Workspace::query()->accessibleTo($user)->count() - self::SHOWN),
             'things' => Things::of($user),
-            'waiting' => self::waiting($user),
+            'waiting' => Scope::isWhole() && self::waiting($user),
             'creating' => WorkspacesController::creating($user),
         ]);
     }

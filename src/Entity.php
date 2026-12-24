@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * An entity type, as the app declared it with Saas::entity().
@@ -43,7 +44,7 @@ final readonly class Entity
 
     public function isFor(Role $role, EntityAbility $ability, bool $inActiveWorkspace): bool
     {
-        return in_array($role, $this->roles($ability), true) && ($inActiveWorkspace || ! $ability->needsActiveWorkspace());
+        return in_array($role, $this->roles($ability), true) && ($inActiveWorkspace || ! $ability->needsActiveWorkspace()) && Scope::allows($this->key, $ability);
     }
 
     /**
