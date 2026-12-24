@@ -52,7 +52,7 @@ final class InvoiceMail extends CustomerMail
         $day = fn (mixed $moment): string => $moment instanceof CarbonInterface ? Paper::day($moment) : '';
         $words = [
             'plan' => $this->isMade ? $invoice->product['name'] : Product::query()->find($plan?->product_id)->name ?? '', 'end' => $day($plan?->ends_at), 'until' => $day($plan?->grace_ends_at),
-            'number' => $invoice->number, 'amount' => Paper::money($invoice->total, $invoice->currency), 'due' => $day($invoice->due_at),
+            'number' => $invoice->number, 'amount' => Paper::money($invoice->total, $invoice->currency), 'due' => $day($invoice->due()),
         ];
         $say = fn (string $text): HtmlString => new HtmlString(__($text, self::coded($words)));
         $isTrial = $plan?->status === SubscriptionStatus::Trialing;

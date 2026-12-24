@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Renewals;
+use Sunrice\Saas\Billing\SettlePayment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\OwnPlan;
 use Sunrice\Saas\Plans\Interval;
@@ -70,3 +75,20 @@ it('moves what was changed just before, as it is by then', function () {
     expect($results)->each->toBe('ok')->and(($this->left)())->toBe([3, 20])->and(($this->lines)())->toBe(0)
         ->and(Subscription::query()->firstWhere('user_id', $this->olga->id)->status->value)->toBe('ended');
 });
+
+it('moves the last day of an invoice once, whatever is done with it at that moment', function (string $table, bool $paid) {
+    raceBilling();
+    Notification::fake();
+    $invoice = invoice($this->olga);
+    $payment = Transfers::begin($invoice);
+    DB::table('saas_invoices')->where('id', $invoice->id)->update(['due_at' => now('UTC')->subDays(35), 'paused_at' => now('UTC')->subDays(38)]);
+    $results = $this->race($table, $table === 'users' ? $this->olga->id : $invoice->id, [
+        $this->end, $this->end, fn () => Renewals::run() === 0 || throw new RuntimeException('It failed for somebody.'), $this->end,
+        ...($paid ? [fn () => SettlePayment::run($payment->id)] : []),
+    ]);
+
+    $invoice = Invoice::query()->findOrFail($invoice->id);
+    expect($results)->each->toBe('ok')->and($invoice->status->value)->toBe($paid ? 'paid' : 'open')
+        ->and(($this->left)()[1])->toBe(2)->and($invoice->paused_at !== null && ! $paid)->toBeFalse();
+    $paid || expect(Calendar::day($invoice->due_at))->toBe(Calendar::day(now()->addDays(3)));
+})->with(['users', 'saas_invoices'])->with(['not paid' => false, 'paid' => true]);

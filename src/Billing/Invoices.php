@@ -92,6 +92,15 @@ final class Invoices
         return $open->forceFill(['status' => InvoiceStatus::Void, 'voided_at' => now()])->save();
     }
 
+    /** Whoever has one to pay has as many days for it as before the app was single tenant. With the person locked. */
+    public static function resume(mixed $user): void
+    {
+        if (Readiness::hasInvoices()) {
+            Invoice::query()->where('user_id', $user)->where('status', InvoiceStatus::Open)->whereNotNull('paused_at')->lockForUpdate()->get()
+                ->each(fn (Invoice $open): bool => $open->forceFill(['due_at' => $open->due(), 'paused_at' => null])->save());
+        }
+    }
+
     /**
      * What comes after this period is something else now, or begins on another
      * day: the invoice for it is void, and the next saas:tick issues the

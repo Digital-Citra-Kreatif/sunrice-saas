@@ -186,11 +186,11 @@ final class OnCommand extends Command
     {
         foreach (Pause::waiting() as $day => $count) {
             $days = Calendar::daysSince(CarbonImmutable::parse($day, Calendar::zone()));
-            $this->components->twoColumnDetail("Paused since {$day}, plans: {$count['plans']}, limits: {$count['limits']}", 'end '.($days === 1 ? '1 day' : "{$days} days").' later'.(Saas::multiTenant() ? '' : ', and more for each day until it is on'));
+            $this->components->twoColumnDetail("Paused since {$day}, plans: {$count['plans']}, limits: {$count['limits']}, invoices: {$count['invoices']}", 'end '.($days === 1 ? '1 day' : "{$days} days").' later'.(Saas::multiTenant() ? '' : ', and more for each day until it is on'));
         }
-        $running = Saas::multiTenant() ? ['plans' => 0, 'limits' => 0] : Pause::begin(now()->toImmutable(), dry: true);
+        $running = Saas::multiTenant() ? ['plans' => 0, 'limits' => 0, 'invoices' => 0] : Pause::begin(now()->toImmutable(), dry: true);
         if (array_sum($running) > 0) {
-            $this->components->warn('Not paused, so their days go by, plans: '.$running['plans'].', limits: '.$running['limits'].'. Run "php artisan saas:off --since=" first, with the day it was turned off.');
+            $this->components->warn('Not paused, so their days go by, plans: '.$running['plans'].', limits: '.$running['limits'].', invoices: '.$running['invoices'].'. Run "php artisan saas:off --since=" first, with the day it was turned off.');
         }
     }
 
