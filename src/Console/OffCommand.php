@@ -160,7 +160,7 @@ final class OffCommand extends Command
     {
         $payments->isEmpty() || $this->components->twoColumnDetail($title, (string) $payments->count());
         foreach ($this->output->isVerbose() ? $payments : $payments->take(self::LISTED) as $payment) {
-            $this->components->twoColumnDetail("  {$payment->invoice->number}, {$payment->currency} {$payment->amount}", $payment->reference);
+            $this->components->twoColumnDetail("  {$payment->invoice->number}, {$payment->currency} {$payment->received()}", $payment->reference);
         }
     }
 

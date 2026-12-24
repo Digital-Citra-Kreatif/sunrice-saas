@@ -35,20 +35,21 @@ final class SettlePayment
      * all that comes while the app is single tenant: nobody has a plan then.
      *
      * @param  (Closure(Payment): mixed)|null  $with  to write more on it, once it is locked and known to be settled
+     * @param  (Closure(Payment): bool)|null  $if  whether the money is still there, asked once it is locked
      * @return bool whether this settled it
      */
-    public static function run(int $payment, ?Closure $with = null): bool
+    public static function run(int $payment, ?Closure $with = null, ?Closure $if = null): bool
     {
         // Of which invoice it is, and whose, never changes, and is needed for the locks.
         $of = Payment::query()->findOrFail($payment)->invoice_id;
         $user = Invoice::query()->findOrFail($of)->user_id;
         $settled = false;
 
-        Subscriptions::pay($user, function (Subscription $plan) use ($payment, $of, &$settled): ?Invoice {
+        Subscriptions::pay($user, function (Subscription $plan) use ($payment, $of, $if, &$settled): ?Invoice {
             $settled = false; // Also when a deadlock undid it, and this is the second try.
             $invoice = Invoice::query()->whereKey($of)->lockForUpdate()->firstOrFail();
             $paid = Payment::query()->whereKey($payment)->lockForUpdate()->firstOrFail();
-            if (in_array($paid->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
+            if (in_array($paid->status, [PaymentStatus::Paid, PaymentStatus::Refunded], true) || ($if !== null && ! $if($paid))) {
                 return null;
             }
             if (! Saas::multiTenant() || $invoice->status !== InvoiceStatus::Open || $paid->amount !== $invoice->total || $paid->currency !== $invoice->currency

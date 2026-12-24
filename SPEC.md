@@ -1166,14 +1166,14 @@ Snap: the customer pays on a page of Midtrans, with QRIS, an e-wallet, a virtual
 | Status | Payment |
 |---|---|
 | `settlement`, or `capture` without doubts, for exactly our amount and currency | `SettlePayment` |
-| The same for another amount or currency | `review`, with what came |
+| The same for another amount or currency | `review`, with what came. Staff approve it as it is, or give back what came: all of it, also when that is more or less than the invoice. In another currency, or with a part of a rupiah, the amount of the invoice is noted |
 | `capture` with `challenge` | `review`. Nobody has the money yet, so it can't be approved or given back here. Staff accept or refuse it in Midtrans, and this follows |
 | `pending`, or nothing chosen yet | Stays `pending` |
 | `deny`, `failure` | Stays `pending` while the page is open: they can try another card there. After a doubt: `failed`, and the page is closed |
 | `expire`, `cancel` | `failed` |
 | `refund`, `chargeback` and parts of them | Written down for staff to see. One that was never settled here goes to `review` |
 
-One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected. Only `cancel`, `refund` and `chargeback` take it away again. Any other answer after that was slow, and is ignored.
+One that is `paid` stays that, whatever comes later. Money that is in `review` stays there until staff decide: it can be approved or given back, and not rejected. Only `cancel`, `refund` and `chargeback` take it away again. Any other answer after that was slow, and is ignored. `SettlePayment` looks again under its locks whether the money is still there, so one that was cancelled or went back a moment before gives no plan.
 
 **Messages that never come.** `saas:midtrans` is scheduled every five minutes when there is a key, in both modes and whatever is turned off. It asks about payments under way: after 5 minutes at first, then less and less often, up to an hour, and once more when the page is over. A doubt about a card is asked about each hour until Midtrans has decided. A page that should be closed and isn't, is closed. When Midtrans is down, the run stops and the next one goes on. One payment that fails holds up none of the others.
 

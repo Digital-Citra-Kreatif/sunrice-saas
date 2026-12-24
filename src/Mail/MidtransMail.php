@@ -44,7 +44,7 @@ final class MidtransMail extends CustomerMail
     public function toMail(): MailMessage
     {
         $payment = Payment::query()->findOrFail($this->payment);
-        $words = ['number' => $payment->invoice->number, 'order' => $payment->reference, 'amount' => Paper::money($payment->amount, $payment->currency)];
+        $words = ['number' => $payment->invoice->number, 'order' => $payment->reference, 'amount' => Paper::money($payment->received(), $payment->currency)];
         $say = fn (string $text): HtmlString => new HtmlString(__($text, self::coded($words)));
         $came = Midtrans::came($payment);
         $mail = $this->message(__('A payment waits for you: :number', $words))->line($came

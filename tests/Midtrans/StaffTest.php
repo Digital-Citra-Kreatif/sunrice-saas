@@ -98,8 +98,8 @@ it('leaves a doubted card to Midtrans, and lets staff give back what can\'t be u
     $this->post("/admin/saas/invoices/{$this->payment->invoice_id}/void", ['reason' => 'Gone'])->assertSessionHasErrors(['reason' => 'A payment for it waits for an answer. Decide about that first.']);
 
     $shown = ($this->shown)('settlement', ['gross_amount' => '99000.00']);
-    expect([$shown['payment']['status'], $shown['payment']['midtrans']['came'], $shown['payment']['midtrans']['amount'], $shown['payment']['left']])->toBe(['review', true, '99000.00', 100_000]);
-    $this->post("/admin/saas/payments/{$this->payment->id}/refund", ['amount' => 100_000, 'refunded' => 0, 'reason' => 'Given back in Midtrans', 'confirmed' => []])->assertSessionHasNoErrors();
+    expect([$shown['payment']['status'], $shown['payment']['midtrans']['came'], $shown['payment']['midtrans']['amount'], $shown['payment']['left']])->toBe(['review', true, '99000.00', 99_000]);
+    $this->post("/admin/saas/payments/{$this->payment->id}/refund", ['amount' => 99_000, 'refunded' => 0, 'reason' => 'Given back in Midtrans', 'confirmed' => []])->assertSessionHasNoErrors();
     expect($this->payment->refresh()->status)->toBe(PaymentStatus::Refunded)->and($this->payment->invoice->status)->toBe(InvoiceStatus::Open);
 });
 

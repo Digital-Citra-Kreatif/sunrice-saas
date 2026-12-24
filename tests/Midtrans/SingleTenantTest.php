@@ -42,7 +42,7 @@ beforeEach(function () {
 
 it('records it, mails the seller and lists it, and gives nobody a plan', function (Closure $comes) {
     ($this->turn)(false);
-    $this->midtrans->is($this->payment->reference, 'settlement');
+    $this->midtrans->is($this->payment->reference, 'settlement', ['gross_amount' => '99000.00']); // What came is what they read.
     $before = Activity::query()->count();
     $comes($this);
     $comes($this);
@@ -53,9 +53,9 @@ it('records it, mails the seller and lists it, and gives nobody a plan', functio
     Notification::assertSentOnDemand(MidtransMail::class, function (MidtransMail $mail, array $channels, object $to): bool {
         $text = html_entity_decode((string) $mail->toMail()->render());
 
-        return $to->routes === ['mail' => 'billing@example.com'] && $mail->shouldSend($to) && str_contains($text, $this->invoice->number) && str_contains($text, '100,000') && str_contains($text, $this->payment->reference) && ! str_contains($text, 'Olga');
+        return $to->routes === ['mail' => 'billing@example.com'] && $mail->shouldSend($to) && str_contains($text, $this->invoice->number) && str_contains($text, '99,000') && str_contains($text, $this->payment->reference) && ! str_contains($text, 'Olga');
     });
-    expect(($this->said)('saas:off'))->toContain("Money that came through Midtrans, and nobody decided about 1 {$this->invoice->number}, IDR 100000 {$this->payment->reference}");
+    expect(($this->said)('saas:off'))->toContain("Money that came through Midtrans, and nobody decided about 1 {$this->invoice->number}, IDR 99000 {$this->payment->reference}");
 })->with([
     'by a message' => [fn ($test) => $test->postJson('/saas/midtrans', $test->midtrans->message($test->payment->reference))->assertOk()],
     'by the check' => [function ($test) {

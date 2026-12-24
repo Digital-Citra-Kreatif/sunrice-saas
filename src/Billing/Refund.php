@@ -20,8 +20,8 @@ final class Refund
     public static function left(Payment $payment): int
     {
         return match ($payment->status) {
-            PaymentStatus::Paid => max(0, $payment->amount - $payment->refunded_amount - $payment->invoice->credited),
-            PaymentStatus::Review => $payment->method === Midtrans::METHOD && ! Midtrans::came($payment) ? 0 : $payment->amount, // It came, and nothing was given for it.
+            PaymentStatus::Paid => max(0, $payment->received() - $payment->refunded_amount - $payment->invoice->credited),
+            PaymentStatus::Review => $payment->method === Midtrans::METHOD && ! Midtrans::came($payment) ? 0 : $payment->received(), // It came, and nothing was given for it.
             default => 0,
         };
     }
@@ -51,7 +51,7 @@ final class Refund
         }
         $isOver = $payment->status === PaymentStatus::Paid && self::has($payment) === null;
         $payment->refunded_amount += $amount;
-        if ($payment->refunded_amount === $payment->amount) {
+        if ($payment->refunded_amount === $payment->received()) {
             $payment->status = PaymentStatus::Refunded;
         }
         $payment->save();

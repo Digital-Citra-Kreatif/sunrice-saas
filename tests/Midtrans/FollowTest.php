@@ -177,7 +177,7 @@ it('mails whoever staff chose when somebody has to look, once, and with nothing 
     ($this->follow)(61);
     Midtrans::check($payment);
     expect($sent())->toBe(2);
-    $payment->forceFill(['status' => PaymentStatus::Refunded, 'refunded_amount' => $payment->amount])->save();
+    $payment->forceFill(['status' => PaymentStatus::Refunded, 'refunded_amount' => $payment->received()])->save();
     expect((new MidtransMail($payment))->shouldSend(new AnonymousNotifiable))->toBeFalse(); // Somebody was faster.
 });
 
