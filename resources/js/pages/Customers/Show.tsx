@@ -11,7 +11,7 @@ import type { Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
 import { amount, counted, onOff, role, State } from '../../state';
 import { Invoices } from './Invoices';
-import { ChangeButton, Decision, PlanCard, PlanDialog, Row, type Own, type Plan, type Product, type What } from './Plan';
+import { ChangeButton, Decision, PlanCard, PlanDialog, Row, type Open, type Own, type Plan, type Product, type What } from './Plan';
 
 /** `monthly`: an amount a month, and then `total` is what they used this month. */
 interface Limit { key: string; label: string; limit: number | null; free: number | null; total: number; inUse: number; own: Own | null; plan: string | null; monthly?: boolean }
@@ -24,6 +24,7 @@ interface Days extends Grace { key: string; label: string }
 interface Props {
     customer: { id: number; name: string; email: string };
     plan: Plan | null;
+    open: Open | null;
     /** The plan as it was when this page was loaded: nobody changes what they haven't seen. */
     version: string;
     products: Product[];
@@ -41,7 +42,7 @@ interface Props {
     plansOff: boolean;
 }
 
-export default function CustomersShow({ customer, plan, version, products, grace, limits, features, invoices, suggested, workspaces, may, self, plansOff }: Props) {
+export default function CustomersShow({ customer, plan, open, version, products, grace, limits, features, invoices, suggested, workspaces, may, self, plansOff }: Props) {
     useBreadcrumbs([{ label: t('Customers'), href: adminUrl('saas/customers') }, { label: customer.name }]);
     const [changing, setChanging] = useState<Limit | Feature | Days | null>(null);
     const [planning, setPlanning] = useState<What | null>(null);
@@ -123,7 +124,7 @@ export default function CustomersShow({ customer, plan, version, products, grace
             )}
 
             {changing && <Change key={changing.key} customer={customer} item={changing} suggested={suggested} labels={labels} amounts={keys} onClose={() => setChanging(null)} />}
-            {planning && <PlanDialog what={planning} customer={customer} plan={plan} version={version} products={products} suggested={suggested} labels={labels} amounts={keys} onClose={() => setPlanning(null)} />}
+            {planning && <PlanDialog what={planning} customer={customer} plan={plan} open={open} version={version} products={products} suggested={suggested} labels={labels} amounts={keys} onClose={() => setPlanning(null)} />}
         </div>
     );
 }

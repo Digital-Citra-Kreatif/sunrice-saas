@@ -209,3 +209,21 @@ it('says so when a key can\'t work, without asking', function (array $config, st
     [['sunrice-saas.midtrans.server_key' => null], 'There is no server key'],
     [['sunrice-saas.midtrans.sandbox' => false], 'This is a key of the sandbox, and Midtrans is set to production.'],
 ]);
+
+it('asks at the same moments whatever the time zone of the app', function (string $zone) {
+    config(['app.timezone' => $zone]);
+    date_default_timezone_set($zone);
+    try {
+        $this->travelTo(now()->setTimezone($zone));
+        ($this->opened)('Olga');
+        $asked = [];
+        foreach (range(5, 180, 5) as $minutes) {
+            $this->midtrans->down = $minutes === 60 ? 500 : null; // Then again after five minutes.
+            ($this->follow)(5);
+            $this->midtrans->asked === [] || $asked[] = $minutes;
+        }
+        expect($asked)->toBe([5, 10, 15, 20, 25, 35, 45, 60, 65, 85, 110, 140, 175]);
+    } finally {
+        date_default_timezone_set('UTC');
+    }
+})->with(['UTC', 'Asia/Jakarta', 'America/New_York']);

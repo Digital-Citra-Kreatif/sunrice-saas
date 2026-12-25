@@ -4,9 +4,11 @@ import {
     useBreadcrumbs, useUnsavedChanges,
 } from '@imajiner/admin-sdk/ui';
 import { Head, useForm } from '@inertiajs/react';
-import type { ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
+import { Confirm, type Sending } from '../../confirm';
 import { Field, Problem, Warning, whole } from '../../form';
-import { amount, onOff } from '../../state';
+import { amount, money, onOff } from '../../state';
+import { per } from '../Customers/Plan';
 
 interface Props {
     /** Null for a new one. */
@@ -19,6 +21,8 @@ interface Props {
     };
     /** How many have it now. */
     customers: number;
+    /** How many go on with it after the period they have, by its price. */
+    renewing: { monthly: number; yearly: number };
     /** Whether they may see the list of plans. */
     list: boolean;
 }
@@ -31,7 +35,7 @@ export default function ProductsEdit(props: Props) {
     return <ProductForm key={props.product.version} {...props} />;
 }
 
-function ProductForm({ id, product, customers, list }: Props) {
+function ProductForm({ id, product, customers, renewing, list }: Props) {
     const title = id === null ? t('New plan') : product.name;
     useBreadcrumbs([list ? { label: t('Plans'), href: adminUrl('saas/products') } : { label: t('Plans') }, { label: title }]);
     const form = useForm({
@@ -41,13 +45,25 @@ function ProductForm({ id, product, customers, list }: Props) {
     });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
-    const save = () => {
+    const [asking, setAsking] = useState(false);
+    // Whom a new price concerns. An empty one is refused as long as there is anybody.
+    const isFree = (field: 'monthly' | 'yearly') => price(data[field]) === 0 && data.active && !(id !== null && product.active && product[field] === 0);
+    const asks = (['monthly', 'yearly'] as const).filter((field) => typeof price(data[field]) === 'number' && (isFree(field) || (renewing[field] > 0 && price(data[field]) !== product[field])));
+    const send = (options?: Sending) => {
         form.transform((now) => ({
             ...now, version: product.version, monthly: price(now.monthly), yearly: price(now.yearly), trial: whole(now.trial),
             includes: Object.fromEntries(Object.entries(now.includes).map(([key, { to, value }]) => [key, { to, value: whole(value) }])),
         }) as unknown as typeof data);
-        if (id === null) form.post(adminUrl('saas/products'));
-        else form.put(adminUrl(`saas/products/${id}`));
+        if (id === null) form.post(adminUrl('saas/products'), options);
+        else form.put(adminUrl(`saas/products/${id}`), options);
+    };
+    const save = () => (asks.length > 0 ? setAsking(true) : send());
+    const said = (value: string | number | null) => (typeof value !== 'number' ? t('Not offered') : value === 0 ? t('Free') : money(value, product.currency));
+    /** As customers read it. */
+    const shown = (field: 'monthly' | 'yearly') => {
+        const typed = price(data[field]);
+
+        return typeof typed === 'number' && <span className="saas:block saas:font-medium saas:text-foreground">{typed === 0 ? t('Free') : field === 'monthly' ? t(':price a month', { price: money(typed, product.currency) }) : t(':price a year', { price: money(typed, product.currency) })}</span>;
     };
     useUnsavedChanges(form.isDirty, save);
     const include = (key: string, change: Partial<{ to: string; value: string }>) => form.setData('includes', { ...data.includes, [key]: { to: 'default', value: '', ...data.includes[key], ...change } });
@@ -75,7 +91,7 @@ function ProductForm({ id, product, customers, list }: Props) {
                     <div className="saas:grid saas:gap-5 saas:sm:grid-cols-2">
                         {(['monthly', 'yearly'] as const).map((field) => (
                             <Field key={field} id={field} label={field === 'monthly' ? t('Price a month (:currency)', { currency: product.currency }) : t('Price a year (:currency)', { currency: product.currency })}
-                                error={errors[field]} help={t('Empty: not offered. 0: free, and customers can take it themselves.')}>
+                                error={errors[field]} help={<>{shown(field)}{t('Empty: not offered. 0: free, and customers can take it themselves.')}</>}>
                                 <Input id={field} type="number" min={0} step={1} inputMode="numeric" value={data[field]} aria-invalid={errors[field] !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData(field, e.target.value)} />
                             </Field>
                         ))}
@@ -132,6 +148,18 @@ function ProductForm({ id, product, customers, list }: Props) {
                 <Problem message={errors.version} />
                 <div><Button type="submit" disabled={form.processing}>{t('Save')}</Button></div>
             </div>
+
+            {asking && (
+                <Confirm title={t('Save the new price?')} action={t('Save')} onClose={() => setAsking(false)} send={send}>
+                    {asks.map((field) => (
+                        <span key={field} className="saas:mb-3 saas:block saas:last:mb-0">
+                            <span className="saas:block saas:font-medium saas:text-foreground">{per(field === 'monthly' ? 'month' : 'year')}: {said(product[field])} → {said(price(data[field]))}</span>
+                            {renewing[field] > 0 && <span className="saas:block">{price(data[field]) === 0 ? t('Customers it concerns: :count. Their next period begins by itself, for free.', { count: renewing[field] }) : t('Customers it concerns: :count, from their next invoice on. An invoice that is there already keeps its price.', { count: renewing[field] })}</span>}
+                            {isFree(field) && <span className="saas:block">{t('Customers can take this plan themselves then, without paying.')}</span>}
+                        </span>
+                    ))}
+                </Confirm>
+            )}
         </form>
     );
 }

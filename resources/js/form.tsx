@@ -56,13 +56,15 @@ export function Warning({ children }: { children: ReactNode }) {
 /**
  * What the server says about this form while it is filled in. Null until the
  * answer for the form as it is now is there. It asks again after saving was
- * refused (other `errors`): something may have changed meanwhile.
+ * refused (other `errors`): something may have changed meanwhile. Without a
+ * `url` there is nothing to ask yet.
  */
-export function useAnswer<T extends object>(url: string, form: Record<string, unknown>, errors: object): Partial<T> | null {
+export function useAnswer<T extends object>(url: string | null, form: Record<string, unknown>, errors: object): Partial<T> | null {
     const body = JSON.stringify(form);
     const [answer, setAnswer] = useState<{ body: string; errors: object; said: Partial<T> } | null>(null);
 
     useEffect(() => {
+        if (url === null) return undefined;
         const request = new AbortController();
         const timer = window.setTimeout(async () => {
             try {
@@ -88,7 +90,7 @@ export function useAnswer<T extends object>(url: string, form: Record<string, un
 }
 
 /** What the change in this form would take away. */
-export function useImpact(url: string, form: Record<string, unknown>, errors: object): Impact | null {
+export function useImpact(url: string | null, form: Record<string, unknown>, errors: object): Impact | null {
     return useAnswer<Impact>(url, form, errors) as Impact | null;
 }
 

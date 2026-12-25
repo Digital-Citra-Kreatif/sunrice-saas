@@ -2,8 +2,8 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@imajiner/admin-sdk/ui';
 import { Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
-import { day, Field, Reason } from '../../form';
-import { forWhat, InvoiceState, type Invoice } from '../../invoices';
+import { day, Field, Reason, useAnswer } from '../../form';
+import { forWhat, InvoiceState, Sums, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 import { Choose, per, type Plan, type Product } from './Plan';
 
@@ -55,13 +55,14 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const chosen = sold.find((product) => product.id === data.product);
-    const price = chosen?.prices[chosen.intervals.indexOf(data.interval)] ?? 0;
+    const url = adminUrl(`saas/customers/${customer.id}/invoices`);
+    const draft = useAnswer<Parts & Pick<Invoice, 'total' | 'currency'>>(`${url}/preview`, { product: data.product, interval: data.interval }, form.errors);
     const renews = plan !== null && plan.status !== 'ended' && plan.end !== null && plan.next === data.product && plan.nextInterval === data.interval;
 
     const save = (event: FormEvent) => {
         event.preventDefault();
         form.transform((now) => ({ ...now, version }));
-        form.post(adminUrl(`saas/customers/${customer.id}/invoices`), { preserveScroll: true, onSuccess: onClose });
+        form.post(url, { preserveScroll: true, onSuccess: onClose });
     };
 
     return (
@@ -80,11 +81,11 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
                         help={renews ? t('This is their next period. It starts when the one they have ends.') : t('It starts when it is paid, in place of what they have. Days they paid and would not use come off.')}>
                         <Choose id="interval" value={data.interval} onChange={(interval) => form.setData('interval', interval)} options={intervals(chosen).map((interval) => [interval, per(interval)])} />
                     </Field>
-                    <p className="saas:text-sm">{t('Price: :price. Tax is counted as in Settings → Billing.', { price: money(price, chosen?.currency ?? 'IDR') })}</p>
+                    {draft?.lines && <div className="saas:rounded-md saas:border saas:border-border saas:p-4"><Sums invoice={draft as Parts & Invoice} /></div>}
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason ?? errors.to} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing}>{t('Make the invoice')}</Button>
+                        <Button type="submit" disabled={form.processing || draft === null}>{t('Make the invoice')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\PaymentStatus;
+use Sunrice\Saas\Billing\SettlePayment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
@@ -108,3 +114,29 @@ it('gives a plan to nobody once it is no longer sold', function () {
 
     expect($results)->toBe([ValidationException::class])->and(User::query()->whereKey($this->olga->id)->exists())->toBeTrue();
 });
+
+it('makes no invoice void that is paid at that moment, and lets nobody pay a void one', function (bool $proof, bool $paysFirst) {
+    raceBilling();
+    Notification::fake();
+    Storage::fake('local');
+    $payment = payment($this->olga);
+    $form = ['product' => $this->studio->id, 'interval' => 'month', 'forever' => true, 'version' => ($this->version)(), 'reason' => 'A race'];
+    $give = fn () => app(StaffChanges::class)->plan($this->rina, $this->olga, 'plan', $form);
+    $pay = fn () => $proof ? Transfers::submit($payment->invoice, picture()) : (SettlePayment::run($payment->id) || throw new RuntimeException);
+
+    // Both wait for the same lock, mostly in this order. Whichever it is, they agree.
+    $wait = fn (Closure $second) => function () use ($second) {
+        usleep(150_000);
+        $second();
+    };
+
+    [$paid, $given] = $this->race('users', $this->olga->id, [$paysFirst ? $pay : $wait($pay), $paysFirst ? $wait($give) : $give]);
+
+    $plan = Subscription::query()->where('user_id', $this->olga->id)->sole();
+    $is = [$payment->invoice->refresh()->status, $payment->refresh()->status, $plan->ends_at === null];
+    expect($is)->toBe(match (true) {
+        $paid !== 'ok' => [InvoiceStatus::Void, $proof ? PaymentStatus::Failed : PaymentStatus::Review, true], // Money that comes after that waits for staff.
+        $proof => [InvoiceStatus::Open, PaymentStatus::Review, true],
+        default => [InvoiceStatus::Paid, PaymentStatus::Paid, false],
+    })->and($given)->toBe($paid === 'ok' && ! $proof ? ValidationException::class : 'ok'); // The plan is another one then.
+})->with(['a proof' => true, 'the payment itself' => false])->with(['first' => true, 'second' => false]);

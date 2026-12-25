@@ -5,13 +5,15 @@ import {
 } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
-import { day, Field, Lost, Problem, Reason, useImpact } from '../../form';
+import { day, Field, Lost, Problem, Reason, useImpact, Warning } from '../../form';
 import { included, type Included } from '../../state';
 
 /** What staff decided for this customer. A null value is unlimited, a null until has no end. */
 export interface Own { value: number | null; until: string | null; reason: string; by: string | null; on: string | null }
-/** `next` is the id of the product of the next period, `chosen` its name when they chose another. */
-export interface Plan { name: string | null; interval: string; status: string; end: string | null; graceEnd: string | null; next: number; nextInterval: string; chosen: string | null; then: string; cancelled: boolean }
+/** `next` is the id of the product of the next period, `chosen` its name when they chose another. `paid` and `nextPaid`: the last day they paid for, of this period and of one paid early. */
+export interface Plan { name: string | null; interval: string; status: string; end: string | null; graceEnd: string | null; next: number; nextInterval: string; chosen: string | null; then: string; cancelled: boolean; paid: string | null; nextPaid: string | null }
+/** An unpaid invoice that starts a plan in place of what they have. `waits`: a payment for it has to be looked at. */
+export interface Open { number: string; plan: string; waits: boolean }
 export interface Product { id: number; name: string; active: boolean; intervals: string[]; prices: (number | null)[]; currency: string; includes: Included[] }
 /** What a dialog changes: it is the last part of its address. */
 export type What = 'plan' | 'status' | 'dates';
@@ -116,8 +118,8 @@ function then({ then, chosen }: Plan): string | null {
 /** Of the grace that is running, else of the period. */
 const lastDay = (plan: Plan | null) => (plan?.status === 'grace' ? plan.graceEnd : plan?.end ?? null);
 
-export function PlanDialog({ what, customer, plan, version, products, suggested, labels, amounts, onClose }: {
-    what: What; customer: { id: number; name: string }; plan: Plan | null; version: string; products: Product[]; suggested: string; labels: Record<string, string>; amounts: string[]; onClose: () => void;
+export function PlanDialog({ what, customer, plan, open, version, products, suggested, labels, amounts, onClose }: {
+    what: What; customer: { id: number; name: string }; plan: Plan | null; open: Open | null; version: string; products: Product[]; suggested: string; labels: Record<string, string>; amounts: string[]; onClose: () => void;
 }) {
     const sold = products.filter((product) => product.active);
     const first = sold.find((product) => product.id === plan?.next) ?? sold[0];
@@ -126,16 +128,18 @@ export function PlanDialog({ what, customer, plan, version, products, suggested,
         product: first?.id ?? 0,
         interval: first?.intervals.find((interval) => interval === plan?.interval) ?? first?.intervals[0] ?? '',
         forever: false,
-        to: plan?.status === 'active' ? 'ended' : 'active',
+        to: '', // Neither is what they came for more than the other.
         until: (what === 'dates' && lastDay(plan)) || suggested as string | null,
         reason: '',
     });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const values = what === 'plan' ? { product: data.product, interval: data.interval, forever: data.forever } : what === 'status' ? { to: data.to } : { until: data.until };
-    const impact = useImpact(`${url}/impact`, values, form.errors);
+    const impact = useImpact(what === 'status' && data.to === '' ? null : `${url}/impact`, values, form.errors);
     const chosen = sold.find((product) => product.id === data.product);
     const next = products.find((product) => product.id === plan?.next);
+    const ends = what === 'status' && data.to === 'ended';
+    const noEnd = what === 'plan' ? data.forever : what === 'dates' && data.until === null;
     const title = what === 'plan' ? t('Plan') : what === 'status' ? t('Status') : plan?.status === 'grace' ? t('End of grace') : t('End date');
 
     const choose = (id: number) => {
@@ -171,8 +175,8 @@ export function PlanDialog({ what, customer, plan, version, products, suggested,
                     )}
                     {what === 'status' && (
                         <Field id="to" label={t('Set to')} error={errors.to}
-                            help={data.to === 'ended' ? t('They have what everyone has from now on.') : next && t('A new period begins, with what :plan includes now: :things.', { plan: next.name, things: included(next.includes) })}>
-                            <Choose id="to" value={data.to} onChange={(to) => form.setData('to', to)} options={[
+                            help={ends ? t('They have what everyone has from now on.') : data.to !== '' && next && t('A new period begins, with what :plan includes now: :things.', { plan: next.name, things: included(next.includes) })}>
+                            <Choose id="to" value={data.to} empty={t('Choose')} onChange={(to) => form.setData('to', to)} options={[
                                 ...(plan?.status === 'active' ? [] : [['active', status('active').label] as [string, string]]),
                                 ...(plan?.status === 'ended' ? [] : [['ended', status('ended').label] as [string, string]]),
                             ]} />
@@ -184,17 +188,27 @@ export function PlanDialog({ what, customer, plan, version, products, suggested,
                             {plan?.status === 'active' && <NoEnd checked={data.until === null} onChange={(checked) => form.setData('until', checked ? null : plan.end ?? suggested)} />}
                         </Field>
                     )}
+                    {plan?.paid && (what === 'plan' || ends) && <Warning>{t('They have paid until :day. The days that are left are lost, and give no credit. To give them more time, change the end date instead.', { day: day(plan.paid) })}</Warning>}
+                    {plan?.nextPaid && (noEnd || ends) && <Warning>{t('They have also paid for the next period, until :day. It no longer begins by itself.', { day: day(plan.nextPaid) })}</Warning>}
+                    {open && (what === 'plan' || noEnd) && <Warning>{unpaid(open, noEnd)}</Warning>}
                     <Lost impact={impact} labels={labels} amounts={amounts} />
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
                     <Problem message={errors.confirmed ?? (what === 'status' ? undefined : errors.to)} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing || impact === null}>{t('Save')}</Button>
+                        <Button type="submit" variant={ends ? 'destructive' : 'default'} disabled={form.processing || impact === null}>{ends ? t('End the plan') : t('Save')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
         </Dialog>
     );
+}
+
+/** What becomes of it when they get a plan by hand (PHP: Invoices::withdraw). */
+function unpaid({ number, plan, waits }: Open, noEnd: boolean): string {
+    if (waits) return t('A payment for invoice :number is waiting for an answer, so that invoice stays. If you approve it, :plan takes the place of this plan.', { number, plan });
+
+    return noEnd ? t('Invoice :number for :plan is still unpaid. It becomes void when you save.', { number, plan }) : t('Invoice :number for :plan is still unpaid. Once it is paid, :plan takes the place of this plan.', { number, plan });
 }
 
 export function Choose({ id, value, options, empty, onChange }: { id: string; value: string; empty?: string; options: [string, string][]; onChange: (value: string) => void }) {

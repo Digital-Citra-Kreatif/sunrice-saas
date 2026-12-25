@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Staff see what a change does to money before they save it.**
+  - A price that customers go on with can't be emptied any more: their plan ended then with the period they had. The answer says how many they are. To stop selling a plan, turn off "Sold".
+    A new price for them, or 0 on a plan that is sold, is asked about once, with the old and the new price. The form shows a price as customers read it.
+  - A plan without an end date makes the unpaid invoice for another plan void: paying it ended the plan that staff gave. Not while a payment for it waits. The form names that invoice, also when it stays.
+  - Change Plan and Change Status say until when the customer paid, and that those days are lost. Change Status has nothing chosen beforehand, and ending a plan has a red button.
+  - "Make an invoice" shows the price, what comes off, the tax and the total, as the invoice will have them.
+  - An unpaid invoice says what to do when the money is in the bank already.
+- **Midtrans is asked on time in every time zone.** With an app in another zone than UTC, payments whose message never came were asked about hours late, or at every run.
+  Days of trial and of grace, and the 30 days that an unpaid invoice is kept, are the same number of days when the clock of the app changes to summer time in between. They could be a day or an hour less.
+- **Customers see on their first page what asks for attention:** until which day they keep a plan that is over, the invoice they have to pay, and a proof of payment that was refused. Only about their own plan and invoices.
+- **A full limit is said before the form is filled in**, and stays in the form. The owner gets a link to the plans there and under Usage, while there are any to buy.
+- The pages of Sunrice Account have a way back to the customer panel.
+- Who follows the link of an invitation without being signed in reads at the sign-in page what to do. Who still has to verify their address gets the link by mail when they are sent to that page, once a minute at most.
+- **Mails are in the language that who gets them chose in their panel**, with the dates and amounts. Who chose none gets them as before.
+  Does your package extend `CustomerMail`? Then make the texts in `toMail()`, not in the constructor.
+- **An invitation, a removal, an offer or a transfer that worked says so when its mail can't be sent**, and the error is in the log. It was a server error, after it was done.
+- The form for a proof of payment names the largest file that PHP takes, when that is less than `max_kilobytes`.
+- Many Indonesian texts of customers read more naturally. The invitation page now says "To the dashboard" where it said "To the first page": do you translate that text yourself? Then add the new key.
+
 ## 0.4.4 (2026-12-25)
 
 **To update, run `composer update sunrice/saas sunrice/account`.**
@@ -15,15 +36,6 @@
 - The README says how to have the panels in Indonesian too, and how to remove the package.
 - **Pages of customers stay quick with many workspaces in the app.** `accessibleTo($user)` begins with the workspaces of that person, where it read those of everybody.
   With 10,000 workspaces the database reads about 30 rows to find the two of one person, not 40,000. Everybody sees what they saw, and there is nothing to migrate.
-- **Customers see on their first page what asks for attention:** until which day they keep a plan that is over, the invoice they have to pay, and a proof of payment that was refused. Only about their own plan and invoices.
-- **A full limit is said before the form is filled in**, and stays in the form. The owner gets a link to the plans there and under Usage, while there are any to buy.
-- The pages of Sunrice Account have a way back to the customer panel.
-- Who follows the link of an invitation without being signed in reads at the sign-in page what to do. Who still has to verify their address gets the link by mail when they are sent to that page, once a minute at most.
-- **Mails are in the language that who gets them chose in their panel**, with the dates and amounts. Who chose none gets them as before.
-  Does your package extend `CustomerMail`? Then make the texts in `toMail()`, not in the constructor.
-- **An invitation, a removal, an offer or a transfer that worked says so when its mail can't be sent**, and the error is in the log. It was a server error, after it was done.
-- The form for a proof of payment names the largest file that PHP takes, when that is less than `max_kilobytes`.
-- Many Indonesian texts of customers read more naturally. The invitation page now says "To the dashboard" where it said "To the first page": do you translate that text yourself? Then add the new key.
 
 ## 0.4.3 (2026-12-25)
 

@@ -34,15 +34,21 @@ final class Credit
             $next = Invoice::query()->findOrFail($plan->next_invoice_id);
             $credit[] = ['invoice' => $next, 'amount' => self::said($next, $next->worth, $rate, $included)];
         }
-        if ($plan?->status === SubscriptionStatus::Active && $plan->invoice_id !== null && $plan->paid_until !== null) {
-            $paid = Invoice::query()->findOrFail($plan->invoice_id);
-            $until = $plan->ends_at === null ? $plan->paid_until : $plan->paid_until->min($plan->ends_at);
+        $until = self::until($plan);
+        if ($until !== null) {
+            $paid = Invoice::query()->findOrFail($plan?->invoice_id);
             $left = max(0, Calendar::daysBetween(now(), $until));
             $days = self::days($paid->period_start, $paid->period_end);
             $credit[] = ['invoice' => $paid, 'amount' => $days === 0 ? 0 : self::said($paid, intdiv($paid->worth * min($left, $days), $days), $rate, $included)];
         }
 
         return array_values(array_filter($credit, fn (array $one): bool => $one['amount'] > 0 && $one['invoice']->currency === $currency && ! self::isUnsure($one['invoice'])));
+    }
+
+    /** When the period that runs ends, as far as it was paid. Null when it wasn't. */
+    public static function until(?Subscription $plan): ?CarbonImmutable
+    {
+        return $plan?->status !== SubscriptionStatus::Active || $plan->invoice_id === null || $plan->paid_until === null ? null : $plan->paid_until->min($plan->ends_at ?? $plan->paid_until);
     }
 
     /** Whether staff have yet to record money that went back, of this one or of one that it got credit from. */

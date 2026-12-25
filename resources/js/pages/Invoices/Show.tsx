@@ -12,10 +12,12 @@ interface Props {
     invoice: Invoice & Parts & { credited: number; paid: string | null; voided: string | null };
     customer: Customer;
     payments: Attempt[];
+    /** Whether the customer can send a proof of a transfer now. */
+    proof: boolean;
     may: { customers: boolean; payments: boolean; void: boolean };
 }
 
-export default function InvoicesShow({ invoice, customer, payments, may }: Props) {
+export default function InvoicesShow({ invoice, customer, payments, proof, may }: Props) {
     useBreadcrumbs([{ label: t('Invoices'), href: adminUrl('saas/invoices') }, { label: invoice.number }]);
     const [voiding, setVoiding] = useState(false);
     const [reason, setReason] = useState('');
@@ -48,7 +50,10 @@ export default function InvoicesShow({ invoice, customer, payments, may }: Props
 
                 <Card>
                     <CardHeader><CardTitle>{t('Payments')}</CardTitle></CardHeader>
-                    <CardContent>{payments.length === 0 ? <p className="saas:text-sm saas:text-muted-foreground">{t('No payments yet.')}</p> : <Attempts list={payments} link={may.payments ? (id) => adminUrl(`saas/payments/${id}`) : undefined} />}</CardContent>
+                    <CardContent className="saas:grid saas:gap-4">
+                        {payments.length === 0 ? <p className="saas:text-sm saas:text-muted-foreground">{t('No payments yet.')}</p> : <Attempts list={payments} link={may.payments ? (id) => adminUrl(`saas/payments/${id}`) : undefined} />}
+                        {proof && <p className="saas:text-sm">{t('Is the money in the bank already? Ask the customer to send the proof on their invoice page, then approve it under Payments.')}</p>}
+                    </CardContent>
                 </Card>
             </div>
 
