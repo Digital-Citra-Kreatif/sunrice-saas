@@ -146,6 +146,12 @@ it('catches a planted leak', function (Closure $plant, string $message) {
         DB::table('saas_invoices')->where('user_id', $w->owner_id)->update(['status' => 'void']);
         throw (new ModelNotFoundException)->setModel(Workspace::class, [$w->id]);
     }), 'changes a workspace they don\'t belong to'],
+    'the invoice details of the owner' => [fn (Isolation $i) => $i->read('details', fn (?User $user) => DB::table('saas_invoice_details')
+        ->whereIn('user_id', Workspace::query()->accessibleTo($user)->select('owner_id'))->pluck('address')), 'shows an invoice or the billing details of the owner'],
+    'an action that changes the invoice details of the owner' => [fn (Isolation $i) => $i->action('rename', Ability::Rename, function (?User $user, Workspace $w) {
+        DB::table('saas_invoice_details')->where('user_id', $w->owner_id)->update(['name' => 'Other']);
+        throw (new ModelNotFoundException)->setModel(Workspace::class, [$w->id]);
+    }), 'changes a workspace they don\'t belong to'],
     'an address shown to a member' => [fn (Isolation $i) => $i->read('people', fn (?User $user) => Member::query()
         ->whereIn('workspace_id', Workspace::query()->accessibleTo($user)->select('id'))->get()), 'shows an email address or invitation'],
     'a former member who still gets in' => [fn (Isolation $i) => $i->read('cached', function (?User $user) {

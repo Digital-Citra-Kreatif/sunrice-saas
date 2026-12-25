@@ -56,10 +56,10 @@ it('changes nothing in an app in single tenant', function () {
 
     $with = appearance($sari);
 
-    // The eight empty tables, and the commands, are the only difference.
+    // The nine empty tables, and the commands, are the only difference.
     expect(array_values(array_diff($with['migrations'], $without['migrations'])))->toHaveCount(1)
-        ->and(array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_invoices', 'saas_members', 'saas_overrides', 'saas_payments', 'saas_products', 'saas_sequences', 'saas_subscriptions', 'saas_workspaces'])
-        ->and(array_sum(array_map(fn (string $table): int => DB::table($table)->count(), ['saas_invoices', 'saas_members', 'saas_overrides', 'saas_payments', 'saas_products', 'saas_sequences', 'saas_subscriptions', 'saas_workspaces'])))->toBe(0);
+        ->and(array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'saas_'))))->toBe(['saas_invoice_details', 'saas_invoices', 'saas_members', 'saas_overrides', 'saas_payments', 'saas_products', 'saas_sequences', 'saas_subscriptions', 'saas_workspaces'])
+        ->and(array_sum(array_map(fn (string $table): int => DB::table($table)->count(), ['saas_invoice_details', 'saas_invoices', 'saas_members', 'saas_overrides', 'saas_payments', 'saas_products', 'saas_sequences', 'saas_subscriptions', 'saas_workspaces'])))->toBe(0);
     expect(array_values(array_diff($with['commands'], $without['commands'])))->toBe(['saas:on', 'saas:off', 'saas:tick', 'saas:midtrans']);
     unset($with['migrations'], $without['migrations'], $with['commands'], $without['commands']);
 

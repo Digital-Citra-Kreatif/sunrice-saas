@@ -150,14 +150,14 @@ describe('the page', function () {
                 'prices' => [['interval' => 'month', 'price' => 100, 'shorter' => 0, 'credit' => 0, 'total' => 100], ['interval' => 'year', 'price' => 1000, 'shorter' => 0, 'credit' => 0, 'total' => 1000]],
                 'includes' => [['label' => 'Workspaces', 'feature' => false, 'value' => 3], ['label' => 'Sites', 'feature' => false, 'value' => 3]],
                 'options' => [['what' => 'trial', 'interval' => 'month']],
-            ])->where('may', ['cancel' => false, 'keep' => false])->where('impersonating', false));
+            ])->where('may', ['cancel' => false, 'keep' => false, 'details' => false])->where('impersonating', false));
         expect(($this->offers)())->toBe(['Small' => 'trial month', 'Studio' => 'trial month', 'Big' => '', 'Basic' => 'start month']);
     });
 
     it('says what they have, until when, and what the end means', function (Closure $given, array $plan, array $lost, array $offers, array $may) {
         $given->call($this);
         $this->get('/app/plan')->assertInertia(function (Page $page) use ($plan, $lost, $may): void {
-            $page->where('may', array_combine(['cancel', 'keep'], $may));
+            $page->where('may', [...array_combine(['cancel', 'keep'], $may), 'details' => false]);
             expect($page->toArray()['props']['plan'])->toMatchArray($plan)->and($page->toArray()['props']['lost'])->toBe($lost);
         });
         expect(array_filter(($this->offers)()))->toBe($offers);

@@ -17,6 +17,7 @@ use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Plans\Subscription;
@@ -70,6 +71,7 @@ final class OwnerStays
         // An open invitation has their address, and nothing else of theirs.
         Schema::hasTable('saas_members') && Member::query()->whereNull('user_id')->where('email', Str::lower(trim($event->email)))->delete();
         if ($event->user instanceof Model && Schema::hasTable('saas_subscriptions')) {
+            InvoiceDetails::forget($event->user->getKey());
             Subscriptions::end($event->user->getKey()); // Nobody is left to use it, or to pay.
             Readiness::hasInvoices() && Transfers::forget($event->user->getKey());
         }

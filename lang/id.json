@@ -923,5 +923,8 @@
     "Save the new price?": "Simpan harga baru?",
     "Customers it concerns: :count. Their next period begins by itself, for free.": "Pelanggan yang terpengaruh: :count. Periode berikutnya dimulai otomatis dan gratis.",
     "Customers it concerns: :count, from their next invoice on. An invoice that is there already keeps its price.": "Pelanggan yang terpengaruh: :count, mulai invoice berikutnya. Harga di invoice yang sudah terbit tidak berubah.",
-    "Customers can take this plan themselves then, without paying.": "Pelanggan bisa langsung memakai paket ini tanpa membayar."
+    "Customers can take this plan themselves then, without paying.": "Pelanggan bisa langsung memakai paket ini tanpa membayar.",
+    "Invoice details": "Data invoice",
+    "For your next invoices. An invoice you already have stays as it is.": "Untuk invoice Anda berikutnya. Invoice yang sudah ada tidak berubah.",
+    "Saved. Your next invoices are made out to this.": "Tersimpan. Invoice Anda berikutnya memakai data ini."
 }

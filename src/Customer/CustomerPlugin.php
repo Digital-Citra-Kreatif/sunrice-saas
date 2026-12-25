@@ -75,6 +75,7 @@ final class CustomerPlugin extends BasePlugin
             $panel->routes(function () use ($path): void {
                 Route::controller(PlanController::class)->prefix($path)->name('plan.')->where(['what' => implode('|', OwnPlan::ACTIONS)])->group(function (): void {
                     Route::get('/', 'show')->name('show');
+                    Route::put('details', 'details')->name('details');
                     Route::post('{what}', 'change')->name('change');
                     Route::post('{what}/impact', 'impact')->name('impact');
                 });

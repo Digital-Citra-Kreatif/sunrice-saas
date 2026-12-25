@@ -301,7 +301,8 @@ final class PanelIsolation
     /**
      * A plan is of the person who is signed in, whatever is sent with it: all
      * that is done with one, with the ids of the owners of both workspaces,
-     * and the version of their plan, as a form about them would have it.
+     * and the version of their plan, as a form about them would have it. So
+     * is whom their invoices are made out to.
      *
      * @param  Side  $ours
      * @param  Side  $theirs
@@ -330,6 +331,15 @@ final class PanelIsolation
                     Assert::assertFalse($answer['changed'], "{$is} changes the plan of the other.");
                     $assertUnseen($is, $answer['text']);
                 }
+            }
+            foreach ([$ours['workspace'], $theirs['workspace']] as $workspace) {
+                $of = $workspace->owner_id;
+                if ($user instanceof Model && $of === $user->getKey()) {
+                    continue;
+                }
+                $answer = $this->post($user, 'PUT', $this->url('plan.details'), ['name' => 'Isolation', 'address' => 'Isolation', 'taxNumber' => '0', 'user' => $of, 'user_id' => $of, 'customer' => $of, 'owner_id' => $of, 'workspace' => $workspace->id, 'workspace_id' => $workspace->id], $workspace);
+                Assert::assertFalse($answer['changed'], "The invoice details of someone else are changed by {$who}.");
+                $assertUnseen("Changing the invoice details of someone else, by {$who},", $answer['text']);
             }
         } finally {
             DB::rollBack();
@@ -551,6 +561,7 @@ final class PanelIsolation
         $reads = array_map($this->url(...), ['the first page' => 'dashboard', 'the workspaces' => 'workspaces.index', 'the usage' => 'usage', ...($this->hasPlans() ? ['the plan' => 'plan.show'] : []), ...($this->hasInvoices() ? ['the invoices' => 'invoices.index'] : [])]);
         if ($this->hasPlans()) {
             $this->url('plan.change', ['what' => 'start']); // assertPlans()
+            $this->url('plan.details'); // And this.
             $this->url('plan.impact', ['what' => 'start']);
         }
         if ($this->hasInvoices()) {

@@ -8,6 +8,7 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Paper;
@@ -53,6 +54,14 @@ it('makes one that starts a plan once it is paid, with a mail to the customer', 
     Notification::assertSentToTimes($this->ana, InvoiceMail::class, 1);
     Notification::assertCount(1);
     expect(($this->pay)($invoice))->toBeTrue()->and(($this->plan)()->product_id)->toBe($this->large->id);
+});
+
+it('makes it out to the invoice details of the customer', function () {
+    $first = invoice($this->ana, 1_000, ['name' => 'CV Ana', 'address' => 'Jalan Mawar 1', 'tax_number' => '09.1']);
+    InvoiceDetails::save($this->ana->id, ['name' => 'PT Ana', 'address' => 'Jalan Melati 2', 'tax_number' => '']);
+    ($this->make)($this->large)->assertSessionHasNoErrors();
+    expect(($this->last)()->customer)->toEqual(['name' => 'PT Ana', 'address' => 'Jalan Melati 2', 'tax_number' => '', 'email' => 'ana@example.com'])
+        ->and($first->refresh()->customer['name'])->toBe('CV Ana');
 });
 
 it('says in the mail what it is for, and nothing of an end', function (string $locale, string $says, string $next) {

@@ -42,6 +42,14 @@ final class Readiness
         return app(self::MIDTRANS) === true;
     }
 
+    /** The same for what customers fill in for their next invoices. Until then those say what the last one said. */
+    public const INVOICE_DETAILS = 'sunrice-saas.has-invoice-details';
+
+    public static function hasInvoiceDetails(): bool
+    {
+        return app(self::INVOICE_DETAILS) === true;
+    }
+
     /** The version of Sunrice Account that is installed, or null. */
     public const ACCOUNT = 'sunrice-saas.account-version';
 
@@ -75,7 +83,7 @@ final class Readiness
     public static function toMigrate(): array
     {
         return [
-            ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments'], fn (string $table): bool => ! Schema::hasTable($table))),
+            ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments', 'saas_invoice_details'], fn (string $table): bool => ! Schema::hasTable($table))),
             ...(Schema::hasTable('saas_invoices') && ! Schema::hasColumn('saas_invoices', 'paused_at') ? ['saas_invoices.paused_at'] : []),
             ...(Schema::hasTable('saas_payments') && ! Schema::hasColumn('saas_payments', 'check_at') ? ['saas_payments.check_at'] : []),
         ];

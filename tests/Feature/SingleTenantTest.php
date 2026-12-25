@@ -39,9 +39,11 @@ it('allows everything the owner of an entity could buy', function () {
 it('leaves alone what happens to accounts', function () {
     $olga = user('Olga');
     DB::table('saas_workspaces')->insert(['owner_id' => $olga->id, 'name' => 'Bakery', 'slug' => 'bakery']);
+    DB::table('saas_invoice_details')->insert(['user_id' => $olga->id, 'name' => 'Olga', 'address' => 'Jalan Roti 1', 'tax_number' => '']);
     $olga->update(['email' => 'new@example.com']);
     expect($olga->fresh()->email_verified_at)->not->toBeNull()
-        ->and(app(AnonymizeAccount::class)->handle($olga->fresh()))->toBeTrue();
+        ->and(app(AnonymizeAccount::class)->handle($olga->fresh()))->toBeTrue()
+        ->and(DB::table('saas_invoice_details')->count())->toBe(0); // That goes in any mode.
 });
 
 it('has in use what limits had switched off, and leaves off what someone did', function () {

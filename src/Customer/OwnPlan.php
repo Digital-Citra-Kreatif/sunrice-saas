@@ -17,6 +17,7 @@ use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Credit;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
@@ -33,6 +34,7 @@ use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
+use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Staff\ChangeLog;
 use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Access;
@@ -122,13 +124,13 @@ final class OwnPlan
                 'includes' => self::said($allowance->with($product->includes)),
                 'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product, $sells)),
             ], self::products()),
-            'may' => ['cancel' => self::mayCancel($plan), 'keep' => self::mayKeep($plan)],
+            'may' => ['cancel' => self::mayCancel($plan), 'keep' => self::mayKeep($plan), 'details' => self::hasDetails($user, $plan)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             'features' => array_keys(Saas::features()),
             'amounts' => array_keys(Saas::amounts()),
             'invoice' => OwnInvoices::due($user),
-            // Whom it is made out to: as the last time, else as the account.
-            'billTo' => $sells ? self::billTo($user) : null,
+            // Whom an invoice is made out to: as they said, else as the last time, else as the account.
+            'billTo' => $sells || self::hasDetails($user, $plan) ? self::billTo($user) : null,
             'contact' => self::contact(),
             'impersonating' => $this->impersonation->active(),
         ];
@@ -143,17 +145,14 @@ final class OwnPlan
      */
     public function change(?Authenticatable $user, string $what, array $input): ?Invoice
     {
-        // Staff who use the panel as somebody else change nothing in their name: that has a permission, a reason and a line in the log.
-        if ($this->impersonation->active()) {
-            throw ValidationException::withMessages(['to' => __('You are using the panel as someone else. Change a plan on the page of the customer.')]);
-        }
+        $this->refuseStaff();
 
         // Each can make an invoice, now or with the next saas:tick. Whoever wants to stop always can.
         if (in_array($what, ['buy', 'next', 'cancel', 'keep'], true) && ! Invoices::count(Access::id($user)) && $what !== 'cancel') {
             throw ValidationException::withMessages(['to' => __('You made many changes just now. Try again in an hour.')]);
         }
 
-        $customer = $what === 'buy' ? self::customer($input) : [];
+        $customer = $what === 'buy' ? self::customer($input) : null;
 
         return DB::transaction(function () use ($user, $what, $input, $customer): ?Invoice {
             $person = Access::person($user)?->lockForUpdate()->first();
@@ -164,7 +163,7 @@ final class OwnPlan
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
             }
             [, $change] = self::wanted($id, $now, $what, $input);
-            if ($what === 'buy') {
+            if ($customer !== null) {
                 return self::invoice($id, $now, $input, $customer);
             }
             $before = new Allowance($id);
@@ -189,7 +188,7 @@ final class OwnPlan
      * Only an invoice: what they have changes when it is paid.
      *
      * @param  array<mixed>  $input
-     * @param  array{name?: string, address?: string, tax_number?: string}  $customer
+     * @param  array{name: string, address: string, tax_number: string}  $customer
      */
     private static function invoice(mixed $id, ?Subscription $now, array $input, array $customer): Invoice
     {
@@ -198,8 +197,41 @@ final class OwnPlan
         // Staff can have changed it since we looked. Now it is locked, and nobody can.
         in_array(['buy', $interval], self::options($now, $product->refresh(), true), true) || self::refuse();
         Transfers::isOn() && Transfers::begin($invoice);
+        InvoiceDetails::save($id, $customer);
 
         return $invoice;
+    }
+
+    /**
+     * Whom their next invoices are made out to. One that was issued stays as it is.
+     *
+     * @param  array<mixed>  $input  name, address, taxNumber
+     */
+    public function saveDetails(?Authenticatable $user, array $input): void
+    {
+        $this->refuseStaff();
+        $details = self::customer($input);
+
+        DB::transaction(function () use ($user, $details): void {
+            $person = Access::person($user)?->lockForUpdate()->first();
+            abort_if($person === null, 404);
+            self::hasDetails($user, Subscription::of($person->getKey())) || self::refuse();
+            InvoiceDetails::save($person->getKey(), $details);
+        }, 3);
+    }
+
+    /** Whether they can change that here: with a plan, or an invoice. Who has neither says it when they buy. */
+    private static function hasDetails(?Authenticatable $user, ?Subscription $plan): bool
+    {
+        return BillingSettings::isOn() && Readiness::hasInvoiceDetails() && ($plan !== null || OwnInvoices::of($user)->exists());
+    }
+
+    /** Staff who use the panel as somebody else change nothing in their name: that has a permission, a reason and a line in the log. */
+    private function refuseStaff(): void
+    {
+        if ($this->impersonation->active()) {
+            throw ValidationException::withMessages(['to' => __('You are using the panel as someone else. Change a plan on the page of the customer.')]);
+        }
     }
 
     /**
@@ -219,9 +251,9 @@ final class OwnPlan
     /** @return array{name: string, address: string, taxNumber: string} */
     private static function billTo(?Authenticatable $user): array
     {
-        $last = OwnInvoices::of($user)->latest('id')->first()?->customer;
+        $said = InvoiceDetails::of(Access::id($user));
 
-        return ['name' => $last['name'] ?? ($user instanceof Model ? Words::person($user)['name'] : ''), 'address' => $last['address'] ?? '', 'taxNumber' => $last['tax_number'] ?? ''];
+        return ['name' => ($said['name'] ?? '') ?: ($user instanceof Model ? Words::person($user)['name'] : ''), 'address' => $said['address'] ?? '', 'taxNumber' => $said['tax_number'] ?? ''];
     }
 
     /** Whether this person can buy something now. Not while somebody looks at their last payment. */
