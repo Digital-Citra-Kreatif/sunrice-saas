@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **An Indonesian panel is Indonesian everywhere:** the names of five permissions, what the activity log says that was done, and what is wrong in a form ("Nama wajib diisi." where it said "The nama field is required.").
+  Does your app have a `lang/id/validation.php` of its own? Then the forms use the words of that, as before. The names and values that a line of the log keeps are still in English.
+- Some Indonesian texts read more naturally. What is over a limit reads "5 (1 aktif)" where it said "1 dari 5 aktif".
+
 ## 0.4.6 (2026-12-25)
 
 **After you update**, run `php artisan migrate` (one new table) and `php artisan sunrice:assets`, and `php artisan optimize` if you cache the routes.

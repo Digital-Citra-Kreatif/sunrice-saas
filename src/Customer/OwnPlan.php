@@ -10,7 +10,6 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Sunrice\Admin\Users\Impersonation;
@@ -37,6 +36,7 @@ use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Readiness;
 use Sunrice\Saas\Staff\ChangeLog;
 use Sunrice\Saas\Staff\Words;
+use Sunrice\Saas\Support\Form;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Scope;
 
@@ -243,7 +243,7 @@ final class OwnPlan
     private static function customer(array $input): array
     {
         /** @var array{name?: string|null, address?: string|null, taxNumber?: string|null} $valid */
-        $valid = Validator::validate($input, ['name' => ['nullable', 'string', 'max:100'], 'address' => ['nullable', 'string', 'max:500'], 'taxNumber' => ['nullable', 'string', 'max:50']], [], ['name' => __('name'), 'address' => __('address'), 'taxNumber' => __('tax number')]);
+        $valid = Form::validate($input, ['name' => ['nullable', 'string', 'max:100'], 'address' => ['nullable', 'string', 'max:500'], 'taxNumber' => ['nullable', 'string', 'max:50']], [], ['name' => __('name'), 'address' => __('address'), 'taxNumber' => __('tax number')]);
 
         return ['name' => trim($valid['name'] ?? ''), 'address' => trim($valid['address'] ?? ''), 'tax_number' => trim($valid['taxNumber'] ?? '')];
     }
@@ -405,7 +405,7 @@ final class OwnPlan
     private static function chosen(array $input): array
     {
         /** @var array{product: int, interval: string} $wanted */
-        $wanted = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string']], [], ['product' => __('plan'), 'interval' => __('period')]);
+        $wanted = Form::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string']], [], ['product' => __('plan'), 'interval' => __('period')]);
 
         return [Product::query()->find($wanted['product']) ?? self::refuse(), Interval::tryFrom($wanted['interval']) ?? self::refuse()];
     }

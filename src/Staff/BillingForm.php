@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Staff;
 
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
@@ -16,6 +15,7 @@ use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Support\Form;
 
 /**
  * The page "Billing", with only what has an effect now.
@@ -63,7 +63,7 @@ final class BillingForm
         $hasTax = is_numeric($input['taxRate'] ?? null) && (float) $input['taxRate'] > 0;
         $bank = ['required_if:bankTransfer,true', 'nullable', 'string'];
         /** @var array{billing: bool, sellerName: string|null, sellerAddress: string|null, sellerTaxNumber: string|null, sellerEmail: string|null, bankTransfer: bool, midtrans: bool, bankName: string|null, bankNumber: string|null, bankHolder: string|null, bankInstructions: string|null, proofEmail: string|null, daysToPay: int, taxRate: string, taxIncluded: bool} $valid */
-        $valid = Validator::validate($input, [
+        $valid = Form::validate($input, [
             'billing' => ['required', 'boolean:strict'],
             'sellerName' => [...$needed, 'max:100'], 'sellerAddress' => [...$needed, 'max:500'], 'sellerTaxNumber' => [...($hasTax ? $needed : ['nullable', 'string']), 'max:50'], 'sellerEmail' => [...$needed, 'max:255', 'email'],
             'daysToPay' => ['required', 'integer:strict', 'min:1', 'max:60'],
@@ -109,7 +109,7 @@ final class BillingForm
     public static function number(array $input): BillingSettings
     {
         /** @var array{numberFormat: string, numberDigits: int, numberYearly: bool} $valid */
-        $valid = Validator::validate($input, [
+        $valid = Form::validate($input, [
             'numberFormat' => ['required', 'string', 'max:40'], 'numberDigits' => ['required', 'integer:strict', 'min:1', 'max:10'], 'numberYearly' => ['required', 'boolean:strict'],
         ], [], ['numberFormat' => __('format'), 'numberDigits' => __('number of digits')]);
         $settings = (new BillingSettings)->fill($valid);

@@ -10,6 +10,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Mail\Postage;
 use Sunrice\Saas\Staff\Words;
+use Sunrice\Saas\Support\Form;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -28,7 +29,7 @@ final class PeopleController
     public function invite(Request $request, int $workspace): RedirectResponse
     {
         $found = $this->find($request, $workspace);
-        $input = $request->validate(['email' => ['required', 'string', 'email', 'max:255'], 'role' => ['required', Rule::enum(Role::class)->except(Role::Owner)]]);
+        $input = Form::validate($request->all(), ['email' => ['required', 'string', 'email', 'max:255'], 'role' => ['required', Rule::enum(Role::class)->except(Role::Owner)]], [], ['email' => __('email address')]);
         $email = is_string($input['email']) ? $input['email'] : '';
         $this->slowDown($request, $email, 'email');
 
