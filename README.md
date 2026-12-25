@@ -307,7 +307,7 @@ A `CustomerResource` narrows its query to what the person may see and checks the
 
 ### The page about their plan
 
-It is at `plan` in the panel, and there while plans are on. With billing and a way to pay on, customers buy a plan there: they get an invoice, and pay it through Midtrans, or transfer the exact amount and send a proof. The plan starts when Midtrans says it is paid, or when staff approve the proof. Who has days they paid for can buy something larger, with those days off the price, and gets an invoice for the next period before this one ends. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
+It is at `plan` in the panel, and there while plans are on. With billing and a way to pay on, customers buy a plan there: they get an invoice, and pay it through Midtrans, or transfer the exact amount and send a proof. The plan starts when Midtrans says it is paid, or when staff approve the proof. Who has days they paid for can buy something larger, with those days off the price, and gets an invoice for the next period before this one ends. Under "Invoice details" they correct the name, address and tax number for their next invoices. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
 
 ```php
     protected ?string $planPage = 'billing/plan';
