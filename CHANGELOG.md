@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.4 (2026-12-25)
 
 **To update, run `composer update sunrice/saas sunrice/account`.**
 
