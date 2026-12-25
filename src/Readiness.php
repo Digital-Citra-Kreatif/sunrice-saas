@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -39,6 +40,26 @@ final class Readiness
     public static function hasMidtrans(): bool
     {
         return app(self::MIDTRANS) === true;
+    }
+
+    /** The version of Sunrice Account that is installed, or null. */
+    public const ACCOUNT = 'sunrice-saas.account-version';
+
+    /** From here on a verified address says whose account it is, which is what lets a customer in. As in composer.json. */
+    public const NEEDS_ACCOUNT = '0.3.16';
+
+    /** Composer refuses it for a new version of this package, and keeps an app that has it on an old one. A branch has no number, and is new enough. */
+    public static function hasOldAccount(): bool
+    {
+        $version = app(self::ACCOUNT);
+
+        return is_string($version) && preg_match('/^\d/', $version) === 1 && version_compare($version, self::NEEDS_ACCOUNT, '<');
+    }
+
+    /** Not when the app has a customer panel and its routes were cached in single tenant. */
+    public static function hasRoutes(): bool
+    {
+        return app()->getProviders(CustomerPanelProvider::class) === [] || Route::has('sunrice.'.CustomerPanelProvider::ID.'.dashboard');
     }
 
     /** Not when saas:on was skipped: something is missing, or there are entities and not one workspace. */

@@ -6,8 +6,12 @@ namespace Sunrice\Saas\Workspaces;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Translation\FileLoader;
+use Illuminate\Translation\Translator;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Panel;
@@ -47,7 +51,7 @@ final class OwnerStays
     public static function deleting(mixed $user): void
     {
         $class = app(Panel::class)->getUserModel();
-        $why = $user instanceof $class ? self::why($user) : null;
+        $why = $user instanceof $class ? (Saas::multiTenant() ? self::why($user) : self::kept($user)) : null;
         $why === null || throw ValidationException::withMessages(['user' => $why]);
     }
 
@@ -69,6 +73,26 @@ final class OwnerStays
             Subscriptions::end($event->user->getKey()); // Nobody is left to use it, or to pay.
             Readiness::hasInvoices() && Transfers::forget($event->user->getKey());
         }
+    }
+
+    /**
+     * In single tenant: only what the database would refuse, so not when the
+     * row stays in the trash. Its text is read here, since the app doesn't
+     * load those of the package then.
+     */
+    private static function kept(Model $user): ?string
+    {
+        $goes = ! method_exists($user, 'isForceDeleting') || $user->isForceDeleting();
+        if (! $goes || ! array_any(
+            ['saas_workspaces' => 'owner_id', 'saas_subscriptions' => 'user_id', 'saas_invoices' => 'user_id'],
+            fn (string $column, string $table): bool => Schema::hasTable($table) && DB::table($table)->where($column, $user->getKey())->exists(),
+        )) {
+            return null;
+        }
+        $name = $user->getAttribute('name');
+        $texts = new Translator(new FileLoader(new Filesystem, dirname(__DIR__, 2).'/lang'), app()->getLocale());
+
+        return $texts->get(__(':name has workspaces, a plan or invoices from when this app was multi-tenant. Those are kept, so this account can\'t be deleted. Lock it instead.'), ['name' => is_string($name) ? $name : '']);
     }
 
     /** @param  string|null  $called  instead of their name, when that is gone */

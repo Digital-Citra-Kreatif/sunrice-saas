@@ -98,7 +98,7 @@ final class OffCommand extends Command
             }
             $this->components->info('Nothing was changed. This app is still multi-tenant.');
             $this->components->bulletList([
-                'On every server: set SUNRICE_MULTI_TENANT=false, run "php artisan config:cache", restart the queue workers.',
+                'On every server: set SUNRICE_MULTI_TENANT=false, run "php artisan optimize" if you cache the config or the routes, restart the queue workers.',
                 'Then run "php artisan saas:off" again, on the same day: it pauses the plans, and tells the app what is in use again.',
             ]);
         } elseif ($this->option('dry-run')) {

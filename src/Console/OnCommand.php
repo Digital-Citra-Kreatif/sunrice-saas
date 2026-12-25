@@ -48,6 +48,17 @@ final class OnCommand extends Command
             return $this->refuse('Missing in the database: '.implode(', ', $missing).'. Run "php artisan migrate" first. For a column of an entity, the app needs a migration of its own.');
         }
 
+        if (Readiness::hasOldAccount()) {
+            $why = 'Customers need Sunrice Account '.Readiness::NEEDS_ACCOUNT.' or newer. Run "composer update sunrice/saas sunrice/account" first.';
+            if (! Saas::multiTenant() || ! Readiness::isReady()) {
+                return $this->refuse($why);
+            }
+            $this->components->warn($why); // Customers are in already, and stay in.
+        }
+        if (Saas::multiTenant() && ! Readiness::hasRoutes()) {
+            return $this->refuse('The customer panel has no routes: they were cached before multi-tenant was on. On every server: run "php artisan optimize", and restart the queue workers. Then run this again.');
+        }
+
         try {
             $orphans = Readiness::orphans();
             $adoption = $orphans === [] ? null : $this->adoption($orphans);
@@ -155,7 +166,7 @@ final class OnCommand extends Command
     {
         $this->components->info('Prepared. This app is still single tenant.');
         $this->components->bulletList([
-            'On every server: set SUNRICE_MULTI_TENANT=true, run "php artisan config:cache", restart the queue workers.',
+            'On every server: set SUNRICE_MULTI_TENANT=true, run "php artisan optimize" if you cache the config or the routes, restart the queue workers.',
             'Then run "php artisan saas:on" again, with the same options, for what was added meanwhile.',
         ]);
 

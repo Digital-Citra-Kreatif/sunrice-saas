@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas;
 
+use Composer\InstalledVersions;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Account\Events\Anonymized;
+use Sunrice\Admin\Support\PackageConfig;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Console\MidtransCommand;
@@ -32,12 +34,13 @@ final class SaasServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->mergeConfigFrom(__DIR__.'/../config/sunrice-saas.php', 'sunrice-saas');
+        PackageConfig::merge($this->app, __DIR__.'/../config/sunrice-saas.php', 'sunrice-saas');
         $this->app->singleton(Saas::class);
         // Made last, so the tables are there too.
         $this->app->scoped(Readiness::PLANS, fn (): bool => Schema::hasColumn('saas_overrides', 'paused_at'));
         $this->app->scoped(Readiness::INVOICES, fn (): bool => Schema::hasColumn('saas_invoices', 'paused_at'));
         $this->app->scoped(Readiness::MIDTRANS, fn (): bool => Schema::hasColumn('saas_payments', 'check_at'));
+        $this->app->singleton(Readiness::ACCOUNT, fn (): ?string => InstalledVersions::isInstalled('sunrice/account') ? InstalledVersions::getVersion('sunrice/account') : null);
         $this->app->booting($this->guardAccounts(...));
     }
 
@@ -47,6 +50,7 @@ final class SaasServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([OnCommand::class, OffCommand::class, TickCommand::class, MidtransCommand::class]);
             $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/sunrice-saas')], ['saas-assets', 'laravel-assets']);
+            $this->publishes([dirname(__DIR__).'/config/sunrice-saas.php' => config_path('sunrice-saas.php')], 'saas-config');
         }
         if (MidtransApi::hasKey()) {
             $this->callAfterResolving(HttpKernel::class, fn (HttpKernel $kernel) => $kernel instanceof Kernel && $kernel->prependMiddleware(LimitMidtransBody::class));
@@ -71,18 +75,19 @@ final class SaasServiceProvider extends ServiceProvider
      * returns something, so one of the app can't come before these. They look
      * at the user model of the panel. The names are from the config, since
      * asking the panel now would build it too early.
+     *
+     * In single tenant only who is about to be deleted is looked at: the
+     * database refuses that for who owns something from before, without a word.
      */
     private function guardAccounts(): void
     {
-        if (! Mode::multiTenant()) {
-            return;
-        }
-        foreach (['deleting' => OwnerStays::deleting(...), 'updating' => ProvenAddress::updating(...)] as $event => $guard) {
+        $isOn = Mode::multiTenant();
+        foreach (['deleting' => OwnerStays::deleting(...), ...($isOn ? ['updating' => ProvenAddress::updating(...)] : [])] as $event => $guard) {
             foreach (array_unique(array_filter(array_column((array) config('auth.providers'), 'model'), is_string(...))) as $model) {
                 Event::listen("eloquent.{$event}: ".ltrim($model, '\\'), $guard);
             }
             // And a model that extends it.
-            Event::listen("eloquent.{$event}: *", fn (string $name, array $payload) => $guard($payload[0]));
+            $isOn && Event::listen("eloquent.{$event}: *", fn (string $name, array $payload) => $guard($payload[0]));
         }
     }
 }
