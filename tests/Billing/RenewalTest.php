@@ -285,6 +285,31 @@ it('counts from now when it is paid after the end, less the eight days of grace,
     'after that' => ['2027-03-31 00:05', false, ['ended', '2027-02-28']],
 ]);
 
+it('counts days where the staff are, also while the clock of the app goes to summer time', function () {
+    date_default_timezone_set('America/New_York'); // On 14 March.
+    try {
+        $this->at = fn (string $moment) => $this->travelTo(CarbonImmutable::parse($moment, 'Asia/Jakarta')->setTimezone('America/New_York'));
+        ($this->at)('2027-03-10 00:30');
+        Subscriptions::trial($this->ana->id, $this->studio, Interval::Month);
+        expect(($this->has)())->toBe(['trialing', '2027-03-24']);
+
+        Subscriptions::start($this->ana->id, $this->studio, Interval::Month)->forceFill(['ends_at' => Calendar::endOf('2027-03-09')])->save();
+        Subscriptions::expire($this->ana->id);
+        expect(Calendar::day(($this->plan)()->grace_ends_at))->toBe('2027-03-17');
+
+        $open = invoice(user('Ben'));
+        $open->forceFill(['paused_at' => now()])->save();
+        $open->forceFill(['due_at' => Calendar::endOf('2027-03-01'), 'paused_at' => null])->save();
+        foreach (['2027-03-31 23:58' => InvoiceStatus::Open, '2027-04-01 00:05' => InvoiceStatus::Void] as $moment => $status) {
+            ($this->at)($moment);
+            $this->artisan('saas:tick')->assertSuccessful();
+            expect($open->refresh()->status)->toBe($status);
+        }
+    } finally {
+        date_default_timezone_set('UTC');
+    }
+});
+
 it('counts from the old end when it is paid in grace', function () {
     ($this->tick)('2027-02-21 08:00', '2027-03-01 08:00');
     ($this->at)('2027-03-06 08:00');

@@ -136,7 +136,7 @@ final class Subscriptions
             $back = $plan->exists && $plan->status === SubscriptionStatus::Active && $plan->goesOnForFree(locked: true) ? [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] : [null, null];
             $product = self::period($plan, $product->id, $interval);
             $plan->forceFill([
-                'status' => SubscriptionStatus::Trialing, 'starts_at' => $now, 'ends_at' => Calendar::endOf(Calendar::day($now->addDays($product->trial_days))), 'trialed_at' => $now,
+                'status' => SubscriptionStatus::Trialing, 'starts_at' => $now, 'ends_at' => Calendar::endOf(Calendar::day(Calendar::later($now, $product->trial_days))), 'trialed_at' => $now,
                 'next_product_id' => $back[0], 'next_interval' => $back[1],
             ]);
         }, $changed, first: true);
@@ -296,7 +296,7 @@ final class Subscriptions
                 if ($unseen && ! ($hasGrace && $plan->next_product_id === null)) {
                     $plan->extended_at = now()->toImmutable();
                 }
-                $graceEnd = Calendar::endOf(Calendar::day(now()->addDays($days)));
+                $graceEnd = Calendar::endOf(Calendar::day(Calendar::later(now(), $days)));
                 if (Readiness::hasInvoices()) {
                     // What came from our side is no debt. A proof that held it is not from our side, but that the tick was late after it is.
                     $had = $plan->status === SubscriptionStatus::Grace ? self::graceDays($plan, $plan->grace_ends_at) : 0;

@@ -127,7 +127,7 @@ final class Renewals
      */
     private static function expired(Builder $invoices): Builder
     {
-        return $invoices->where('status', InvoiceStatus::Open)->where('due_at', '<', now()->subDays(self::KEPT)->utc())->whereNull('paused_at')->whereNotIn('id', Payment::query()->waiting()->select('invoice_id'));
+        return $invoices->where('status', InvoiceStatus::Open)->where('due_at', '<', Calendar::later(now(), -self::KEPT)->utc())->whereNull('paused_at')->whereNotIn('id', Payment::query()->waiting()->select('invoice_id'));
     }
 
     /**

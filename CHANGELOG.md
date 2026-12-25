@@ -12,6 +12,7 @@
   - "Make an invoice" shows the price, what comes off, the tax and the total, as the invoice will have them.
   - An unpaid invoice says what to do when the money is in the bank already.
 - **Midtrans is asked on time in every time zone.** With an app in another zone than UTC, payments whose message never came were asked about hours late, or at every run.
+  Days of trial and of grace, and the 30 days that an unpaid invoice is kept, are the same number of days when the clock of the app changes to summer time in between. They could be a day or an hour less.
 
 ## 0.4.3 (2026-12-25)
 
