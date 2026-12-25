@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.5 (2026-12-25)
+
+**After you update**, run `php artisan sunrice:assets`, and `php artisan optimize` if you cache the routes. There is nothing to migrate.
 
 - **Staff see what a change does to money before they save it.**
   - A price that customers go on with can't be emptied any more: their plan ended then with the period they had. The answer says how many they are. To stop selling a plan, turn off "Sold".
