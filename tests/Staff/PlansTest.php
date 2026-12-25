@@ -298,5 +298,5 @@ it('says which plan a number comes from, while the plan runs', function () {
 
     Subscription::query()->update(['status' => SubscriptionStatus::Ended]);
     $this->get($this->page)->assertInertia(fn ($page) => $page->where('plan.status', 'ended')->where('limits.1.plan', null)->where('limits.1.free', 3)->where('features.0.plan', null)->where('features.0.free', false));
-    $this->get('/admin/saas/customers')->assertInertia(fn ($page) => $page->where('customers.rows.0.plan', null));
+    $this->get('/admin/saas/customers')->assertInertia(fn ($page) => $page->where('customers.rows.0.plan', 'Studio')->where('customers.rows.0.status', 'ended'));
 });

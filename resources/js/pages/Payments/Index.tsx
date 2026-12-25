@@ -50,7 +50,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                             </>
                         ),
                     },
-                    { label: t('Description'), cell: forWhat },
+                    { label: t('Description'), name: true, cell: forWhat },
                     { label: t('Amount'), cell: (row) => <><span className="saas:tabular-nums">{money(row.amount, row.currency)}</span><div className="saas:text-xs saas:text-muted-foreground">{wayToPay(row.method)}</div></> },
                     { label: t('Changed'), cell: (row) => day(row.day) },
                     { label: t('Status'), cell: (row) => <><PaymentState method={row.method} status={row.status} />{row.refunded > 0 && row.status === 'paid' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('Refunded: :amount', { amount: money(row.refunded, row.currency) })}</div>}</> },

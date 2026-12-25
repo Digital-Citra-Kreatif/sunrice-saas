@@ -1,0 +1,31 @@
+import{d as a,j as e,u as s,_ as n,m as r,r as t}from"./state-Ce16en2P.js";import{t as d,a as i}from"./admin-BOVk8rkX.js";import{d as l}from"./form-CxiXJbpd.js";const c={name:"printer",size:24,node:[["path",{d:"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",key:"143wyd"}],["path",{d:"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6",key:"1itne7"}],["rect",{x:"6",y:"14",width:"12",height:"8",rx:"1",key:"1ue0tg"}]]},o=a(c);function u({customer:a,link:s}){/* @__PURE__ */
+return e.jsxs(e.Fragment,{children:[s?/* @__PURE__ */e.jsx(t.Link,{href:i(`saas/customers/${a.id}`),className:"saas:underline-offset-4 saas:hover:underline",children:a.name}):a.name,a.on&&` (${d("on the invoice: :name",{name:a.on})})`]})}function m({state:a}){switch(a){case"paid":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"success",children:d("Paid")});case"void":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"secondary",children:d("Void")});case"overdue":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"destructive",children:d("Overdue")});case"review":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"outline",children:d("In review")});default:/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"warning",children:d("Unpaid")})}}function x({method:a,status:n}){switch("midtrans"===a?`online ${n}`:n){case"online paid":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"success",children:d("Paid")});case"online failed":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"secondary",children:d("Not paid")});case"online pending":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"outline",children:d("Not paid yet")});case"paid":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"success",children:d("Approved")});case"online review":case"review":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"warning",children:d("To review")});case"online refunded":case"refunded":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"secondary",children:d("Refunded")});case"failed":/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"secondary",children:d("Rejected or replaced")});default:/* @__PURE__ */
+return e.jsx(s.Badge,{variant:"outline",children:d("No proof yet")})}}const h=a=>"midtrans"===a?"Midtrans":d("Bank transfer");function f({list:a,link:s}){/* @__PURE__ */
+return e.jsx("ul",{className:"saas:divide-y saas:divide-border/60 saas:text-sm",children:a.map(a=>/* @__PURE__ */e.jsxs("li",{className:"saas:flex saas:flex-wrap saas:items-center saas:justify-between saas:gap-x-4 saas:gap-y-1 saas:py-3 saas:first:pt-0 saas:last:pb-0",children:[
+/* @__PURE__ */e.jsxs("div",{children:[s?/* @__PURE__ */e.jsx(t.Link,{href:s(a.id),className:"saas:font-medium saas:underline-offset-4 saas:hover:underline",children:r(a.amount,a.currency)}):/* @__PURE__ */e.jsx("span",{className:"saas:font-medium",children:r(a.amount,a.currency)}),
+/* @__PURE__ */e.jsxs("span",{className:"saas:text-muted-foreground",children:[" · ",l(a.day)," · ",h(a.method)]}),a.refunded>0&&/* @__PURE__ */e.jsx("div",{className:"saas:text-muted-foreground",children:d("Refunded: :amount",{amount:r(a.refunded,a.currency)})})]}),
+/* @__PURE__ */e.jsx(x,{method:a.method,status:a.status})]},a.id))})}function j({facts:a}){/* @__PURE__ */
+return e.jsx("dl",{className:"saas:grid saas:gap-3 saas:text-sm",children:a.map(([a,s])=>/* @__PURE__ */e.jsxs("div",{className:"saas:flex saas:flex-wrap saas:justify-between saas:gap-x-4",children:[
+/* @__PURE__ */e.jsx("dt",{className:"saas:text-muted-foreground",children:a}),
+/* @__PURE__ */e.jsx("dd",{className:"saas:font-medium saas:[overflow-wrap:anywhere]",children:s})]},a))})}const p=({plan:a,interval:e})=>`${a}, ${v(e)}`,v=a=>d("year"===a?"1 year":"1 month");function g({invoice:a}){const{lines:s,currency:t,percent:i,taxIncluded:c,start:o,end:u}=a,m=(a,s,n="")=>/* @__PURE__ */e.jsxs("div",{className:`saas:flex saas:justify-between saas:gap-4 ${n}`,children:[
+/* @__PURE__ */e.jsx("dt",{className:"saas:min-w-0 saas:[overflow-wrap:anywhere]",children:a}),
+/* @__PURE__ */e.jsx("dd",{className:"saas:shrink-0 saas:tabular-nums",children:r(s,t)})]}),x=a=>/* @__PURE__ */e.jsx("span",{className:"saas:block saas:text-[13px] saas:font-normal saas:text-muted-foreground",children:a});/* @__PURE__ */
+return e.jsxs("dl",{className:"saas:grid saas:gap-3 saas:text-sm",children:[s.map((a,s)=>/* @__PURE__ */e.jsx(n.Fragment,{children:"credit"===a.interval?m(/* @__PURE__ */e.jsxs(e.Fragment,{children:[d("Credit for unused days"),x(d("From invoice :number",{number:a.name}))]}),a.amount):m(/* @__PURE__ */e.jsxs(e.Fragment,{children:[
+/* @__PURE__ */e.jsx("span",{className:"saas:font-medium",children:a.name}),x(v(a.interval)),o&&u&&x(`${l(o)} – ${l(u)}`)]}),a.amount)},s)),i&&/* @__PURE__ */e.jsxs(e.Fragment,{children:[m(d(c?"Subtotal before tax":"Subtotal"),a.subtotal,"saas:border-t saas:border-border saas:pt-3 saas:text-muted-foreground"),m(d(c?"Tax :percent (included)":"Tax :percent",{percent:i}),a.tax,"saas:text-muted-foreground")]}),m(d("Total"),a.total,"saas:border-t saas:border-border saas:pt-3 saas:font-semibold")]})}function b({href:a,number:n,small:r=!1}){/* @__PURE__ */
+return e.jsx(s.Button,{variant:r?"ghost":"outline",size:r?"icon":"default",className:r?"saas:size-8":void 0,asChild:!0,children:/* @__PURE__ */e.jsxs("a",{href:a,target:"_blank",rel:"noopener",children:[
+/* @__PURE__ */e.jsx(o,{"aria-hidden":"true"}),
+/* @__PURE__ */e.jsx("span",{className:r?"saas:sr-only":void 0,children:d("Print or PDF")})," ",
+/* @__PURE__ */e.jsx("span",{className:"saas:sr-only",children:n})]})})}function y(a){return[{label:d("Description"),name:!0,cell:a=>/* @__PURE__ */e.jsxs(e.Fragment,{children:[a.plan,
+/* @__PURE__ */e.jsx("div",{className:"saas:text-xs saas:text-muted-foreground",children:v(a.interval)})]})},{label:d("Invoice date"),cell:a=>l(a.issued)},{label:d("Due date"),cell:a=>/* @__PURE__ */e.jsx("span",{className:"overdue"===a.state?"saas:font-medium saas:text-destructive":"open"===a.state?"":"saas:text-muted-foreground",children:l(a.due)})},{label:d("Status"),cell:a=>/* @__PURE__ */e.jsx(m,{state:a.state})},{label:d("Total"),number:!0,cell:a=>/* @__PURE__ */e.jsx("span",{className:"saas:font-medium",children:r(a.total,a.currency)})},{label:d("Print or PDF"),action:!0,cell:s=>/* @__PURE__ */e.jsx(b,{small:!0,href:a(s),number:s.number})}]}export{f as A,j as F,m as I,b as P,g as S,u as W,x as a,y as c,p as f,h as w};

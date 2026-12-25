@@ -9,7 +9,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Field, Lost, Problem, Reason, useImpact, Warning, whole } from '../../form';
 import type { Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
-import { amount, counted, onOff, role, State } from '../../state';
+import { amount, counted, onOff, role, State, Whole } from '../../state';
 import { Invoices } from './Invoices';
 import { ChangeButton, Decision, PlanCard, PlanDialog, Row, type Open, type Own, type Plan, type Product, type What } from './Plan';
 
@@ -47,7 +47,7 @@ export default function CustomersShow({ customer, plan, open, version, products,
     const [changing, setChanging] = useState<Limit | Feature | Days | null>(null);
     const [planning, setPlanning] = useState<What | null>(null);
     const labels = Object.fromEntries(limits.map((limit) => [limit.key, limit.label]));
-    const change = (item: Limit | Feature) => <ChangeButton shown={may.override && !self} name={t('Change :name', { name: item.label })} onClick={() => setChanging(item)} />;
+    const change = (item: Limit | Feature) => <ChangeButton shown={may.override && !self} name={item.label} onClick={() => setChanging(item)} />;
     const amounts = limits.filter(({ monthly }) => monthly);
     const keys = amounts.map(({ key }) => key);
     const days: Days = { key: 'grace_days', label: t('Days of grace'), ...grace };
@@ -55,7 +55,7 @@ export default function CustomersShow({ customer, plan, open, version, products,
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={customer.name} />
-            <PageHeader title={customer.name} description={customer.email === customer.name ? undefined : customer.email} back={{ href: adminUrl('saas/customers'), label: t('Back to customers') }}
+            <PageHeader title={<Whole>{customer.name}</Whole>} description={customer.email === customer.name ? undefined : <Whole>{customer.email}</Whole>} back={{ href: adminUrl('saas/customers'), label: t('Back to customers') }}
                 menu={may.log ? [{ label: t('What staff changed'), href: adminUrl(`activity?type=customer&subject=${customer.id}`), icon: <History /> }] : undefined} />
             {self && (may.override || may.plan || may.dates || may.status || may.grace) && <Warning>{t('This is your own account. A colleague has to change its plan, limits and features.')}</Warning>}
 
@@ -184,7 +184,7 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                         </Select>
                     </Field>
                     {form.data.to === 'number' && (
-                        <Field id="value" label={days ? t('How many days') : limit?.monthly ? t('How many per month') : t('How many')} error={errors.value}>
+                        <Field id="value" required label={days ? t('How many days') : limit?.monthly ? t('How many per month') : t('How many')} error={errors.value}>
                             <Input id="value" type="number" min={0} step={1} inputMode="numeric" required value={form.data.value} aria-invalid={errors.value !== undefined}
                                 onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('value', e.target.value)} />
                         </Field>

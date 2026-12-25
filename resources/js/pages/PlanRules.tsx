@@ -70,8 +70,8 @@ function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDay
                         <CardDescription>{t('With billing on, a plan that has a price is renewed by an invoice. Who pays it early loses no days: the next period starts when this one ends.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
-                        <Field id="renewalDays" label={t('Send the invoice, days before the end')} error={errors.renewalDays} help={t('Counts from the next run. Invoices that were sent stay.')}><Input {...days('renewalDays', 1, 60)} /></Field>
-                        <Field id="reminderDays" label={t('Send a reminder, days before the end')} error={errors.reminderDays} help={t('Only to who has not paid. They also get a mail when the days of grace start, and one day before those are over.')}><Input {...days('reminderDays', 1, 60)} /></Field>
+                        <Field id="renewalDays" required label={t('Send the invoice, days before the end')} error={errors.renewalDays} help={t('Counts from the next run. Invoices that were sent stay.')}><Input {...days('renewalDays', 1, 60)} /></Field>
+                        <Field id="reminderDays" required label={t('Send a reminder, days before the end')} error={errors.reminderDays} help={t('Only to who has not paid. They also get a mail when the days of grace start, and one day before those are over.')}><Input {...days('reminderDays', 1, 60)} /></Field>
                     </CardContent>
                 </Card>
 
@@ -81,7 +81,7 @@ function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDay
                         <CardDescription>{t('A plan that is not paid for the next period stays for some days, so that a late payment takes nothing away.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
-                        <Field id="graceDays" label={t('Days of grace')} error={errors.graceDays} help={t('0: the plan ends at once. A number set on a customer\'s own page comes before this one.')}>
+                        <Field id="graceDays" required label={t('Days of grace')} error={errors.graceDays} help={t('0: the plan ends at once. A number set on a customer\'s own page comes before this one.')}>
                             <Input {...days('graceDays', 0, 365)} />
                         </Field>
                         {whole(data.graceDays) !== graceDays && people.grace > 0 && (
