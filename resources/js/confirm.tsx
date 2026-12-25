@@ -3,7 +3,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { useState, type ReactNode } from 'react';
 import { Problem } from './form';
 
-interface Sending { preserveScroll: boolean; onSuccess: () => void; onError: (errors: Record<string, string>) => void; onFinish: () => void }
+export interface Sending { preserveScroll: boolean; onSuccess: () => void; onError: (errors: Record<string, string>) => void; onFinish: () => void }
 
 /** Asks first, and says in the same place why it was refused. */
 export function Confirm({ title, action, destructive = false, ready = true, back = t('Cancel'), more, onClose, send, children }: {

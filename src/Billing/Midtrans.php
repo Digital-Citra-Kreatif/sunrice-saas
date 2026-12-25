@@ -298,7 +298,7 @@ final class Midtrans
 
             return [0, 1];
         }
-        foreach (Payment::query()->where('method', self::METHOD)->where('check_at', '<=', now())->orderBy('check_at')->orderBy('id')->limit(self::PER_RUN)->get() as $payment) {
+        foreach (Payment::query()->where('method', self::METHOD)->where('check_at', '<=', now('UTC'))->orderBy('check_at')->orderBy('id')->limit(self::PER_RUN)->get() as $payment) {
             $asked++;
             try {
                 $payment->status === PaymentStatus::Failed ? self::close($payment) : self::check($payment);
@@ -471,7 +471,7 @@ final class Midtrans
     /** Asks again in so many minutes, when there was anything to ask. */
     private static function later(Payment $payment, int $minutes): void
     {
-        Payment::query()->whereKey($payment->id)->whereNotNull('check_at')->update(['check_at' => now()->addMinutes($minutes)]);
+        Payment::query()->whereKey($payment->id)->whereNotNull('check_at')->update(['check_at' => now('UTC')->addMinutes($minutes)]);
     }
 
     /** Money that came, and that can't be settled time after time: staff hear of it. It is still tried. */

@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Http\Staff;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as Page;
@@ -16,6 +17,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Staff\Customers;
@@ -72,6 +74,7 @@ final class InvoicesController
                 'paid' => $day($invoice->paid_at), 'voided' => $day($invoice->voided_at),
             ],
             'customer' => Words::customers(collect([$invoice]))[$invoice->id],
+            'proof' => Transfers::takesProof($invoice, Transfers::last($invoice)),
             'payments' => array_values($payments->map(Paper::payment(...))->all()),
             'may' => [
                 'customers' => StaffPermission::ViewCustomers->isFor($staff), 'payments' => StaffPermission::ViewPayments->isFor($staff),
@@ -86,6 +89,14 @@ final class InvoicesController
         $invoice = $changes->invoice($request->user(), Customers::query()->findOrFail($customer), $request->all());
 
         return back()->with('success', __('Invoice :number is made. The customer gets a mail.', ['number' => $invoice->number]));
+    }
+
+    public function preview(Request $request, StaffChanges $changes, int $customer): JsonResponse
+    {
+        StaffPermission::CreateInvoices->require($request->user());
+        $invoice = $changes->invoicePreview($request->user(), Customers::query()->findOrFail($customer), $request->all());
+
+        return response()->json([...Paper::parts($invoice), 'total' => $invoice->total, 'currency' => $invoice->currency]);
     }
 
     public function void(Request $request, StaffChanges $changes, int $invoice): RedirectResponse

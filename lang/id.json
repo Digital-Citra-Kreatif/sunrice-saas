@@ -404,7 +404,6 @@
     "Price": "Harga",
     "Price a month (:currency)": "Harga per bulan (:currency)",
     "Price a year (:currency)": "Harga per tahun (:currency)",
-    "Price: :price. Tax is counted as in Settings → Billing.": "Harga: :price. Pajak mengikuti Pengaturan → Penagihan.",
     "Print or save as PDF": "Cetak atau simpan sebagai PDF",
     "Proof": "Bukti transfer",
     "Questions about this invoice?": "Ada pertanyaan tentang invoice ini?",
@@ -900,5 +899,18 @@
     "They bought the plan they have now with credit from this payment.": "Paket sekarang dibeli dengan sisa nilai paket dari pembayaran ini.",
     "You get an email about :number when we have checked it.": "Kami akan mengirim email tentang invoice :number setelah selesai memeriksanya.",
     "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Tombol \":actionText\" tidak berfungsi? Salin alamat ini ke browser Anda:",
-    "All rights reserved.": "Hak cipta dilindungi."
+    "All rights reserved.": "Hak cipta dilindungi.",
+    "Customers on this price: :count. It can't be emptied: without it their plan ends. To stop selling the plan, turn off \"Sold\". They keep it then.": "Pelanggan dengan harga ini: :count. Harganya tidak bisa dikosongkan karena paket mereka akan berakhir. Untuk berhenti menjual paket ini, nonaktifkan \"Dijual\". Paket mereka tetap berjalan.",
+    "Is the money in the bank already? Ask the customer to send the proof on their invoice page, then approve it under Payments.": "Dananya sudah masuk ke rekening? Minta pelanggan mengirim bukti transfer di halaman invoice mereka, lalu setujui di menu Pembayaran.",
+    "They have paid until :day. The days that are left are lost, and give no credit. To give them more time, change the end date instead.": "Paket ini sudah dibayar sampai :day. Sisa harinya akan hangus dan nilainya tidak dikembalikan. Untuk menambah waktu, cukup ubah tanggal berakhirnya.",
+    "They have also paid for the next period, until :day. It no longer begins by itself.": "Periode berikutnya juga sudah dibayar, sampai :day. Periode itu tidak akan dimulai otomatis.",
+    "A payment for invoice :number is waiting for an answer, so that invoice stays. If you approve it, :plan takes the place of this plan.": "Pembayaran invoice :number masih menunggu keputusan, jadi invoice itu tetap berlaku. Kalau disetujui, paket ini akan diganti dengan :plan.",
+    "Invoice :number for :plan is still unpaid. It becomes void when you save.": "Invoice :number untuk :plan belum dibayar dan akan dibatalkan saat Anda menyimpan.",
+    "Invoice :number for :plan is still unpaid. Once it is paid, :plan takes the place of this plan.": "Invoice :number untuk :plan belum dibayar. Begitu dibayar, paket ini akan diganti dengan :plan.",
+    "End the plan": "Akhiri paket",
+    "Not offered": "Tidak ditawarkan",
+    "Save the new price?": "Simpan harga baru?",
+    "Customers it concerns: :count. Their next period begins by itself, for free.": "Pelanggan yang terpengaruh: :count. Periode berikutnya dimulai otomatis dan gratis.",
+    "Customers it concerns: :count, from their next invoice on. An invoice that is there already keeps its price.": "Pelanggan yang terpengaruh: :count, mulai invoice berikutnya. Harga di invoice yang sudah terbit tidak berubah.",
+    "Customers can take this plan themselves then, without paying.": "Pelanggan bisa langsung memakai paket ini tanpa membayar."
 }

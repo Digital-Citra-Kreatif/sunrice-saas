@@ -95,7 +95,7 @@ export const forWhat = ({ plan, interval }: { plan: string; interval: string }) 
 const lasts = (interval: string) => (interval === 'year' ? t('1 year') : t('1 month'));
 
 /** The lines and sums, as on the paper. */
-export function Sums({ invoice }: { invoice: Invoice & Parts }) {
+export function Sums({ invoice }: { invoice: Parts & Pick<Invoice, 'total' | 'currency'> }) {
     const { lines, currency, percent, taxIncluded, start, end } = invoice;
     const sum = (label: ReactNode, amount: number, className = '') => (
         <div className={`saas:flex saas:justify-between saas:gap-4 ${className}`}><dt className="saas:min-w-0 saas:[overflow-wrap:anywhere]">{label}</dt><dd className="saas:shrink-0 saas:tabular-nums">{money(amount, currency)}</dd></div>

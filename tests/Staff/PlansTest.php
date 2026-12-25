@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Activity\Activity;
+use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\InvoiceStatus;
+use Sunrice\Saas\Billing\PaymentStatus;
+use Sunrice\Saas\Billing\SettlePayment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
@@ -115,6 +123,54 @@ describe('a plan by hand', function () {
         ($this->give)(['forever' => true])->assertSessionHasNoErrors();
         expect(($this->last)()[2])->toEqual(['includes' => ['from' => 'sites: 10', 'to' => 'sites: 20']]);
     });
+});
+
+describe('an invoice that is still open', function () {
+    beforeEach(function () {
+        Notification::fake();
+        Storage::fake('local');
+        billing();
+        $this->open = fn (): ?array => $this->get($this->page)->inertiaProps('open');
+    });
+
+    it('is void once they have a plan without an end, and so is its payment', function (string $what) {
+        $what === 'dates' && ($this->give)()->assertSessionHasNoErrors();
+        $payment = payment($this->olga);
+        expect(($this->open)())->toBe(['number' => $payment->invoice->number, 'plan' => 'Studio', 'waits' => false]);
+        ($what === 'dates' ? ($this->send)('dates', ['until' => null]) : ($this->give)(['forever' => true]))->assertSessionHasNoErrors();
+
+        expect([$payment->invoice->refresh()->status, $payment->refresh()->status])->toBe([InvoiceStatus::Void, PaymentStatus::Failed])->and(($this->open)())->toBeNull()
+            ->and(($this->last)())->toEqual(['voided', $payment->invoice->number, ['status' => ['from' => 'to be paid', 'to' => 'void']], 'A favour']);
+    })->with(['plan', 'dates']);
+
+    it('stays when they get a plan with an end, or when a proof waits', function (bool $proof) {
+        $payment = payment($this->olga, proof: $proof ? picture() : null);
+        ($this->give)(['forever' => $proof])->assertSessionHasNoErrors();
+
+        expect($payment->invoice->refresh()->status)->toBe(InvoiceStatus::Open)->and(($this->open)()['waits'])->toBe($proof)->and(($this->last)()[0])->toBe('changed the plan of')
+            ->and(SettlePayment::run($payment->id))->toBeTrue()->and(Subscription::query()->sole()->invoice_id)->toBe($payment->invoice_id);
+    })->with(['a plan with an end' => false, 'a proof' => true]);
+});
+
+it('shows until when they paid, and only days that are left', function () {
+    billing();
+    $days = fn (): array => array_values(array_intersect_key($this->get($this->page)->inertiaProps('plan'), ['paid' => 1, 'nextPaid' => 1]));
+    ($this->give)();
+    expect($days())->toBe([null, null]); // By hand is not paid.
+
+    SettlePayment::run(payment($this->olga)->id);
+    expect($days())->toBe(['2027-02-10', null]);
+    $plan = Subscription::query()->sole();
+    $next = Invoices::issue($this->olga->id, $plan->product_id, Interval::Month, [], $plan);
+    SettlePayment::run(Transfers::begin($next)->id);
+    expect($days())->toBe(['2027-02-10', '2027-03-10']);
+
+    ($this->send)('dates', ['until' => '2027-04-30'])->assertSessionHasNoErrors(); // More time is a gift.
+    expect($days()[0])->toBe('2027-02-10');
+    ($this->send)('dates', ['until' => '2027-01-20'])->assertSessionHasNoErrors();
+    expect($days()[0])->toBe('2027-01-20');
+    $this->travelTo(CarbonImmutable::parse('2027-01-20 09:00', 'Asia/Jakarta'));
+    expect($days()[0])->toBeNull();
 });
 
 it('goes to another plan with the same name', function () {
@@ -236,7 +292,7 @@ it('says which plan a number comes from, while the plan runs', function () {
     ($this->give)()->assertSessionHasNoErrors();
     override($this->olga, 'sites', 4);
     $this->get($this->page)->assertInertia(fn ($page) => $page
-        ->where('plan', ['name' => 'Studio', 'interval' => 'month', 'status' => 'active', 'end' => '2027-02-10', 'graceEnd' => null, 'next' => $this->studio->id, 'nextInterval' => 'month', 'chosen' => null, 'then' => 'grace', 'cancelled' => false])
+        ->where('plan', ['name' => 'Studio', 'interval' => 'month', 'status' => 'active', 'end' => '2027-02-10', 'graceEnd' => null, 'next' => $this->studio->id, 'nextInterval' => 'month', 'chosen' => null, 'then' => 'grace', 'cancelled' => false, 'paid' => null, 'nextPaid' => null])
         ->where('limits.0.plan', null)->where('limits.1.plan', 'Studio')->where('limits.1.limit', 4)->where('limits.1.free', 10)
         ->where('features.0.plan', 'Studio')->where('features.0.free', true)->where('features.0.off', false));
 

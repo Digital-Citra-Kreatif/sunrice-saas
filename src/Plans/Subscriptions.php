@@ -47,7 +47,7 @@ final class Subscriptions
     public static function start(mixed $user, Product $product, Interval $interval, bool $forever = false, ?Closure $changed = null): Subscription
     {
         return self::change($user, function (Subscription $plan) use ($product, $interval, $forever): void {
-            Invoices::withdraw($plan->user_id);
+            Invoices::withdraw($plan->user_id, all: $forever);
             self::leaveGrace($plan);
             $now = now()->toImmutable();
             self::period($plan, $product->id, $interval);
@@ -194,7 +194,7 @@ final class Subscriptions
             if ($plan->status === SubscriptionStatus::Grace) {
                 $plan->grace_ends_at = $end;
             } else {
-                Invoices::withdraw($plan->user_id);
+                Invoices::withdraw($plan->user_id, all: $end === null);
                 $plan->ends_at = $end;
             }
 

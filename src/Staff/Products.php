@@ -82,6 +82,20 @@ final class Products
     }
 
     /**
+     * How many go on with this plan after the period they have, by its price:
+     * whom it concerns when that changes.
+     *
+     * @return array{monthly: int, yearly: int}
+     */
+    public static function renewing(Product $product): array
+    {
+        $by = Subscription::query()->running()->whereNotNull('ends_at')->whereNull('cancelled_at')->whereRaw('coalesce(next_product_id, product_id) = ?', [$product->id])
+            ->get(['interval', 'next_interval'])->countBy(fn (Subscription $plan): string => ($plan->next_interval ?? $plan->interval)->value);
+
+        return ['monthly' => $by['month'] ?? 0, 'yearly' => $by['year'] ?? 0];
+    }
+
+    /**
      * Makes one, last in the order, or changes one.
      *
      * @param  array<mixed>  $input  the fields of the form, and the version that was seen
@@ -112,6 +126,12 @@ final class Products
             foreach ($valid['includes'] as $key => $of) {
                 if ($of['to'] !== 'default') {
                     $includes[$key] = $of['to'] === 'unlimited' ? null : ($of['value'] ?? (int) ($of['to'] === 'on'));
+                }
+            }
+            $had = ['monthly' => $now?->monthly_price, 'yearly' => $now?->yearly_price];
+            foreach ($now === null ? [] : self::renewing($now) as $field => $people) {
+                if ($people > 0 && $valid[$field] === null && $had[$field] !== null) {
+                    throw ValidationException::withMessages([$field => __('Customers on this price: :count. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "Sold". They keep it then.', ['count' => $people])]);
                 }
             }
             $before = $now === null ? null : self::said($now);
