@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
@@ -21,8 +23,9 @@ use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 
 /* What Midtrans says comes at any moment, more than once, and while something else happens. */
 beforeEach(function () {
-    // Two requests share a lock only in a store that both see.
-    $this->config = [...FakeMidtrans::CONFIG, 'cache.default' => 'file'];
+    // Two requests share a lock only in a store that both see. One of its own: another run leaves its settings there.
+    $this->cache = sys_get_temp_dir().'/saas-race-'.Str::random(8);
+    $this->config = [...FakeMidtrans::CONFIG, 'cache.default' => 'file', 'cache.stores.file.path' => $this->cache];
     $this->deploy(multiTenant: true);
     app()->instance(PlanSettings::class, (new PlanSettings)->fill(['plans' => true]));
     raceBilling(['midtrans' => true]);
@@ -44,6 +47,7 @@ beforeEach(function () {
 afterEach(function () {
     if (isset($this->olga)) {
         DB::table('sunrice_activity')->where('subject_type', 'customer')->delete();
+        File::deleteDirectory($this->cache);
     }
 });
 

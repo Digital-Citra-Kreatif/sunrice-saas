@@ -51,7 +51,7 @@ export default function WorkspacesShow({ workspace, people, entities, may, self 
                 <CardHeader><CardTitle>{t('Owner')}</CardTitle></CardHeader>
                 <CardContent className="saas:text-sm">
                     {may.customers ? <Link href={adminUrl(`saas/customers/${workspace.owner.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{workspace.owner.name}</Link> : <span className="saas:font-medium">{workspace.owner.name}</span>}
-                    {workspace.owner.email !== workspace.owner.name && <div className="saas:text-muted-foreground">{workspace.owner.email}</div>}
+                    {workspace.owner.email !== workspace.owner.name && <div className="saas:text-muted-foreground saas:[overflow-wrap:anywhere]">{workspace.owner.email}</div>}
                 </CardContent>
             </Card>
 
