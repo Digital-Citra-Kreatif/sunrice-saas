@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Payment;
@@ -272,6 +273,15 @@ it('is made out to who the last one was, at the address of now', function () {
     Invoices::void($invoice);
     ($this->tick)('2027-02-21 08:00');
     expect(($this->open)()->customer)->toEqual(['name' => 'CV Roti', 'email' => 'new@example.com', 'address' => 'Jalan Roti 1', 'tax_number' => '02.2']);
+});
+
+it('is made out to the invoice details they filled in since', function () {
+    $invoice = Invoices::issue($this->ana->id, $this->studio->id, Interval::Year, ['name' => 'CV Roti', 'address' => 'Jalan Roti 1', 'tax_number' => '02.2']);
+    Invoices::void($invoice);
+    InvoiceDetails::save($this->ana->id, ['name' => 'PT Roti', 'address' => '', 'tax_number' => '03.3']);
+    ($this->tick)('2027-02-21 08:00');
+    expect(($this->open)()->customer)->toEqual(['name' => 'PT Roti', 'email' => 'ana@example.com', 'address' => '', 'tax_number' => '03.3'])
+        ->and($invoice->refresh()->customer['name'])->toBe('CV Roti');
 });
 
 it('counts from now when it is paid after the end, less the eight days of grace, and not at all once it is void', function (string $at, bool $settles, array $expected) {

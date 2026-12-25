@@ -29,6 +29,7 @@ use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Saas\Billing\BillingSettings;
+use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Facades\Saas;
@@ -371,7 +372,9 @@ final class Isolation
             'billing' => true, 'bankTransfer' => true, 'bankName' => 'Isolation', 'bankNumber' => '0', 'bankHolder' => 'Isolation', 'taxRate' => 0, 'numberFormat' => "billing-{$marker}-{number}", 'sellerName' => 'Isolation', 'sellerAddress' => 'Isolation', 'sellerTaxNumber' => '0', 'sellerEmail' => 'isolation@example.com',
         ]));
         $plan->forceFill(['monthly_price' => $amount])->save();
-        $invoice = Invoices::issue($owner->getKey(), $plan->id, Interval::Month, ['name' => "billing-{$marker}", 'address' => "billing-{$marker}", 'tax_number' => "billing-{$marker}"]);
+        $details = array_fill_keys(['name', 'address', 'tax_number'], "billing-{$marker}");
+        $invoice = Invoices::issue($owner->getKey(), $plan->id, Interval::Month, $details);
+        InvoiceDetails::save($owner->getKey(), $details);
         Transfers::begin($invoice);
         Transfers::submit($invoice, UploadedFile::fake()->createWithContent('proof.pdf', "%PDF-1.4\nbilling-{$marker}"));
         app(BillingSettings::class)->numberFormat = 'ISOLATION-{number}'; // For what the others make.
@@ -620,6 +623,9 @@ final class Isolation
         if (Readiness::hasInvoices()) {
             $invoices = DB::table('saas_invoices')->whereIn('user_id', $owners->clone())->orderBy('id');
             array_push($queries, $invoices, DB::table('saas_payments')->whereIn('invoice_id', $invoices->clone()->reorder()->select('id'))->orderBy('id'));
+        }
+        if (Readiness::hasInvoiceDetails()) {
+            $queries[] = DB::table('saas_invoice_details')->whereIn('user_id', $owners->clone())->orderBy('user_id');
         }
         foreach (Saas::entities() as $entity) {
             $model = new $entity->model;

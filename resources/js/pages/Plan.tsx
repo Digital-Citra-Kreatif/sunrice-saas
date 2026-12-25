@@ -29,14 +29,14 @@ interface Props {
     has: Included[];
     lost: Impact;
     products: Product[];
-    may: { cancel: boolean; keep: boolean };
+    may: { cancel: boolean; keep: boolean; details: boolean };
     labels: Record<string, string>;
     /** Which of those are features. */
     features: string[];
     /** And which are an amount a month. */
     amounts: string[];
     invoice: Due | null;
-    /** Whom an invoice is made out to. Null when nothing can be bought. */
+    /** Whom an invoice is made out to. Null when nothing can be bought and there is nothing to change. */
     billTo: BillTo | null;
     contact: { text: string; url: string | null } | null;
     /** Staff who use the panel as this person only look. */
@@ -79,6 +79,8 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
                     </CardFooter>
                 )}
             </Card>
+
+            {may.details && billTo && <Details url={url} billTo={billTo} readOnly={impersonating} />}
 
             {products.length > 0 && (
                 <section className="saas:grid saas:gap-4" aria-labelledby="plans">
@@ -208,6 +210,37 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
             send={(options) => router.post(`${url}/${what}`, { ...values, version, confirmed: impact, ...(what === 'buy' && to) }, { ...options, onError: (errors) => { setRefused(errors); options.onError(errors); } })}>
             {said.text.filter(Boolean).join(' ')}
         </Confirm>
+    );
+}
+
+/** Whom the next invoices are made out to. */
+function Details({ url, billTo, readOnly }: { url: string; billTo: BillTo; readOnly: boolean }) {
+    const [to, setTo] = useState<BillTo | null>(null);
+    const rows = [[t('Name on the invoice'), billTo.name], [t('Address'), billTo.address], [t('Tax number'), billTo.taxNumber]].filter(([, value]) => value);
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t('Invoice details')}</CardTitle>
+                <CardDescription>{t('For your next invoices. An invoice you already have stays as it is.')}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <dl className="saas:grid saas:gap-3 saas:text-sm">
+                    {rows.map(([label, value]) => (
+                        <div key={label} className="saas:grid saas:gap-0.5">
+                            <dt className="saas:text-muted-foreground">{label}</dt>
+                            <dd className="saas:whitespace-pre-line saas:font-medium saas:[overflow-wrap:anywhere]">{value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </CardContent>
+            {!readOnly && <CardFooter><Button variant="outline" onClick={() => setTo(billTo)}>{t('Edit')}</Button></CardFooter>}
+            {to && (
+                <Confirm title={t('Invoice details')} action={t('Save')} onClose={() => setTo(null)} more={<Recipient to={to} onChange={setTo} />} send={(options) => router.put(`${url}/details`, { ...to }, options)}>
+                    {t('For your next invoices. An invoice you already have stays as it is.')}
+                </Confirm>
+            )}
+        </Card>
     );
 }
 

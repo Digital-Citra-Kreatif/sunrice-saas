@@ -44,6 +44,14 @@ final class PlanController
         });
     }
 
+    public function details(Request $request, OwnPlan $own): RedirectResponse
+    {
+        abort_unless(OwnPlan::isOpen(), 404);
+        $own->saveDetails($request->user(), $request->all());
+
+        return back()->with('success', __('Saved. Your next invoices are made out to this.'));
+    }
+
     /** @param  value-of<OwnPlan::ACTIONS>  $what */
     public function impact(Request $request, OwnPlan $own, string $what): JsonResponse
     {

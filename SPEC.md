@@ -29,7 +29,7 @@ Status: approved on 23 December 2026, with the recommendations in section 15. Be
 
 Sunrice Admin allows one panel per app today, so **named panels** must be added to it first (section 3). An app with one panel must not notice.
 
-**Size.** Eight tables, one mode, a short page of switches, two commands and one scheduled task. The app talks to one small API: *how many, how many left, is this allowed*.
+**Size.** Nine tables, one mode, a short page of switches, two commands and one scheduled task. The app talks to one small API: *how many, how many left, is this allowed*.
 
 **Packages.** Requires `sunrice/admin`. The customer panel also needs `sunrice/account`, but Composer only suggests it: Account's public pages go live as soon as it is installed, and installing this package must change nothing. It has to be 0.3.16 or newer, from where on a verified address says whose account it is: Composer refuses an older one beside this version, `saas:on` doesn't prepare an app that has one, and in an app that is on already both `saas:on` and the dashboard say so, and customers go on. `sunrice/cms` is optional. `sunrice/commerce` is not involved.
 
@@ -78,7 +78,7 @@ One value decides: `sunrice-saas.multi_tenant`, from `SUNRICE_MULTI_TENANT`, def
 | Entities | Work as before. `workspace_id` is ignored and new rows leave it empty |
 | Scheduled work | None |
 | Routes | None |
-| Tables | `migrate` creates the eight tables, empty. This is the only visible difference |
+| Tables | `migrate` creates the nine tables, empty. This is the only visible difference |
 
 One exception: when Midtrans keys are configured, the webhook route and the check for pending payments (`saas:midtrans`) stay in both modes, so late money is never lost. An app that never sold anything has no keys, so it has neither.
 
@@ -356,7 +356,7 @@ The six failures are the same tests on both sides. They come from this machine's
 
 ## 4. Data model
 
-Eight tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in unsigned big integers. The app's own entity tables gain two columns.
+Nine tables, prefix `saas_`. Times are stored in UTC, money as whole rupiah in unsigned big integers. The app's own entity tables gain two columns.
 
 **`saas_workspaces`**
 
@@ -448,6 +448,8 @@ The dates of a subscription are in UTC whatever the time zone of the app, so cha
 | `reminded` | the last mail that was sent about it: 1 issued, 2 ends soon, 3 grace, 4 last day of grace |
 
 An issued invoice is never edited. To correct one, void it and issue another. The model refuses any change but the status, the period and the dates that go with them, and those only while it is open. `due_at` can change only when it was paused (section 2.3). Of a paid one only its period, its `worth`, and what was `credited` and from which (`credits`) can still change. It refuses to be deleted.
+
+**`saas_invoice_details`**: `user_id` (primary, FK cascade), `name`, `address`, `tax_number`. Whom the next invoices of a person are made out to, as they last filled it in (section 6.5). The only rows about billing that change freely, and that go with the person.
 
 **`saas_payments`**: every attempt, manual or gateway. What it is for, the amount and the currency never change, and a paid one stays that, or becomes refunded. The model refuses anything else.
 
@@ -654,7 +656,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 
 So the three always add up, and a total is never something else than what was asked. A price of 99,999 with 11% is 110,999 when it is added (10,999.89 becomes 11,000), and when it is included the tax in it is 9,910 (9,909.81).
 
-**Who is on it.** The customer is the name and address of the account, or what they fill in as the one it is made out to. The seller is what the Billing page says. Both are copied, with the plan and the amounts. The printed page takes them from the copies only, so a new name, price or address changes no invoice that was issued. Section 11.2 says what it shows as it is now.
+**Who is on it.** The customer is the name and address of the account, or what they fill in as the one it is made out to: name, address and tax number. They do that when they buy, and can change it later under "Invoice details" on their plan page. It is for the next invoices, of a renewal and of staff too. Whoever never filled it in gets what their last invoice says. The seller is what the Billing page says. Both are copied, with the plan and the amounts. The printed page takes them from the copies only, so a new name, price or address changes no invoice that was issued. Section 11.2 says what it shows as it is now.
 
 **How credit is counted.** Of the running period: what it has cost × days left ÷ days of the period, in whole numbers, down. Of a period that was paid early: all of it.
 
@@ -673,7 +675,7 @@ So the three always add up, and a total is never something else than what was as
 - A payment in `review` can go back too: a second one, or one for a void invoice. Then all of it, and nothing is given for it. An invoice that is still open can be paid with another transfer.
 - The invoice stays `paid`, and a refund makes no credit note. The customer gets one mail, and sees the amount with the payment.
 
-**Invoices that staff make.** For a plan and a period that has a price, never for an amount of their own. The plan and period that come next anyway: the invoice is a renewal, and starts after what they have. Anything else starts when it is paid, in place of what they have, with the credit of an upgrade. Also when it is smaller, which customers can't do themselves. It replaces an open one, and is refused while a proof waits. The customer gets one mail, and it is made out as their last one was. The form shows every amount first, with the credit, the tax and the total, from the code that makes the invoice.
+**Invoices that staff make.** For a plan and a period that has a price, never for an amount of their own. The plan and period that come next anyway: the invoice is a renewal, and starts after what they have. Anything else starts when it is paid, in place of what they have, with the credit of an upgrade. Also when it is smaller, which customers can't do themselves. It replaces an open one, and is refused while a proof waits. The customer gets one mail, and it is made out to their invoice details (section 6.5). The form shows every amount first, with the credit, the tax and the total, from the code that makes the invoice.
 
 **Making one void.** Only an open one, and not while a proof waits. The customer gets no mail, and their page says not to pay it. A renewal comes back with the next tick, with the price of then, as long as the plan goes on: to stop that, end the plan or change its date.
 
@@ -701,7 +703,8 @@ The package schedules it itself, in multi-tenant only. In single tenant it does 
 **What a customer does on the page of their plan.** Take a trial or a free plan, choose something smaller for the next period, cancel, buy, and pay for the next period. Choosing and cancelling can be undone until the end of the period.
 
 - *Smaller* means less of something and more of nothing, compared with what they have now. A plan with more of one thing and less of another is not smaller, and can be bought. A month of the same instead of a year is smaller.
-- *Buying* makes an invoice, and nothing else: the plan starts when that is paid. The dialog says the total with tax, and from when the period counts. The customer can fill in whom the invoice is made out to.
+- *Buying* makes an invoice, and nothing else: the plan starts when that is paid. The dialog says the total with tax, and from when the period counts. The customer can fill in whom the invoice is made out to, which starts with their invoice details and becomes them.
+- *Invoice details* are for who has or had a plan, or an invoice, while there is a way to pay. Only they change them: not a member of their workspace, and not staff, also not while they use the panel as that person. An invoice that was issued keeps what it says.
 - *Who can buy:* who has no plan, is in grace, has a trial (what is left of it is not kept, and the dialog says so), or a free plan that has an end. Who has days they paid for, or that staff gave, can buy *more* than they have: an upgrade. The next period of what they have comes with a renewal invoice. **Not** who has a plan without an end, nor while a proof of theirs waits.
 - *Choosing and undoing* stop once the next period is paid or a proof waits. Cancelling is always possible.
 - One person can do ten things an hour that make an invoice, now or with the next tick, since each has a number for good: buying, choosing the next period, cancelling and undoing that count together. Cancelling is never refused. Over ten there is no renewal invoice either until the hour is over.
@@ -1022,7 +1025,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 | Member only | Membership goes. What they made stays |
 | Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant the foreign keys decide, and the package only gives the words: who still owns workspaces from before, or has a plan or an invoice, can't be deleted, and staff read to lock the account instead. A user model that goes to the trash still goes there |
 | Has or had a subscription, or has invoices | Cannot be deleted, and staff read why. The account can be locked or anonymized |
-| Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, open invitations to their address and their proofs go, an open invoice becomes void, and invoices keep their snapshot, with the name. In single tenant the same is taken away, from what was kept before the switch, but nothing is refused: nobody can hand over a workspace there |
+| Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, open invitations to their address and their proofs and their invoice details go, an open invoice becomes void, and invoices keep their snapshot, with the name, address and tax number on it: they are the record of a sale. In single tenant the same is taken away, from what was kept before the switch, but nothing is refused: nobody can hand over a workspace there |
 
 ### 8.10 Held to one workspace
 

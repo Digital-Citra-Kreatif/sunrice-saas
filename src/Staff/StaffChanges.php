@@ -22,6 +22,7 @@ use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\InvoiceNumber;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
@@ -537,8 +538,7 @@ final class StaffChanges
                 throw ValidationException::withMessages(['reason' => __('Someone else changed this meanwhile. Load the page again.')]);
             }
             [$product, $interval, $renews] = $this->wantedInvoice($plan, $input);
-            $last = Invoice::query()->where('user_id', $id)->latest('id')->first()?->customer;
-            $invoice = Invoices::issue($id, $product->id, $interval, array_diff_key($last ?? [], ['email' => 1]), $renews);
+            $invoice = Invoices::issue($id, $product->id, $interval, InvoiceDetails::of($id), $renews);
             Transfers::isOn() && Transfers::begin($invoice);
             $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
                 'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],
