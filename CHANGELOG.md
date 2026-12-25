@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**To update, run `composer update sunrice/saas sunrice/account`.**
+
+- **Sunrice Account has to be 0.3.16 or newer.** From that version on a verified address says for certain whose account it is.
+  With an older one in place Composer keeps an older version of this package, without a word: so name both, as above.
+  `saas:on` doesn't prepare an app that has an older one. An app that is multi-tenant already goes on, and says so on the dashboard of staff.
+- **Run `php artisan optimize` after you turn multi-tenant on or off, or add the keys of Midtrans**, if you cache the config or the routes.
+  The README and the commands said `config:cache`, and then the customer panel has no routes. `saas:on` now says so, instead of "Ready".
+- A `config/sunrice-saas.php` of your own can have only what you change, also inside `proofs` and `midtrans`: the rest has its default.
+  `php artisan vendor:publish --tag=saas-config` makes the whole file.
+- In single tenant, deleting somebody who has a workspace, a plan or an invoice from before says why that can't be, and to lock the account instead. It was a server error.
+- The README says how to have the panels in Indonesian too, and how to remove the package.
 - **Pages of customers stay quick with many workspaces in the app.** `accessibleTo($user)` begins with the workspaces of that person, where it read those of everybody.
   With 10,000 workspaces the database reads about 30 rows to find the two of one person, not 40,000. Everybody sees what they saw, and there is nothing to migrate.
 

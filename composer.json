@@ -24,8 +24,11 @@
         "pestphp/pest-plugin-laravel": "^4.1",
         "sunrice/account": "^0.3.16"
     },
+    "conflict": {
+        "sunrice/account": "<0.3.16"
+    },
     "suggest": {
-        "sunrice/account": "Registration and sign-in for the customer panel"
+        "sunrice/account": "Registration and sign-in for the customer panel, from 0.3.16 on"
     },
     "autoload": {
         "psr-4": {
