@@ -223,7 +223,7 @@ final class OwnPlan
     /** Whether they can change that here: with a plan, or an invoice. Who has neither says it when they buy. */
     private static function hasDetails(?Authenticatable $user, ?Subscription $plan): bool
     {
-        return BillingSettings::isOn() && Readiness::hasInvoiceDetails() && ($plan !== null || OwnInvoices::of($user)->exists());
+        return OwnInvoices::canPay() && Readiness::hasInvoiceDetails() && ($plan !== null || OwnInvoices::of($user)->exists());
     }
 
     /** Staff who use the panel as somebody else change nothing in their name: that has a permission, a reason and a line in the log. */

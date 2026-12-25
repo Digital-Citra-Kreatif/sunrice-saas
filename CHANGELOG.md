@@ -1,13 +1,16 @@
 # Changelog
 
-## 0.4.5 (2026-12-25)
-
-**After you update**, run `php artisan sunrice:assets`, and `php artisan optimize` if you cache the routes. There is nothing to migrate.
+## Unreleased
 
 - **Customers can correct the name, address and tax number for their next invoices**, under "Invoice details" on their plan page. A renewal, and an invoice that staff make, had those of the last invoice, whatever was wrong in them.
   An invoice that was issued stays as it is. Whoever fills in nothing sees no difference. What they write when they buy is kept for the next time too.
   Only the customer can change them, not a member of their workspace, and they go when the account is anonymized or deleted.
   There is one new table: run `php artisan migrate`. Until then everything works as before, without "Invoice details".
+
+## 0.4.5 (2026-12-25)
+
+**After you update**, run `php artisan sunrice:assets`, and `php artisan optimize` if you cache the routes. There is nothing to migrate.
+
 - **Staff see what a change does to money before they save it.**
   - A price that customers go on with can't be emptied any more: their plan ended then with the period they had. The answer says how many they are. To stop selling a plan, turn off "Sold".
     A new price for them, or 0 on a plan that is sold, is asked about once, with the old and the new price. The form shows a price as customers read it.
