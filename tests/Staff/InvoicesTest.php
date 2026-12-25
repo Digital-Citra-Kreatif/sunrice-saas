@@ -102,6 +102,36 @@ it('refuses what can not be sold, or was seen otherwise', function (Closure $for
     }, 'product'],
 ]);
 
+it('shows every amount before it is made, as the invoice will say it', function (bool $included) {
+    billing(['taxRate' => 11, 'taxIncluded' => $included]);
+    ($this->make)();
+    ($this->pay)(($this->last)());
+    $this->travel(10)->days();
+    $preview = fn (Product $product): TestResponse => $this->postJson("/admin/saas/customers/{$this->ana->id}/invoices/preview", ['product' => $product->id, 'interval' => 'month']);
+
+    foreach ([$this->large, $this->studio] as $product) { // With what is left of their plan taken off, and the next period of the same.
+        $made = Invoice::query()->count();
+        $said = $preview($product)->assertOk()->json();
+        expect(Invoice::query()->count())->toBe($made);
+        ($this->make)($product)->assertSessionHasNoErrors();
+        $invoice = ($this->last)();
+        expect($said)->toEqual([...Paper::parts($invoice), 'total' => $invoice->total, 'currency' => 'IDR'])
+            ->and($invoice->tax)->toBeGreaterThan(0)->and($invoice->credit > 0)->toBe($product->is($this->large));
+    }
+    $preview(product([], ['monthly_price' => 0]))->assertJsonValidationErrorFor('product');
+    $this->actingAs(staff('Lea', 'saas.customers.view', 'saas.invoices.view'));
+    $preview($this->large)->assertForbidden();
+})->with(['tax on top' => false, 'tax in the price' => true]);
+
+it('says what to do about money that arrived, while the customer can send a proof', function () {
+    $proof = fn (Invoice $invoice): bool => $this->get("/admin/saas/invoices/{$invoice->id}")->inertiaProps('proof');
+    $open = payment($this->ana)->invoice;
+    expect($proof($open))->toBeTrue();
+    Transfers::submit($open, picture());
+    expect($proof($open))->toBeFalse(); // It is under Payments.
+    expect($proof(invoice(user('Ben'))))->toBeFalse(); // They can't transfer for it.
+});
+
 it('still renews what is no longer sold', function () {
     ($this->make)();
     ($this->pay)(($this->last)());

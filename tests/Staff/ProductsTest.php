@@ -109,6 +109,37 @@ it('stops selling one: who has it keeps it, and staff can give it to nobody else
     expect(Subscriptions::renew($plan->user_id)->status->value)->toBe('active');
 });
 
+it('keeps a price that customers go on with, and says how many they are', function () {
+    $studio = product(['sites' => 5], ['monthly_price' => 100, 'yearly_price' => 1000]);
+    $other = product([], ['name' => 'Other', 'monthly_price' => 50]);
+    $give = fn (string $name, Product $product, Interval $interval, array $values = [], bool $forever = false) => Subscriptions::start(user($name)->id, $product, $interval, $forever)->forceFill($values)->save();
+    $give('Ana', $studio, Interval::Month);
+    $give('Ben', $other, Interval::Month, ['next_product_id' => $studio->id, 'next_interval' => Interval::Month]); // Chose it for the next period.
+    $none = ['yearly' => null, 'monthly' => 100];
+    $seen = fn (): array => $this->get("{$this->url}/{$studio->id}")->inertiaProps('renewing');
+    expect($seen())->toBe(['monthly' => 2, 'yearly' => 0]);
+
+    ($this->save)($studio, [...$none, 'monthly' => null])->assertSessionHasErrors(['monthly' => 'Customers on this price: 2. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "Sold". They keep it then.']);
+    expect($studio->refresh()->monthly_price)->toBe(100);
+    ($this->save)($studio, $none)->assertSessionHasNoErrors(); // Nobody pays by the year.
+    ($this->save)($studio, ['monthly' => 0])->assertSessionHasNoErrors();
+    expect($studio->refresh()->only(['monthly_price', 'yearly_price']))->toBe(['monthly_price' => 0, 'yearly_price' => null]);
+
+    $studio->forceFill(['yearly_price' => 1000])->save();
+    $give('Cas', $studio, Interval::Year);
+    ($this->save)($studio, ['yearly' => null])->assertSessionHasErrors('yearly');
+
+    // Who has no next period at this price: cancelled, without an end, over, or going to another.
+    Subscription::query()->delete();
+    $give('Dee', $studio, Interval::Month, ['cancelled_at' => now()]);
+    $give('Eva', $studio, Interval::Month, forever: true);
+    $give('Fay', $studio, Interval::Month, ['status' => 'ended']);
+    $give('Gus', $studio, Interval::Month, ['next_product_id' => $other->id, 'next_interval' => Interval::Month]);
+    expect($seen())->toBe(['monthly' => 0, 'yearly' => 0]);
+    ($this->save)($studio, ['monthly' => null])->assertSessionHasNoErrors();
+    expect($this->get("{$this->url}/create")->inertiaProps('renewing'))->toBe(['monthly' => 0, 'yearly' => 0]);
+});
+
 it('puts them in another order, only when it is about all of them', function () {
     [$a, $b, $c] = array_map(fn (string $name): int => product([], ['name' => $name])->id, ['A', 'B', 'C']);
     $this->put("{$this->url}/order", ['ids' => [$c, $a, $b]])->assertSessionHasNoErrors();

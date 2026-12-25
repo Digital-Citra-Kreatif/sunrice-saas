@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Billing;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -45,14 +46,8 @@ final class Invoices
             $person = (new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->whereKey($user)->lockForUpdate()->firstOrFail();
             $settings = app(BillingSettings::class);
             $sold = Product::taken($product);
-            $price = $sold->price($interval);
             $plan = $renews ?? Subscription::query()->where('user_id', $person->getKey())->lockForUpdate()->first()?->resume();
-            $credits = $renews === null ? Credit::of($plan, $sold->currency, $settings->taxRate, $settings->taxIncluded) : [];
-            $credit = Credit::sum($credits);
-            if (! BillingSettings::isOn() || $price === null || $price - $credit < 1) {
-                throw ValidationException::withMessages(['to' => __('This is not possible now. Load the page again.')]);
-            }
-            $sums = Tax::of($price - $credit, $settings->taxRate, $settings->taxIncluded);
+            $invoice = self::draft($sold, $interval, $plan, $renews !== null);
             ['name' => $name, 'email' => $email] = Words::person($person);
             $now = now()->toImmutable();
             $number = InvoiceNumber::take($settings);
@@ -62,14 +57,10 @@ final class Invoices
             }
             $due = Calendar::endOf(Calendar::day(Calendar::later($now, $settings->daysToPay)));
 
-            $invoice = (new Invoice)->forceFill([
-                'number' => $number, 'user_id' => $person->getKey(), 'status' => InvoiceStatus::Open, 'product_id' => $sold->id, 'interval' => $interval,
-                'product' => ['name' => $sold->name, 'includes' => array_map(Allowance::whole(...), $sold->includes)],
+            $invoice->forceFill([
+                'number' => $number, 'user_id' => $person->getKey(), 'status' => InvoiceStatus::Open, 'reminded' => Renewals::stage($plan),
                 'customer' => ['name' => $name, 'email' => $email, 'address' => '', 'tax_number' => '', ...array_filter($customer, fn (string $said): bool => $said !== '')],
                 'seller' => ['name' => $settings->sellerName, 'email' => $settings->sellerEmail, 'address' => $settings->sellerAddress, 'tax_number' => $settings->sellerTaxNumber],
-                'lines' => [['name' => $sold->name, 'interval' => $interval->value, 'amount' => $price], ...array_map(fn (array $one): array => ['name' => $one['invoice']->number, 'interval' => 'credit', 'amount' => -$one['amount']], $credits)],
-                'renews' => $renews !== null, 'credit' => $credit, 'reminded' => Renewals::stage($plan),
-                'currency' => $sold->currency, 'subtotal' => $sums->subtotal, 'tax_rate' => $settings->taxRate, 'tax_included' => $settings->taxIncluded, 'tax' => $sums->tax, 'total' => $sums->total,
                 // Nobody is late for a period that hasn't begun.
                 'issued_at' => $now, 'due_at' => $renews?->ends_at === null ? $due : $due->max($renews->ends_at),
             ]);
@@ -77,6 +68,32 @@ final class Invoices
 
             return $invoice;
         }, 3);
+    }
+
+    /**
+     * What one would say now: for what, and every amount. Not saved, and
+     * without a number or a customer.
+     *
+     * @param  Subscription|null  $plan  what they have now
+     * @param  bool  $renews  whether it is for the period after that
+     */
+    public static function draft(Product $sold, Interval $interval, ?Subscription $plan, bool $renews): Invoice
+    {
+        $settings = app(BillingSettings::class);
+        $price = $sold->price($interval);
+        $credits = $renews ? [] : Credit::of($plan, $sold->currency, $settings->taxRate, $settings->taxIncluded);
+        $credit = Credit::sum($credits);
+        if (! BillingSettings::isOn() || $price === null || $price - $credit < 1) {
+            throw ValidationException::withMessages(['to' => __('This is not possible now. Load the page again.')]);
+        }
+        $sums = Tax::of($price - $credit, $settings->taxRate, $settings->taxIncluded);
+
+        return (new Invoice)->forceFill([
+            'product_id' => $sold->id, 'interval' => $interval, 'product' => ['name' => $sold->name, 'includes' => array_map(Allowance::whole(...), $sold->includes)],
+            'lines' => [['name' => $sold->name, 'interval' => $interval->value, 'amount' => $price], ...array_map(fn (array $one): array => ['name' => $one['invoice']->number, 'interval' => 'credit', 'amount' => -$one['amount']], $credits)],
+            'renews' => $renews, 'credit' => $credit,
+            'currency' => $sold->currency, 'subtotal' => $sums->subtotal, 'tax_rate' => $settings->taxRate, 'tax_included' => $settings->taxIncluded, 'tax' => $sums->tax, 'total' => $sums->total,
+        ]);
     }
 
     /**
@@ -132,11 +149,19 @@ final class Invoices
      * What comes after this period is something else now, or begins on another
      * day: the invoice for it is void, and the next saas:tick issues the
      * right one. Not when they sent a proof already.
+     *
+     * @param  bool  $all  also one for a plan they chose themselves: paying it would end what they have now without an end
      */
-    public static function withdraw(mixed $user): void
+    public static function withdraw(mixed $user, bool $all = false): void
     {
         if (Readiness::hasInvoices()) {
-            Invoice::query()->where('user_id', $user)->where('status', InvoiceStatus::Open)->where('renews', true)->lockForUpdate()->get()->each(self::void(...));
+            Invoice::query()->where('user_id', $user)->where('status', InvoiceStatus::Open)->when(! $all, fn (Builder $open) => $open->where('renews', true))->lockForUpdate()->get()->each(self::void(...));
         }
+    }
+
+    /** The one they still have to pay that starts a plan in place of what they have. */
+    public static function purchase(mixed $user): ?Invoice
+    {
+        return Readiness::hasInvoices() ? Invoice::query()->where('user_id', $user)->where('status', InvoiceStatus::Open)->where('renews', false)->latest('id')->first() : null;
     }
 }

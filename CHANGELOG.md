@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Staff see what a change does to money before they save it.**
+  - A price that customers go on with can't be emptied any more: their plan ended then with the period they had. The answer says how many they are. To stop selling a plan, turn off "Sold".
+    A new price for them, or 0 on a plan that is sold, is asked about once, with the old and the new price. The form shows a price as customers read it.
+  - A plan without an end date makes the unpaid invoice for another plan void: paying it ended the plan that staff gave. Not while a payment for it waits. The form names that invoice, also when it stays.
+  - Change Plan and Change Status say until when the customer paid, and that those days are lost. Change Status has nothing chosen beforehand, and ending a plan has a red button.
+  - "Make an invoice" shows the price, what comes off, the tax and the total, as the invoice will have them.
+  - An unpaid invoice says what to do when the money is in the bank already.
+- **Midtrans is asked on time in every time zone.** With an app in another zone than UTC, payments whose message never came were asked about hours late, or at every run.
+  Days of trial and of grace, and the 30 days that an unpaid invoice is kept, are the same number of days when the clock of the app changes to summer time in between. They could be a day or an hour less.
+
 ## 0.4.4 (2026-12-25)
 
 **To update, run `composer update sunrice/saas sunrice/account`.**

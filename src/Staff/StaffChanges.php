@@ -145,13 +145,15 @@ final class StaffChanges
             app(PlanSettings::class)->plans || throw ValidationException::withMessages(['to' => __('Plans are off, so nobody gets or changes one. Turn them on under Settings → Plan rules.')]);
             [, $change] = $this->wantedPlan($id, $what, $now, $input);
             $had = (new Allowance($id))->amounts();
-            $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason, $had): void {
+            $open = Invoices::purchase($id);
+            $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason, $had, $open): void {
                 $changes = ChangeLog::changes(ChangeLog::plan($was), ChangeLog::plan($plan));
                 if ($changes === []) {
                     throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
                 }
                 Excess::confirm(Excess::of($id) + Allowance::less($had, (new Allowance($id))->amounts()), $input);
                 $this->log->record('changed the plan of', 'customer', $id, Words::person($customer)['name'], $reason, $changes);
+                $open?->refresh()->status === InvoiceStatus::Void && $this->voided($open, $reason);
             });
         }, 3);
     }
@@ -526,29 +528,15 @@ final class StaffChanges
         StaffPermission::CreateInvoices->require($staff);
         $id = $customer->getKey();
         $this->requireOther($staff, $id, __('You can\'t make an invoice for yourself here. Buy the plan as a customer, or ask a colleague.'));
-        /** @var array{product: int, interval: string} $valid */
-        $valid = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)]], [], ['product' => __('plan'), 'interval' => __('period')]);
         $reason = $this->reason($input);
-        OwnInvoices::canPay() || throw ValidationException::withMessages(['product' => __('Customers can\'t pay now, so there are no new invoices. Look at Settings → Billing.')]);
 
-        return DB::transaction(function () use ($staff, $customer, $id, $valid, $input, $reason): Invoice {
+        return DB::transaction(function () use ($staff, $customer, $id, $input, $reason): Invoice {
             $this->lock([$id, Access::id($staff)])->contains($id) || throw (new ModelNotFoundException)->setModel($customer::class);
             $plan = Subscription::of($id);
             if (($input['version'] ?? null) !== Subscription::version($plan) || $plan?->isOver() === true) {
                 throw ValidationException::withMessages(['reason' => __('Someone else changed this meanwhile. Load the page again.')]);
             }
-            $interval = Interval::from($valid['interval']);
-            $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->ends_at !== null;
-            $renews = $runs && [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] === [$valid['product'], $interval] ? $plan : null;
-            if ($renews?->next_invoice_id !== null) {
-                throw ValidationException::withMessages(['product' => __('They paid for the next period already.')]);
-            }
-            $product = Product::query()->whereKey($valid['product'])->first();
-            // What is no longer sold can still be renewed.
-            if ($product === null || (! $product->active && $renews === null) || $product->price($interval) < 1) {
-                throw ValidationException::withMessages(['product' => __('Choose a plan that is sold, and has a price for that period.')]);
-            }
-            OwnInvoices::canPay($product->currency) || throw ValidationException::withMessages(['product' => __('Customers can only pay for plans in rupiah now, through Midtrans.')]);
+            [$product, $interval, $renews] = $this->wantedInvoice($plan, $input);
             $last = Invoice::query()->where('user_id', $id)->latest('id')->first()?->customer;
             $invoice = Invoices::issue($id, $product->id, $interval, array_diff_key($last ?? [], ['email' => 1]), $renews);
             Transfers::isOn() && Transfers::begin($invoice);
@@ -559,6 +547,45 @@ final class StaffChanges
 
             return $invoice;
         }, 3);
+    }
+
+    /**
+     * What that would say, to read before it is made. Not saved.
+     *
+     * @param  array<mixed>  $input  product, interval
+     */
+    public function invoicePreview(?Authenticatable $staff, Model $customer, array $input): Invoice
+    {
+        StaffPermission::CreateInvoices->require($staff);
+        $plan = Subscription::of($customer->getKey());
+        [$product, $interval, $renews] = $this->wantedInvoice($plan, $input);
+
+        return Invoices::draft($product, $interval, $plan, $renews !== null);
+    }
+
+    /**
+     * @param  array<mixed>  $input
+     * @return array{Product, Interval, Subscription|null} the last is the plan that it is the next period of
+     */
+    private function wantedInvoice(?Subscription $plan, array $input): array
+    {
+        /** @var array{product: int, interval: string} $valid */
+        $valid = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)]], [], ['product' => __('plan'), 'interval' => __('period')]);
+        OwnInvoices::canPay() || throw ValidationException::withMessages(['product' => __('Customers can\'t pay now, so there are no new invoices. Look at Settings → Billing.')]);
+        $interval = Interval::from($valid['interval']);
+        $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->ends_at !== null;
+        $renews = $runs && [$plan->next_product_id ?? $plan->product_id, $plan->next_interval ?? $plan->interval] === [$valid['product'], $interval] ? $plan : null;
+        if ($renews?->next_invoice_id !== null) {
+            throw ValidationException::withMessages(['product' => __('They paid for the next period already.')]);
+        }
+        $product = Product::query()->whereKey($valid['product'])->first();
+        // What is no longer sold can still be renewed.
+        if ($product === null || (! $product->active && $renews === null) || $product->price($interval) < 1) {
+            throw ValidationException::withMessages(['product' => __('Choose a plan that is sold, and has a price for that period.')]);
+        }
+        OwnInvoices::canPay($product->currency) || throw ValidationException::withMessages(['product' => __('Customers can only pay for plans in rupiah now, through Midtrans.')]);
+
+        return [$product, $interval, $renews];
     }
 
     /**
@@ -577,8 +604,13 @@ final class StaffChanges
             $invoice = Invoice::query()->whereKey($seen->id)->lockForUpdate()->firstOrFail();
             $invoice->status === InvoiceStatus::Open || throw ValidationException::withMessages(['reason' => __('This invoice was paid or is void already. Load the page again.')]);
             Invoices::void($invoice) || throw ValidationException::withMessages(['reason' => __('A payment for it waits for an answer. Decide about that first.')]);
-            $this->log->record('voided', 'invoice', $invoice->id, $invoice->number, $reason, ['status' => ['to be paid', 'void']]);
+            $this->voided($invoice, $reason);
         }, 3);
+    }
+
+    private function voided(Invoice $invoice, string $reason): void
+    {
+        $this->log->record('voided', 'invoice', $invoice->id, $invoice->number, $reason, ['status' => ['to be paid', 'void']]);
     }
 
     /**

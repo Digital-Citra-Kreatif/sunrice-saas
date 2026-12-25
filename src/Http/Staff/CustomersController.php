@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Http\Staff;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -14,8 +15,11 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\Credit;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\Paper;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\OwnInvoices;
 use Sunrice\Saas\Facades\Saas;
@@ -92,6 +96,8 @@ final class CustomersController
         // What their plan says something about, for the rows that go by it.
         $by = $plan !== null && in_array($plan->status, SubscriptionStatus::running(), true) ? array_map(fn (): ?string => $name, $plan->includes) : [];
         $own = $this->own($customer);
+        $open = Invoices::purchase($customer);
+        $left = fn (?CarbonImmutable $until): ?string => $until === null || Calendar::daysBetween(now(), $until) < 1 ? null : Calendar::day($until);
         $may = fn (StaffPermission $permission): bool => $permission->isFor($staff);
 
         return Inertia::render('Saas/Customers/Show', [
@@ -103,7 +109,10 @@ final class CustomersController
                 'next' => $plan->next_product_id ?? $plan->product_id, 'nextInterval' => ($plan->next_interval ?? $plan->interval)->value,
                 'chosen' => $plan->next_product_id === null ? null : Product::query()->find($plan->next_product_id)?->name,
                 'then' => $plan->then((new Allowance($customer))->graceDays()), 'cancelled' => $plan->cancelled_at !== null,
+                // What staff would take away. Today is used.
+                'paid' => $left(Credit::until($plan)), 'nextPaid' => $left($plan->nextEnd()),
             ],
+            'open' => $open === null ? null : ['number' => $open->number, 'plan' => $open->product['name'], 'waits' => Payment::query()->where('invoice_id', $open->id)->waiting()->exists()],
             'plansOff' => ! app(PlanSettings::class)->plans,
             'version' => Subscription::version($plan),
             'products' => $may(StaffPermission::Plan) || $may(StaffPermission::Status) || $may(StaffPermission::CreateInvoices) ? Products::choices() : [],

@@ -85,6 +85,7 @@ final class ProductsController
             'id' => $product?->id,
             'product' => Products::form($product),
             'customers' => $product === null ? 0 : Subscription::query()->running()->where('product_id', $product->id)->count(),
+            'renewing' => $product === null ? ['monthly' => 0, 'yearly' => 0] : Products::renewing($product),
             'list' => StaffPermission::ViewProducts->isFor($request->user()),
         ]);
     }
