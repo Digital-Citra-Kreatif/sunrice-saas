@@ -946,7 +946,7 @@ An app can shorten it, or lengthen it on purpose with `create`, `delete` and `ex
 | Link to a record | Its route goes through `CustomerLink::guard()`. `Isolation::panel()` asks each as everybody, in every method of the route, with a link of their own to what isn't theirs. One made for someone else opens nothing, whatever the app does |
 | Staff plugin, permission or settings page in the customer panel | Boot fails (section 3.3) |
 
-`accessibleTo($user)` is written where it is used. It narrows the table itself, so an `orWhere()` added later cannot let other rows back in. It gives nothing to a guest, an unverified or locked account, or in single tenant. It is for reading: a mass update or delete on it is an error. There is no hidden global scope, because those disappear silently in jobs and joins, and no stored "current workspace", because two open tabs would then disagree. Lists show the person's records with a workspace column and filter.
+`accessibleTo($user)` is written where it is used. It narrows the table itself, so an `orWhere()` added later cannot let other rows back in. It gives nothing to a guest, an unverified or locked account, or in single tenant. It is for reading: a mass update or delete on it is an error. It begins with the person's own rows, owned and as a member, so its work doesn't grow with the workspaces of others. There is no hidden global scope, because those disappear silently in jobs and joins, and no stored "current workspace", because two open tabs would then disagree. Lists show the person's records with a workspace column and filter.
 
 ### 8.5 What an answer gives away
 

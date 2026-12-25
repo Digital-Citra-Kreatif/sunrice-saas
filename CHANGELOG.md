@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Pages of customers stay quick with many workspaces in the app.** `accessibleTo($user)` begins with the workspaces of that person, where it read those of everybody.
+  With 10,000 workspaces the database reads about 30 rows to find the two of one person, not 40,000. Everybody sees what they saw, and there is nothing to migrate.
+
 ## 0.4.3 (2026-12-25)
 
 - **`Saas::amount()`** declares so much of something a month, such as exports: `Saas::amount('exports', 'Exports', used: fn (int $owner, CarbonImmutable $since) => …)`.

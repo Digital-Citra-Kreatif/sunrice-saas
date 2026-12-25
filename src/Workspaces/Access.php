@@ -57,30 +57,28 @@ final class Access
 
     /**
      * The ids of the workspaces where they have one of these roles, active or not.
+     * It begins with their own rows, each found by an index. One condition with
+     * an "or" on all workspaces, or this union inside an "in", reads them all.
      *
      * @param  list<Role>  $roles
      */
     public static function workspaces(?Authenticatable $user, array $roles): Query
     {
-        $workspaces = DB::table('saas_workspaces as reached')->select('reached.id');
         $person = self::person($user);
         if ($person === null) {
-            return $workspaces->whereRaw('1 = 0');
+            return DB::table('saas_workspaces')->select('id')->whereRaw('1 = 0');
         }
 
         $id = self::id($user);
+        $theirs = DB::table('saas_members')->select('workspace_id as id')->where('user_id', $id)
+            ->where('role', '!=', Role::Owner->value)->whereIn('role', array_column($roles, 'value'));
+        if (in_array(Role::Owner, $roles, true)) {
+            $theirs->union(DB::table('saas_workspaces')->select('id')->where('owner_id', $id));
+        }
+        $workspaces = DB::query()->fromSub($theirs, 'reached')->select('reached.id')->whereExists($person->toBase());
         Scope::narrowToWorkspace($workspaces, 'reached.id');
 
-        return $workspaces->whereExists($person->toBase())->where(function (Query $query) use ($id, $roles): void {
-            foreach ($roles as $role) {
-                $role === Role::Owner
-                    ? $query->orWhere('reached.owner_id', $id)
-                    : $query->orWhereExists(fn (Query $members) => $members->from('saas_members as membership')
-                        ->whereColumn('membership.workspace_id', 'reached.id')
-                        ->where('membership.user_id', $id)
-                        ->where('membership.role', $role->value));
-            }
-        });
+        return $workspaces;
     }
 
     /**
