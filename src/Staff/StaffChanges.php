@@ -13,7 +13,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -52,6 +51,7 @@ use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
 use Sunrice\Saas\Plans\SubscriptionStatus;
+use Sunrice\Saas\Support\Form;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -186,7 +186,7 @@ final class StaffChanges
     {
         if ($what === 'plan') {
             /** @var array{product: int, interval: string, forever: bool} $wanted */
-            $wanted = Validator::validate($input, [
+            $wanted = Form::validate($input, [
                 'product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)], 'forever' => ['required', 'boolean:strict'],
             ], [], ['product' => __('plan'), 'interval' => __('period')]);
             $product = Product::query()->whereKey($wanted['product'])->where('active', true)->first() ?? throw ValidationException::withMessages(['product' => __('Choose a plan that is sold.')]);
@@ -203,13 +203,13 @@ final class StaffChanges
         if ($what === 'dates') {
             $mustEnd = $now->status !== SubscriptionStatus::Active;
             /** @var array{until: string|null} $wanted */
-            $wanted = Validator::validate($input, ['until' => ['present', $mustEnd ? 'required' : 'nullable', ...self::day()]], ['until.present' => __('Choose until when, or that it has no end.')], ['until' => __('end date')]);
+            $wanted = Form::validate($input, ['until' => ['present', $mustEnd ? 'required' : 'nullable', ...self::day()]], ['until.present' => __('Choose until when, or that it has no end.')], ['until' => __('end date')]);
 
             return [$now->includes, fn (Closure $changed) => Subscriptions::until($id, $wanted['until'] === null ? null : Calendar::endOf($wanted['until']), $changed)];
         }
 
         /** @var array{to: string} $wanted */
-        $wanted = Validator::validate($input, ['to' => ['required', 'string', Rule::in(['active', 'ended'])]], [], ['to' => __('choice')]);
+        $wanted = Form::validate($input, ['to' => ['required', 'string', Rule::in(['active', 'ended'])]], [], ['to' => __('choice')]);
         if ($wanted['to'] === $now->status->value) {
             throw ValidationException::withMessages(['to' => __('This is what they have now.')]);
         }
@@ -404,7 +404,7 @@ final class StaffChanges
         $customer = $seen->invoice->user_id;
         $this->requireOther($staff, $customer, __('You can\'t decide about your own payment. Ask a colleague.'));
         /** @var array{note?: string|null} $valid */
-        $valid = Validator::validate($input, ['note' => $approve ? ['nullable', 'string', 'max:500'] : ['required', 'string', 'max:500', 'regex:/[\pL\pN]/u']], [
+        $valid = Form::validate($input, ['note' => $approve ? ['nullable', 'string', 'max:500'] : ['required', 'string', 'max:500', 'regex:/[\pL\pN]/u']], [
             'note.required' => __('Say what is wrong. The customer reads it.'), 'note.regex' => __('Say what is wrong. The customer reads it.'),
         ], ['note' => __('note')]);
         $note = trim($valid['note'] ?? '');
@@ -460,7 +460,7 @@ final class StaffChanges
         $customer = $seen->invoice->user_id;
         $this->requireOther($staff, $customer, __('You can\'t refund your own payment. Ask a colleague.'));
         /** @var array{amount: int, refunded: int} $valid */
-        $valid = Validator::validate($input, ['amount' => ['required', 'integer:strict', 'min:1'], 'refunded' => ['required', 'integer:strict']], [], ['amount' => __('amount')]);
+        $valid = Form::validate($input, ['amount' => ['required', 'integer:strict', 'min:1'], 'refunded' => ['required', 'integer:strict']], [], ['amount' => __('amount')]);
         $reason = $this->reason($input);
 
         DB::transaction(function () use ($staff, $seen, $customer, $valid, $input, $reason): void {
@@ -482,7 +482,7 @@ final class StaffChanges
 
             $has = Refund::has($payment);
             /** @var array{end?: bool} $choice */
-            $choice = $has === null ? [] : Validator::validate($input, ['end' => ['required', 'boolean:strict']], ['end.required' => __('Choose what happens with the plan.')]);
+            $choice = $has === null ? [] : Form::validate($input, ['end' => ['required', 'boolean:strict']], ['end.required' => __('Choose what happens with the plan.')]);
             if ($choice['end'] ?? false) {
                 $had = (new Allowance($customer))->amounts();
                 $changed = function (Subscription $before, Subscription $plan) use ($customer, $input, $reason, $had): void {
@@ -570,7 +570,7 @@ final class StaffChanges
     private function wantedInvoice(?Subscription $plan, array $input): array
     {
         /** @var array{product: int, interval: string} $valid */
-        $valid = Validator::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)]], [], ['product' => __('plan'), 'interval' => __('period')]);
+        $valid = Form::validate($input, ['product' => ['required', 'integer:strict'], 'interval' => ['required', 'string', Rule::enum(Interval::class)]], [], ['product' => __('plan'), 'interval' => __('period')]);
         OwnInvoices::canPay() || throw ValidationException::withMessages(['product' => __('Customers can\'t pay now, so there are no new invoices. Look at Settings → Billing.')]);
         $interval = Interval::from($valid['interval']);
         $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->ends_at !== null;
@@ -682,7 +682,7 @@ final class StaffChanges
         $isFeature = is_string($input['key'] ?? null) && isset(Saas::features()[$input['key']]);
         $isGrace = ($input['key'] ?? null) === 'grace_days';
         /** @var array{key: string, to: string, value?: int, until?: string|null} $wanted */
-        $wanted = Validator::validate($input, [
+        $wanted = Form::validate($input, [
             'key' => ['required', 'string', Rule::in([...Allowance::keys(), 'grace_days'])],
             'to' => ['required', 'string', Rule::in(match (true) {
                 $isFeature => ['on', 'off', 'default'],
@@ -713,7 +713,7 @@ final class StaffChanges
     {
         StaffPermission::Transfer->require($staff);
         /** @var array{email: string} $wanted */
-        $wanted = Validator::validate($input, ['email' => ['required', 'string', 'max:255']], [], ['email' => __('email address')]);
+        $wanted = Form::validate($input, ['email' => ['required', 'string', 'max:255']], [], ['email' => __('email address')]);
 
         $to = app(Panel::class)->getUserModel()::query()->whereRaw('lower(email) = ?', [Str::lower(trim($wanted['email']))])->first();
         if (! $to instanceof Authenticatable || Access::customer($to)?->exists() !== true) {
@@ -731,7 +731,7 @@ final class StaffChanges
     private function reason(array $input): string
     {
         /** @var array{reason: string} $valid */
-        $valid = Validator::validate($input, ['reason' => self::REASON], [
+        $valid = Form::validate($input, ['reason' => self::REASON], [
             'reason.required' => __('Say why. It is kept in the activity log.'),
             'reason.regex' => __('Say why. It is kept in the activity log.'),
         ], ['reason' => __('reason')]);

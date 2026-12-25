@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
@@ -29,6 +28,7 @@ use Sunrice\Saas\Mail\Postage;
 use Sunrice\Saas\Mail\RemovedMail;
 use Sunrice\Saas\Mail\TransferredMail;
 use Sunrice\Saas\Staff\Words;
+use Sunrice\Saas\Support\Form;
 use Throwable;
 
 /**
@@ -114,7 +114,7 @@ final class Workspaces
             $this->requireOpen(app(AccessSettings::class)->invite);
             $this->requireToGive($role, $require);
             $email = self::address($email);
-            Validator::validate(['email' => $email], ['email' => ['required', 'email:strict', 'max:255']]);
+            Form::validate(['email' => $email], ['email' => ['required', 'email:strict', 'max:255']], [], ['email' => __('email address')]);
             if ($this->hasPersonWith($workspace, $email)) {
                 throw ValidationException::withMessages(['email' => __('This person is already in the workspace.')]);
             }
@@ -320,7 +320,7 @@ final class Workspaces
     private static function name(string $name): string
     {
         $name = trim($name);
-        Validator::validate(['name' => $name], ['name' => ['required', 'string', 'max:255', 'not_regex:'.self::NOT_IN_A_NAME]], ['name.not_regex' => __('A name cannot have a web address or hidden characters in it.')]);
+        Form::validate(['name' => $name], ['name' => ['required', 'string', 'max:255', 'not_regex:'.self::NOT_IN_A_NAME]], ['name.not_regex' => __('A name cannot have a web address or hidden characters in it.')], ['name' => __('name')]);
 
         return $name;
     }

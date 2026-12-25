@@ -22,6 +22,7 @@ use Sunrice\Saas\Limits\Activation;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Staff\Words;
+use Sunrice\Saas\Support\Form;
 use Sunrice\Saas\Workspaces\Ability;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\Member;
@@ -168,7 +169,7 @@ final class WorkspacesController
     /** What a name may be, Workspaces says. */
     private static function typed(Request $request): string
     {
-        $request->validate(['name' => ['required', 'string']]);
+        Form::validate($request->all(), ['name' => ['required', 'string']], [], ['name' => __('name')]);
 
         return $request->string('name')->toString();
     }

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Staff;
 
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Support\Form;
 
 /**
  * The page "Plan rules", with only what has an effect now.
@@ -41,7 +41,7 @@ final class PlanRules
     public static function fill(array $input): PlanSettings
     {
         /** @var array{plans: bool, trials: bool, graceDays: int, renewalDays: int, reminderDays: int} $valid */
-        $valid = Validator::validate($input, [
+        $valid = Form::validate($input, [
             'plans' => ['required', 'boolean:strict'], 'trials' => ['required', 'boolean:strict'], 'graceDays' => ['required', 'integer:strict', 'min:0', 'max:365'],
             'renewalDays' => ['required', 'integer:strict', 'min:1', 'max:60'], 'reminderDays' => ['required', 'integer:strict', 'min:1', 'max:60'],
         ], [], ['graceDays' => __('days of grace'), 'renewalDays' => __('number of days'), 'reminderDays' => __('number of days')]);

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Staff;
 
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Sunrice\Admin\Settings\Settings;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
+use Sunrice\Saas\Support\Form;
 
 /**
  * The Access page: every declared limit, type and feature has to be answered,
@@ -71,7 +71,7 @@ final class AccessForm
             $names["features.{$key}"] = Words::key($key);
         }
         /** @var array{limits: array<string, array{to: string, value?: int}>, open?: array<string, bool>, features?: array<string, string>, customers: array<string, bool>} $valid */
-        $valid = Validator::validate($input, $rules, [], $names);
+        $valid = Form::validate($input, $rules, [], $names);
 
         $settings = new AccessSettings;
         $features = $valid['features'] ?? [];

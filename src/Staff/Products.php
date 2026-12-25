@@ -6,7 +6,6 @@ namespace Sunrice\Saas\Staff;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Facades\Saas;
@@ -14,6 +13,7 @@ use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Support\Form;
 
 /**
  * What staff do with the plans that are sold. It changes nobody's limits at
@@ -112,7 +112,7 @@ final class Products
         }
         $price = ['present', 'nullable', 'integer:strict', 'min:0', 'max:999999999999'];
         /** @var array{name: string, description: string|null, monthly: int|null, yearly: int|null, trial: int, active: bool, includes: array<string, array{to: string, value?: int}>} $valid */
-        $valid = Validator::validate($input, [
+        $valid = Form::validate($input, [
             'name' => ['required', 'string', 'max:100'], 'description' => ['present', 'nullable', 'string', 'max:1000'],
             'monthly' => $price, 'yearly' => $price, 'trial' => ['required', 'integer:strict', 'min:0', 'max:365'], 'active' => ['required', 'boolean:strict'], 'includes' => ['required', 'array'], ...$rules,
         ], [], ['name' => __('name'), 'description' => __('description'), 'monthly' => __('price'), 'yearly' => __('price'), 'trial' => __('days of trial'), ...$names]);
