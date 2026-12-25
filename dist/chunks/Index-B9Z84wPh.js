@@ -1,0 +1,4 @@
+import{u as s,j as e,r as a}from"./state-D2rYdZoR.js";import{t as i}from"./admin-DBxUSh2r.js";import{c as r}from"./invoices-BlUuuyxg.js";import{L as o}from"./list-Ta__PJ8o.js";function l({url:l,invoices:n}){return s.useBreadcrumbs([{label:i("Invoices")}]),/* @__PURE__ */e.jsxs("div",{className:"saas:flex saas:flex-col saas:gap-6",children:[
+/* @__PURE__ */e.jsx(a.Head,{title:i("Invoices")}),
+/* @__PURE__ */e.jsx(s.PageHeader,{title:i("Your invoices"),description:i("Nobody else in your workspaces sees them.")}),
+/* @__PURE__ */e.jsx(s.Card,{className:"saas:gap-0 saas:overflow-hidden saas:py-0",children:/* @__PURE__ */e.jsx(o,{list:n,empty:i("No invoices yet."),columns:[{label:i("Number"),cell:s=>/* @__PURE__ */e.jsx(a.Link,{href:`${l}/${s.id}`,className:"saas:font-medium saas:underline-offset-4 saas:hover:underline",children:s.number})},...r(s=>`${l}/${s.id}/print`)]})})]})}export{l as default};

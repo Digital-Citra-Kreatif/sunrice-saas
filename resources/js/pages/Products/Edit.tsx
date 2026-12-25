@@ -82,7 +82,7 @@ function ProductForm({ id, product, customers, renewing, list }: Props) {
             <Card>
                 <CardHeader><CardTitle>{t('Plan')}</CardTitle></CardHeader>
                 <CardContent className="saas:grid saas:gap-5">
-                    <Field id="name" label={t('Name')} error={errors.name}>
+                    <Field id="name" required label={t('Name')} error={errors.name}>
                         <Input id="name" required maxLength={100} value={data.name} aria-invalid={errors.name !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('name', e.target.value)} />
                     </Field>
                     <Field id="description" label={t('Description')} error={errors.description}>
@@ -96,7 +96,7 @@ function ProductForm({ id, product, customers, renewing, list }: Props) {
                             </Field>
                         ))}
                     </div>
-                    <Field id="trial" label={t('Days of trial')} error={errors.trial} help={t('0: no trial. A customer can try one plan, once per account, and starts it themselves. Then they pay, or have what everyone has.')}>
+                    <Field id="trial" required label={t('Days of trial')} error={errors.trial} help={t('0: no trial. A customer can try one plan, once per account, and starts it themselves. Then they pay, or have what everyone has.')}>
                         <Input id="trial" type="number" min={0} max={365} step={1} inputMode="numeric" required className="saas:w-28" value={data.trial} aria-invalid={errors.trial !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('trial', e.target.value)} />
                     </Field>
                     <div className="saas:flex saas:items-start saas:gap-3">

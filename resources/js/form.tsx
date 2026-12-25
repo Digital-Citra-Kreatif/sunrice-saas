@@ -7,10 +7,11 @@ import { count } from './state';
 /** How many of each thing a change takes away, by key. */
 export type Impact = Record<string, number>;
 
-export function Field({ id, label, help, error, children }: { id: string; label: string; help?: ReactNode; error?: string; children: ReactNode }) {
+/** `required` is for the eye, as in the panel's own forms: the field itself says it to who doesn't see it. */
+export function Field({ id, label, required, help, error, children }: { id: string; label: string; required?: boolean; help?: ReactNode; error?: string; children: ReactNode }) {
     return (
         <div className="saas:grid saas:min-w-0 saas:grid-cols-1 saas:content-start saas:gap-2">
-            <Label htmlFor={id}>{label}</Label>
+            <Label htmlFor={id}>{label}{required && <span className="saas:text-destructive" aria-hidden>*</span>}</Label>
             {children}
             {help && <p className="saas:text-sm saas:text-muted-foreground">{help}</p>}
             <Problem message={error} />
@@ -38,8 +39,8 @@ export function Choice({ id, label, help, checked, onChange }: { id: string; lab
 /** Every change needs one. */
 export function Reason({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
     return (
-        <Field id="reason" label={t('Reason')} error={error} help={t('Kept in the activity log with your name. The customer does not see it.')}>
-            <Textarea id="reason" rows={2} maxLength={250} value={value} aria-invalid={error !== undefined} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)} />
+        <Field id="reason" label={t('Reason')} required error={error} help={t('Kept in the activity log with your name. The customer does not see it.')}>
+            <Textarea id="reason" aria-required rows={2} maxLength={250} value={value} aria-invalid={error !== undefined} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)} />
         </Field>
     );
 }

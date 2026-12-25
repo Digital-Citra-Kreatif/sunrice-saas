@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Panel;
@@ -49,13 +50,17 @@ final class CustomersController
     {
         StaffPermission::ViewCustomers->require($request->user());
         /** @var array{search?: string|null, show?: string|null} $query */
-        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'show' => ['nullable', 'in:own,held']]);
+        $query = $request->validate(['search' => ['nullable', 'string', 'max:200'], 'show' => ['nullable', Rule::in(['own', 'held', ...array_column(SubscriptionStatus::cases(), 'value')])]]);
         $search = trim($query['search'] ?? '');
         $show = $query['show'] ?? null;
 
         $customers = Customers::query()
             ->when($search !== '', fn (Builder $users) => Customers::search($users, $search))
-            ->when($show !== null, fn (Builder $users) => $users->whereIn($users->getModel()->getQualifiedKeyName(), ($show === 'own' ? self::decided() : Customers::held())->select('user_id')));
+            ->when($show !== null, fn (Builder $users) => $users->whereIn($users->getModel()->getQualifiedKeyName(), (match ($show) {
+                'own' => self::decided(),
+                'held' => Customers::held(),
+                default => Subscription::query()->where('status', $show),
+            })->select('user_id')));
         $customers->orderBy('name')->orderBy($customers->getModel()->getKeyName());
 
         return Inertia::render('Saas/Customers/Index', [
@@ -69,15 +74,16 @@ final class CustomersController
                 $usage = Usage::of('owner_id', $ids);
                 $workspaces = Workspace::query()->whereIn('owner_id', $ids)->get(['owner_id'])->countBy('owner_id');
                 $own = self::decided()->whereIn('user_id', $ids)->pluck('user_id')->all();
-                $plans = Subscription::query()->running()->whereIn('user_id', $ids)->pluck('product_id', 'user_id');
-                $names = Product::query()->whereKey($plans->unique()->all())->pluck('name', 'id');
+                $plans = Subscription::query()->whereIn('user_id', $ids)->get(['user_id', 'product_id', 'status'])->keyBy('user_id');
+                $names = Product::query()->whereKey($plans->pluck('product_id')->unique()->all())->pluck('name', 'id');
 
                 return array_map(fn (array $person): array => [
                     ...$person,
                     'workspaces' => $workspaces[$person['id']] ?? 0,
                     'usage' => Usage::row($usage, $person['id']),
                     'own' => in_array($person['id'], $own, true),
-                    'plan' => $names[$plans[$person['id']] ?? 0] ?? null,
+                    'plan' => $names[$plans[$person['id']]->product_id ?? 0] ?? null,
+                    'status' => $plans[$person['id']]->status ?? null,
                 ], $people);
             }),
         ]);
@@ -88,9 +94,9 @@ final class CustomersController
         $staff = $request->user();
         StaffPermission::ViewCustomers->require($staff);
         $user = $this->find($customer);
-        $theirs = Workspace::query()->where(fn (Builder $any) => $any->where('owner_id', $customer)
-            ->orWhereIn('id', DB::table('saas_members')->where('user_id', $customer)->select('workspace_id')));
         $roles = DB::table('saas_members')->where('user_id', $customer)->pluck('role', 'workspace_id');
+        // By their ids, so that both are found by an index: with a query in it this reads every workspace.
+        $theirs = Workspace::query()->where(fn (Builder $any) => $any->where('owner_id', $customer)->orWhereIn('id', $roles->keys()));
         $plan = Subscription::of($customer);
         $name = $plan === null ? null : Product::query()->find($plan->product_id)?->name;
         // What their plan says something about, for the rows that go by it.

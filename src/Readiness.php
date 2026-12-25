@@ -10,8 +10,8 @@ use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
- * Whether customers can be let in (SPEC 2.3). Looked up in the data every
- * time: there is no marker that could be wrong.
+ * Whether customers can be let in (SPEC 2.3). Looked up in the data for every
+ * request: there is no marker that could be wrong.
  *
  * @internal
  */
@@ -83,14 +83,26 @@ final class Readiness
     public static function toMigrate(): array
     {
         return [
-            ...self::missing(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments', 'saas_invoice_details'], fn (string $table): bool => ! Schema::hasTable($table))),
+            ...self::lookUp(), ...array_values(array_filter(['saas_sequences', 'saas_invoices', 'saas_payments', 'saas_invoice_details'], fn (string $table): bool => ! Schema::hasTable($table))),
             ...(Schema::hasTable('saas_invoices') && ! Schema::hasColumn('saas_invoices', 'paused_at') ? ['saas_invoices.paused_at'] : []),
             ...(Schema::hasTable('saas_payments') && ! Schema::hasColumn('saas_payments', 'check_at') ? ['saas_payments.check_at'] : []),
         ];
     }
 
+    /** Bound as those above: the menu, the dashboard and the pages all ask for it. */
+    public const MISSING = 'sunrice-saas.missing';
+
     /** @return list<string> the tables and columns without which there are no customers and no pages about them */
     public static function missing(): array
+    {
+        /** @var list<string> $missing */
+        $missing = app(self::MISSING);
+
+        return $missing;
+    }
+
+    /** @return list<string> the same, as it is at this moment */
+    public static function lookUp(): array
     {
         $missing = array_filter(['saas_workspaces', 'saas_members', 'saas_overrides', 'saas_products', 'saas_subscriptions'], fn (string $table): bool => ! Schema::hasTable($table));
         if (! in_array('saas_overrides', $missing, true) && ! Schema::hasColumn('saas_overrides', 'paused_at')) {

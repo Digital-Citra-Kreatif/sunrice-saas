@@ -145,6 +145,27 @@ it('puts first what waits, the oldest on top, and finds one by its customer or n
     $this->get('/admin/saas/payments?status=x')->assertSessionHasErrors('status');
 });
 
+it('keeps that order from page to page, each payment once', function () {
+    $new = fn (string $status, int $minutes): int => DB::table('saas_payments')->insertGetId([
+        'invoice_id' => $this->payment->invoice_id, 'method' => 'transfer', 'reference' => "r{$status}{$minutes}", 'status' => $status, 'amount' => 1, 'currency' => 'IDR', 'details' => '{}',
+        'reviewed_at' => $status === 'failed' ? now() : null, 'updated_at' => now()->addMinutes($minutes), 'created_at' => now(),
+    ]);
+    $waits = [$this->payment->id];
+    $others = [];
+    foreach (range(1, 30) as $i) {
+        array_unshift($others, $new($i % 2 ? 'paid' : 'failed', $i));
+        $waits[$i] = $new('review', 100 - $i);
+        $new('pending', $i); // Nothing came of it.
+    }
+    $all = [$waits[0], ...array_reverse(array_slice($waits, 1)), ...$others];
+    $page = fn (int $number): array => $this->get("/admin/saas/payments?page={$number}")->assertOk()->inertiaProps('payments');
+
+    foreach ([1, 2, 3, 4] as $number) {
+        expect(array_column($page($number)['rows'], 'id'))->toBe(array_slice($all, ($number - 1) * 25, 25));
+    }
+    expect([$page(2)['total'], $page(2)['pages'], $page(3)['next'], $page(PHP_INT_MAX)['rows']])->toBe([61, 3, null, []]);
+});
+
 it('tells on the dashboard how many wait, only who may decide', function () {
     expect(notice($this->rina))->toBe('1 payment waits for you to look at it.')->and(notice(staff('Lea', 'saas.payments.view')))->toBeNull();
     $this->actingAs($this->rina);

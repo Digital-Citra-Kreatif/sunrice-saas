@@ -35,7 +35,7 @@ export function Refund({ payment, customer, plan, labels, amounts, onClose }: { 
                     <DialogDescription>{payment.method === 'midtrans' ? t('Give the money back in Midtrans first. Here you only note that it went back, and the customer gets a mail.') : t('Send the money in your bank first. Here you only note that it went back, and the customer gets a mail.')}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
-                    <Field id="amount" label={t('How much went back')} error={errors.amount}
+                    <Field id="amount" required label={t('How much went back')} error={errors.amount}
                         help={entire ? t('All of it, as nobody approved this payment. They get nothing for it.') : t(':amount at most.', { amount: money(payment.left, payment.currency) })}>
                         <Input id="amount" type="number" min={1} max={payment.left} step={1} inputMode="numeric" required readOnly={entire} value={data.amount} aria-invalid={errors.amount !== undefined}
                             onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('amount', e.target.value)} />

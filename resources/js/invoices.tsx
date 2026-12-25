@@ -130,7 +130,7 @@ export function PrintButton({ href, number, small = false }: { href: string; num
 /** What both lists show, after the number. */
 export function columns<T extends Invoice>(print: (row: T) => string): Column<T>[] {
     return [
-        { label: t('Description'), cell: (row) => <>{row.plan}<div className="saas:text-xs saas:text-muted-foreground">{lasts(row.interval)}</div></> },
+        { label: t('Description'), name: true, cell: (row) => <>{row.plan}<div className="saas:text-xs saas:text-muted-foreground">{lasts(row.interval)}</div></> },
         { label: t('Invoice date'), cell: (row) => day(row.issued) },
         { label: t('Due date'), cell: (row) => <span className={row.state === 'overdue' ? 'saas:font-medium saas:text-destructive' : row.state === 'open' ? '' : 'saas:text-muted-foreground'}>{day(row.due)}</span> },
         { label: t('Status'), cell: (row) => <InvoiceState state={row.state} /> },

@@ -21,6 +21,8 @@ export interface Column<T> {
     action?: boolean;
     /** Set to the right, so that amounts line up. */
     number?: boolean;
+    /** Names that people make up, as the first column has: a long one goes on in the next line, and pushes no column out of sight. */
+    name?: boolean;
 }
 
 /** The panel's list: a table, and below 1024px compact rows with a "Label  value" line for each column. */
@@ -43,7 +45,7 @@ export function List<T extends { id: number | string }>({ list, columns, empty }
                                         ? `${column.number ? 'saas:text-right saas:tabular-nums' : ''} saas:lg:last:pr-6 saas:max-lg:col-span-2 saas:max-lg:row-auto saas:max-lg:flex saas:max-lg:items-baseline saas:max-lg:justify-between saas:max-lg:gap-3 saas:max-lg:p-0! saas:max-lg:text-right saas:max-lg:text-[0.8125rem] saas:max-lg:whitespace-normal`
                                         : `saas:max-lg:row-start-1 saas:max-lg:block saas:max-lg:p-0! saas:lg:first:pl-6 saas:lg:last:pr-6 saas:max-lg:whitespace-normal ${column.action ? 'saas:text-right' : 'saas:max-lg:col-start-1'}`}>
                                         {line && <span className="saas:shrink-0 saas:text-muted-foreground saas:lg:hidden">{column.label}</span>}
-                                        <div className="saas:min-w-0 saas:[overflow-wrap:anywhere]">{column.cell(row)}</div>
+                                        <div className={`saas:min-w-0 saas:[overflow-wrap:anywhere] ${(index === 0 || column.name) && !column.action ? 'saas:lg:w-max saas:lg:max-w-48 saas:lg:whitespace-normal' : ''}`}>{column.cell(row)}</div>
                                     </TableCell>
                                 );
                             })}

@@ -7,7 +7,7 @@ import { ArrowRightLeft, History, Power } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Field, Problem, Reason, useImpact, Warning } from '../../form';
 import { List, type Listing } from '../../list';
-import { role, State } from '../../state';
+import { role, State, Whole } from '../../state';
 import type { Workspace } from './Index';
 
 interface Item { id: number | string; title: string; state: string; active: boolean; staff: boolean }
@@ -34,7 +34,7 @@ export default function WorkspacesShow({ workspace, people, entities, may, self 
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={workspace.name} />
-            <PageHeader title={workspace.name} back={{ href: adminUrl('saas/workspaces'), label: t('Back to workspaces') }}
+            <PageHeader title={<Whole>{workspace.name}</Whole>} back={{ href: adminUrl('saas/workspaces'), label: t('Back to workspaces') }}
                 menu={[
                     ...(maySwitch ? [{
                         label: workspace.staff ? t('Switch on again') : t('Switch off'), icon: <Power />, destructive: !workspace.staff,
@@ -63,7 +63,7 @@ export default function WorkspacesShow({ workspace, people, entities, may, self 
                         { label: t('State'), cell: (row) => <State {...row} /> },
                         ...(maySwitch ? [{
                             label: t('Actions'), action: true, cell: (row: Item) => (
-                                <Button variant="outline" size="sm" aria-label={row.staff ? t('Switch :name on again', { name: row.title }) : t('Switch :name off', { name: row.title })}
+                                <Button variant="outline" size="sm" aria-label={`${row.staff ? t('Switch on again') : t('Switch off')}: ${row.title}`}
                                     onClick={() => setSwitching({ url: `${url}/${entity.key}/${row.id}/switch`, name: row.title, on: row.staff, whole: false })}>
                                     {row.staff ? t('Switch on again') : t('Switch off')}
                                 </Button>
@@ -103,7 +103,7 @@ function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switch
                         {on ? t('It is in use again as soon as the owner has room for it.')
                             : whole ? t('The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.')
                                 : t('It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.')}
-                        {!on && ' '}{!on && t('This stops only this one: they can make another while they have room. To stop a person, lock their account.')}
+                        {!on && ' '}{!on && t('This stops only this one: they can make another while they have room. To stop a person, lock their account under Users.')}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
@@ -138,7 +138,7 @@ function TransferDialog({ workspace, url, labels, onClose }: { workspace: Worksp
                     <DialogDescription>{t('The new owner gets the workspace and everything in it, and their limits count from then on. :owner stays in it as a workspace admin.', { owner: workspace.owner.name })} {t('Open invitations for new workspace admins are withdrawn.')}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
-                    <Field id="email" label={t('Email address of the new owner')} error={errors.email} help={t('Someone with a verified account. They needn\'t be in the workspace yet.')}>
+                    <Field id="email" required label={t('Email address of the new owner')} error={errors.email} help={t('Someone with a verified account. They needn\'t be in the workspace yet.')}>
                         <Input id="email" type="email" required value={form.data.email} aria-invalid={errors.email !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />
                     </Field>
                     {lost.length > 0 && (

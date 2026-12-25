@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Staff;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Billing\Invoice;
@@ -14,8 +15,8 @@ use Sunrice\Saas\Readiness;
 
 /**
  * Whom staff see as customers: everyone with a workspace, a membership, a
- * plan, an invoice or a limit of their own, and every other account that can't open the panel. A
- * colleague without any of these isn't one.
+ * plan, an invoice or a limit of their own, and every other account that
+ * can't open the panel. A colleague without any of these isn't one.
  *
  * @internal
  */
@@ -26,18 +27,31 @@ final class Customers
     {
         $users = app(Panel::class)->getUserModel()::query();
         $key = $users->getModel()->getQualifiedKeyName();
-        $super = config('sunrice-admin.super_admin_role', 'super-admin');
-
-        return $users->where(fn (Builder $any) => $any
+        $staff = self::staff();
+        // Only of these it has to be known whether they are a customer too. To look for all who are one reads everybody.
+        $both = $users->clone()->whereKey($staff)->where(fn (Builder $any) => $any
             ->whereIn($key, DB::table('saas_workspaces')->select('owner_id'))
             ->orWhereIn($key, DB::table('saas_members')->whereNotNull('user_id')->select('user_id'))
             ->orWhereIn($key, DB::table('saas_overrides')->select('user_id'))
             ->orWhereIn($key, DB::table('saas_subscriptions')->select('user_id'))
-            ->when(Readiness::hasInvoices(), fn (Builder $billed) => $billed->orWhereIn($key, DB::table('saas_invoices')->select('user_id')))
-            ->orWhere(fn (Builder $outsider) => $outsider
-                ->whereDoesntHave('permissions', fn (Builder $given) => $given->where('name', Panel::ACCESS))
-                ->whereDoesntHave('roles', fn (Builder $role) => $role->where('name', $super)
-                    ->orWhereHas('permissions', fn (Builder $given) => $given->where('name', Panel::ACCESS)))));
+            ->when(Readiness::hasInvoices(), fn (Builder $billed) => $billed->orWhereIn($key, DB::table('saas_invoices')->select('user_id'))))->pluck($key);
+
+        return $users->whereNotIn($key, $staff->diff($both));
+    }
+
+    /** @return Collection<int, mixed> the keys of who can open the staff panel, by a role or by themselves */
+    private static function staff(): Collection
+    {
+        $users = app(Panel::class)->getUserModel()::query();
+        $key = $users->getModel()->getQualifiedKeyName();
+        $may = fn (Builder $given) => $given->where('name', Panel::ACCESS);
+
+        // The roles first: they are few, and in one question the database would go by all people.
+        $role = $users->getRelation('roles')->getRelated();
+        $roles = $role->newQuery()->where('name', config('sunrice-admin.super_admin_role', 'super-admin'))->orWhereHas('permissions', $may)->pluck($role->getKeyName());
+
+        return $users->clone()->whereHas('permissions', $may)->pluck($key)
+            ->concat($users->whereHas('roles', fn (Builder $role) => $role->whereKey($roles))->pluck($key));
     }
 
     /**

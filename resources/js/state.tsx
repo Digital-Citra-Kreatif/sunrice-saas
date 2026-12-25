@@ -5,6 +5,24 @@ export function State({ active, state }: { active: boolean; state: string }) {
     return <Badge variant={active ? 'success' : 'warning'} className="saas:max-w-full saas:whitespace-normal">{state}</Badge>;
 }
 
+export function planStatus(status: string): string {
+    switch (status) {
+        case 'active': return t('Running');
+        case 'trialing': return t('On trial');
+        case 'grace': return t('In grace');
+        default: return t('Ended');
+    }
+}
+
+export function PlanState({ status }: { status: string }) {
+    return <Badge variant={status === 'grace' ? 'warning' : status === 'ended' ? 'secondary' : 'success'}>{planStatus(status)}</Badge>;
+}
+
+/** A name or an address in the title of a page, however long: on more than one line, and never off the screen. */
+export function Whole({ children }: { children: string }) {
+    return <span className="saas:whitespace-normal saas:[overflow-wrap:anywhere]">{children}</span>;
+}
+
 /** What a plan says about one thing. */
 export interface Included { label: string; feature: boolean; value: number | null; monthly?: boolean }
 

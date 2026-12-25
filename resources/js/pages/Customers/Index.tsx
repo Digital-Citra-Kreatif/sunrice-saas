@@ -2,12 +2,16 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Badge, Card, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { List, type Listing } from '../../list';
-import { counted, type Counts } from '../../state';
+import { counted, PlanState, planStatus, type Counts } from '../../state';
 
-interface Customer { id: number; name: string; email: string; workspaces: number; usage: Record<string, Counts>; own: boolean; plan: string | null }
+interface Customer { id: number; name: string; email: string; workspaces: number; usage: Record<string, Counts>; own: boolean; plan: string | null; status: string | null }
+
+/** What the filter can show: those of a decision of staff, those of a plan that stays, or by the status of their plan. */
+const shows = ['own', 'held', 'active', 'trialing', 'grace', 'ended'] as const;
+type Show = (typeof shows)[number];
 
 interface Props {
-    query: { search: string; show: 'own' | 'held' | null };
+    query: { search: string; show: Show | null };
     /** Whether paid plans wait now, because nobody can pay. */
     holds: boolean;
     entities: { key: string; label: string }[];
@@ -27,10 +31,11 @@ export default function CustomersIndex({ query, holds, entities, customers }: Pr
             <PageHeader title={t('Customers')} description={t('Everyone with an account who is not staff, what they have, and what they may have.')} />
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by name or email…')} />
-                <Select value={query.show ?? 'all'} onValueChange={(value: string) => visit({ show: value === 'own' || value === 'held' ? value : null })}>
+                <Select value={query.show ?? 'all'} onValueChange={(value: string) => visit({ show: shows.find((show) => show === value) ?? null })}>
                     <SelectTrigger className="saas:w-56" aria-label={t('Who to show')}><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">{t('All customers')}</SelectItem>
+                        {(['active', 'trialing', 'grace', 'ended'] as const).map((status) => <SelectItem key={status} value={status}>{t('Plan: :status', { status: planStatus(status) })}</SelectItem>)}
                         <SelectItem value="own">{t('With limits set by staff')}</SelectItem>
                         {(holds || query.show === 'held') && <SelectItem value="held">{t('Paid plan is over, but stays')}</SelectItem>}
                     </SelectContent>
@@ -46,10 +51,11 @@ export default function CustomersIndex({ query, holds, entities, customers }: Pr
                             </>
                         ),
                     },
-                    { label: t('Plan'), cell: (row) => row.plan ?? <span className="saas:text-muted-foreground">{t('None')}</span> },
+                    { label: t('Plan'), name: true, cell: (row) => row.plan ?? <span className="saas:text-muted-foreground">{t('None')}</span> },
+                    { label: t('Status of the plan'), cell: (row) => (row.status ? <PlanState status={row.status} /> : <span className="saas:text-muted-foreground">–</span>) },
                     { label: t('Workspaces they own'), cell: (row) => row.workspaces },
                     ...entities.map((entity) => ({ label: entity.label, cell: (row: Customer) => counted(row.usage[entity.key] ?? { total: 0, inUse: 0 }) })),
-                    { label: t('Limits'), cell: (row) => row.own ? <Badge variant="outline">{t('Set by staff')}</Badge> : <span className="saas:text-muted-foreground">{row.plan ? t('By their plan') : t('Same as everyone')}</span> },
+                    { label: t('Limits'), cell: (row) => row.own ? <Badge variant="outline">{t('Set by staff')}</Badge> : <span className="saas:text-muted-foreground">{row.status && row.status !== 'ended' ? t('By their plan') : t('Same as everyone')}</span> },
                 ]} />
             </Card>
         </div>

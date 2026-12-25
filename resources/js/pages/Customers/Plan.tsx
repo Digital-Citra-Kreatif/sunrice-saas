@@ -1,12 +1,12 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter,
+    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 import { day, Field, Lost, Problem, Reason, useImpact, Warning } from '../../form';
-import { included, type Included } from '../../state';
+import { included, PlanState, planStatus, type Included } from '../../state';
 
 /** What staff decided for this customer. A null value is unlimited, a null until has no end. */
 export interface Own { value: number | null; until: string | null; reason: string; by: string | null; on: string | null }
@@ -19,15 +19,6 @@ export interface Product { id: number; name: string; active: boolean; intervals:
 export type What = 'plan' | 'status' | 'dates';
 
 export const per = (interval: string) => (interval === 'year' ? t('By the year') : t('By the month'));
-
-function status(name: string): { label: string; variant: 'success' | 'warning' | 'secondary' } {
-    switch (name) {
-        case 'active': return { label: t('Running'), variant: 'success' };
-        case 'trialing': return { label: t('On trial'), variant: 'success' };
-        case 'grace': return { label: t('In grace'), variant: 'warning' };
-        default: return { label: t('Ended'), variant: 'secondary' };
-    }
-}
 
 export function Row({ label, value, action, children }: { label: string; value: ReactNode; action: ReactNode; children?: ReactNode }) {
     return (
@@ -43,7 +34,7 @@ export function Row({ label, value, action, children }: { label: string; value: 
 }
 
 export function ChangeButton({ shown, name, label = t('Change'), onClick }: { shown: boolean; name: string; label?: string; onClick: () => void }) {
-    return shown ? <Button variant="outline" size="sm" aria-label={name} onClick={onClick}>{label}</Button> : null;
+    return shown ? <Button variant="outline" size="sm" aria-label={`${label}: ${name}`} onClick={onClick}>{label}</Button> : null;
 }
 
 export function Decision({ own, said }: { own: Own; said: string }) {
@@ -63,7 +54,6 @@ export function PlanCard({ plan, off, products, grace, may, self, onChange, onGr
     const can = (what: What) => may[what] && !self && !off;
     const running = has(plan);
     const none = may.plan && !products.some((product) => product.active);
-    const now = status(plan?.status ?? '');
 
     return (
         <Card>
@@ -74,23 +64,23 @@ export function PlanCard({ plan, off, products, grace, may, self, onChange, onGr
             <CardContent className="saas:divide-y saas:divide-border/60">
                 {off && <p className="saas:pb-4 saas:text-sm saas:text-muted-foreground">{t('Plans are off. What somebody has stays as it is, and nothing about it can be changed. Turn them on under Settings → Plan rules.')}</p>}
                 <Row label={t('Plan')} value={plan ? <>{plan.name}<span className="saas:text-muted-foreground"> · {per(plan.interval)}</span></> : t('None')}
-                    action={<ChangeButton shown={can('plan') && !none} name={planTitle(plan)} label={has(plan) ? undefined : t('Give a plan')} onClick={() => onChange('plan')} />}>
+                    action={<ChangeButton shown={can('plan') && !none} name={t('Plan')} label={has(plan) ? undefined : t('Give a plan')} onClick={() => onChange('plan')} />}>
                     {none ? t('There is no plan to give yet. Make one on the Plans page.') : !running && t('They have what everyone has.')}
                 </Row>
                 {plan && (
-                    <Row label={t('Status')} value={<Badge variant={now.variant}>{now.label}</Badge>} action={<ChangeButton shown={can('status')} name={change(t('Status'))} onClick={() => onChange('status')} />}>
+                    <Row label={t('Status')} value={<PlanState status={plan.status} />} action={<ChangeButton shown={can('status')} name={t('Status')} onClick={() => onChange('status')} />}>
                         {plan.status === 'grace' && t('The period is over. They keep what they have until the grace ends.')}
                     </Row>
                 )}
                 {plan && running && (
                     <Row label={plan.status === 'grace' ? t('End of grace') : t('End date')} value={lastDay(plan) === null ? t('No end date') : day(lastDay(plan) ?? '')}
-                        action={<ChangeButton shown={can('dates')} name={change(t('End date'))} onClick={() => onChange('dates')} />}>
+                        action={<ChangeButton shown={can('dates')} name={t('End date')} onClick={() => onChange('dates')} />}>
                         {plan.status === 'grace' && plan.end && `${t('The period ended on :day.', { day: day(plan.end) })} `}
                         {plan.cancelled && `${t('Cancelled by the customer.')} `}
                         {then(plan)}
                     </Row>
                 )}
-                <Row label={t('Days of grace')} value={String(grace.days)} action={<ChangeButton shown={may.grace && !self} name={change(t('Days of grace'))} onClick={onGrace} />}>
+                <Row label={t('Days of grace')} value={String(grace.days)} action={<ChangeButton shown={may.grace && !self} name={t('Days of grace')} onClick={onGrace} />}>
                     {grace.own ? <Decision own={grace.own} said={String(grace.own.value)} /> : t('Same as everyone')}
                 </Row>
             </CardContent>
@@ -158,7 +148,7 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
                 <DialogHeader>
                     <DialogTitle>{what === 'plan' ? planTitle(plan) : change(title)}</DialogTitle>
                     <DialogDescription>
-                        {plan ? t('For :customer. Now: :state.', { customer: customer.name, state: `${plan.name} (${status(plan.status).label})` }) : t('For :customer, who has no plan now.', { customer: customer.name })}
+                        {plan ? t('For :customer. Now: :state.', { customer: customer.name, state: `${plan.name} (${planStatus(plan.status)})` }) : t('For :customer, who has no plan now.', { customer: customer.name })}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
@@ -177,8 +167,8 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
                         <Field id="to" label={t('Set to')} error={errors.to}
                             help={ends ? t('They have what everyone has from now on.') : data.to !== '' && next && t('A new period begins, with what :plan includes now: :things.', { plan: next.name, things: included(next.includes) })}>
                             <Choose id="to" value={data.to} empty={t('Choose')} onChange={(to) => form.setData('to', to)} options={[
-                                ...(plan?.status === 'active' ? [] : [['active', status('active').label] as [string, string]]),
-                                ...(plan?.status === 'ended' ? [] : [['ended', status('ended').label] as [string, string]]),
+                                ...(plan?.status === 'active' ? [] : [['active', planStatus('active')] as [string, string]]),
+                                ...(plan?.status === 'ended' ? [] : [['ended', planStatus('ended')] as [string, string]]),
                             ]} />
                         </Field>
                     )}
