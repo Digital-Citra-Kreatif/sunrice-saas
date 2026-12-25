@@ -74,6 +74,7 @@ it('keeps a PDF as it was sent, whatever it is called', function () {
 });
 
 it('refuses what is no picture and no PDF, and then keeps nothing', function (Closure $make, string $why) {
+    config(['sunrice-saas.proofs.max_kilobytes' => 1024]);
     $payment = payment($this->ana);
     expect(fn () => Transfers::submit($payment->invoice, $make($this->file)))->toThrow(ValidationException::class, $why)
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Pending)->and(($this->files)())->toBe([]);
@@ -89,7 +90,7 @@ it('refuses what is no picture and no PDF, and then keeps nothing', function (Cl
     'a small file with 17 million points' => [fn ($file) => $file('proof.png', wide(4248, 4000)), 'too large'],
     'a picture that moves' => [fn ($file) => $file('proof.webp', base64_decode(MOVES)), 'This picture moves.'],
     'a picture in far more steps than one has' => [fn ($file) => $file('proof.jpg', steps(51)), 'can\'t be read'],
-    'too many bytes' => [fn () => UploadedFile::fake()->create('proof.pdf', 5121), 'It can have 5 MB at most.'],
+    'too many bytes' => [fn () => UploadedFile::fake()->create('proof.pdf', 1025), 'It can have 1 MB at most.'],
 ]);
 
 it('takes a picture that loads in steps, and only the first of a PNG that moves', function (string $bytes) {

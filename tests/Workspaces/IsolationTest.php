@@ -105,10 +105,11 @@ it('keeps workspaces, people, entities and every action apart', function () {
 });
 
 it('has a case for every action on a workspace', function () {
-    $methods = array_diff(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Workspaces::class))->getMethods(ReflectionMethod::IS_PUBLIC)), ['create', 'accept', 'invitation', 'takeOver']);
+    $methods = array_diff(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Workspaces::class))->getMethods(ReflectionMethod::IS_PUBLIC)), ['create', 'accept', 'invitation', 'takeOver', 'couldNotMail']);
 
     // create() is in no workspace yet, accept() is about an invitation: both in
     // WorkspacesTest, as takeOver(), which is only for whom it is offered to.
+    // couldNotMail() is no action, and about no workspace.
     expect(array_values(array_diff($methods, array_keys(membershipActions()))))->toBe([])
         ->and(array_keys(siteActions()))->toEqualCanonicalizing(array_map(fn (ReflectionMethod $m) => $m->getName(), (new ReflectionClass(Sites::class))->getMethods(ReflectionMethod::IS_PUBLIC)));
 });

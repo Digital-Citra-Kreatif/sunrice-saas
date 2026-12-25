@@ -2,6 +2,7 @@ import { t } from '@imajiner/admin-sdk';
 import { Label, Switch, Textarea } from '@imajiner/admin-sdk/ui';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
+import { count } from './state';
 
 /** How many of each thing a change takes away, by key. */
 export type Impact = Record<string, number>;
@@ -95,7 +96,7 @@ export function useImpact(url: string | null, form: Record<string, unknown>, err
 
 /** What there is less of each month, of what a change takes away: "Exports (−800)". Null when there is none. */
 export function less(impact: Impact, labels: Record<string, string>, amounts: string[]): string | null {
-    const things = amounts.filter((key) => impact[key] !== undefined).map((key) => `${labels[key]} (${impact[key] === Number.MAX_SAFE_INTEGER ? t('no longer unlimited') : `−${impact[key]}`})`);
+    const things = amounts.filter((key) => impact[key] !== undefined).map((key) => `${labels[key]} (${impact[key] === Number.MAX_SAFE_INTEGER ? t('no longer unlimited') : `−${count(impact[key] ?? 0)}`})`);
 
     return things.length === 0 ? null : things.join(', ');
 }
@@ -107,7 +108,7 @@ export function Lost({ impact, labels, amounts }: { impact: Impact | null; label
     if (lost.length > 0 || monthly !== null) {
         return (
             <Warning>
-                {lost.length > 0 && <p>{t('This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, count]) => `${labels[key] ?? key}: ${count}`).join(', ') })}</p>}
+                {lost.length > 0 && <p>{t('This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, many]) => `${labels[key] ?? key}: ${count(many)}`).join(', ') })}</p>}
                 {monthly !== null && <p>{t('Less per month: :things. That counts at once, and what was used this month stays used.', { things: monthly })}</p>}
             </Warning>
         );
@@ -121,9 +122,11 @@ export function whole(text: string): number | null {
     return /^\d+$/.test(text.trim()) ? Number(text) : null;
 }
 
-/** "31 March 2027" from "2027-03-31". */
+/** "31 March 2027" from "2027-03-31", also in English: the paper of an invoice writes it so. */
 export function day(date: string): string {
     const [year = 0, month = 1, dayOfMonth = 1] = date.split('-').map(Number);
 
-    return new Date(year, month - 1, dayOfMonth).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    const { lang } = document.documentElement;
+
+    return new Date(year, month - 1, dayOfMonth).toLocaleDateString(lang === 'en' ? 'en-GB' : lang || undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }

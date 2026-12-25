@@ -28,8 +28,9 @@ it('says everything in Indonesian too, with the same values in it', function () 
     $ours = indonesian(__DIR__.'/../..');
     $all = [...indonesian(__DIR__.'/../../vendor/sunrice/admin'), ...$ours];
 
+    // Those with :: are of Sunrice Account, which has them in both languages.
     expect(count(saidTexts()))->toBeGreaterThan(200)
-        ->and(array_values(array_filter(saidTexts(), fn (string $text): bool => ! isset($all[$text]))))->toBe([]);
+        ->and(array_values(array_filter(saidTexts(), fn (string $text): bool => ! isset($all[$text]) && ! str_starts_with($text, 'account::'))))->toBe([]);
 
     $values = function (string $text): array {
         preg_match_all('/:[a-z]+/', $text, $names);

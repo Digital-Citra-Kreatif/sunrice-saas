@@ -20,7 +20,7 @@ final class RemovedMail extends CustomerMail
     public function __construct(Workspace $workspace)
     {
         parent::__construct();
-        [$this->workspaceId, $this->workspace] = [$workspace->id, self::workspace($workspace->name)];
+        [$this->workspaceId, $this->workspace] = [$workspace->id, $workspace->name];
     }
 
     /** Not when they are back already. */
@@ -31,8 +31,10 @@ final class RemovedMail extends CustomerMail
 
     public function toMail(): MailMessage
     {
-        return $this->message(__('You are no longer in :workspace', ['workspace' => $this->workspace]))
-            ->line(new HtmlString(__('You were removed from :workspace, so you cannot open it any more. What you made there stays in it.', self::coded(['workspace' => $this->workspace]))))
+        $words = ['workspace' => self::workspace($this->workspace)];
+
+        return $this->message(__('You are no longer in :workspace', $words))
+            ->line(new HtmlString(__('You were removed from :workspace, so you cannot open it any more. What you made there stays in it.', self::coded($words))))
             ->line(__('Do you think this is a mistake? Then ask the owner of the workspace.'));
     }
 }

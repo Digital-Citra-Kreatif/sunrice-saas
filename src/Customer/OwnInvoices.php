@@ -12,6 +12,7 @@ use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Payment;
+use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\CustomerPanelProvider;
@@ -51,18 +52,23 @@ final class OwnInvoices
     }
 
     /**
-     * The one they have to pay, for the page of their plan.
+     * The one they have to pay, for the first page and that of their plan.
      *
-     * @return array{number: string, total: int, currency: string, due: string, waits: bool, url: string}|null
+     * @return array{number: string, total: int, currency: string, due: string, waits: bool, refused: bool, url: string}|null
      */
     public static function due(?Authenticatable $user): ?array
     {
         $route = 'sunrice.'.CustomerPanelProvider::ID.'.invoices.show';
         $invoice = Readiness::hasInvoices() && Route::has($route) ? self::of($user)->where('status', InvoiceStatus::Open)->latest('id')->first() : null;
 
-        return $invoice === null ? null : [
+        if ($invoice === null) {
+            return null;
+        }
+        $waits = Payment::query()->where('invoice_id', $invoice->id)->waiting()->exists();
+
+        return [
             'number' => $invoice->number, 'total' => $invoice->total, 'currency' => $invoice->currency, 'due' => Calendar::day($invoice->due()),
-            'waits' => Payment::query()->where('invoice_id', $invoice->id)->waiting()->exists(), 'url' => route($route, ['invoice' => $invoice->id], absolute: false),
+            'waits' => $waits, 'refused' => ! $waits && Transfers::last($invoice)?->status === PaymentStatus::Failed, 'url' => route($route, ['invoice' => $invoice->id], absolute: false),
         ];
     }
 

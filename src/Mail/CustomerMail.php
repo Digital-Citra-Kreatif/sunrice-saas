@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Saas\Mail;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Panels;
+use Sunrice\Admin\Preferences\Preferences;
+use Sunrice\Admin\Support\PanelLocale;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Facades\Saas;
 
@@ -23,8 +26,11 @@ use Sunrice\Saas\Facades\Saas;
  *
  * Another package can extend it: answer in isTrue() whether they may still
  * have it, and make the text in toMail() with message(), and with coded() for
- * every name. A mail to the people who sell says so in isForStaff(). It is in
- * the language of who causes it, unless you give another with locale().
+ * every name. A mail to the people who sell says so in isForStaff().
+ *
+ * It is in the language that the person who gets it chose in their panel. Who
+ * chose none, or has only an address, gets that of who causes it. So make
+ * every text in toMail(), and none in the constructor. locale() goes before both.
  *
  * @api
  */
@@ -38,17 +44,48 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
     /** Not private: what a subclass inherits privately is lost in the queue. */
     protected readonly string $brand;
 
+    /** Of who causes it. */
+    protected readonly string $language;
+
+    protected bool $hasLocale = false;
+
     public function __construct()
     {
         $this->brand = $this->panel()->mailBrand()->name;
         $this->afterCommit();
-        $this->locale = app()->getLocale();
+        $this->language = app()->getLocale();
     }
 
-    /** @return list<string> */
-    final public function via(): array
+    /** @param  string  $locale */
+    public function locale($locale): static
     {
+        $this->hasLocale = true;
+
+        return parent::locale($locale);
+    }
+
+    /**
+     * Laravel asks this for each person before it queues theirs, so here the
+     * mail gets their language.
+     *
+     * @return list<string>
+     */
+    final public function via(object $person): array
+    {
+        if (! $this->hasLocale) {
+            $this->locale = $this->chosenBy($person) ?? $this->language;
+        }
+
         return ['mail'];
+    }
+
+    private function chosenBy(object $person): ?string
+    {
+        // Each panel keeps its own choice.
+        $chosen = $person instanceof Authenticatable
+            ? Panels::run($this->panel()->getId(), fn (): mixed => app(Preferences::class)->get($person, PanelLocale::PREFERENCE)) : null;
+
+        return PanelLocale::valid($chosen) ? $chosen : null;
     }
 
     final public function shouldSend(object $person): bool

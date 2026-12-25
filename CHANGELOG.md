@@ -11,6 +11,15 @@
   - An unpaid invoice says what to do when the money is in the bank already.
 - **Midtrans is asked on time in every time zone.** With an app in another zone than UTC, payments whose message never came were asked about hours late, or at every run.
   Days of trial and of grace, and the 30 days that an unpaid invoice is kept, are the same number of days when the clock of the app changes to summer time in between. They could be a day or an hour less.
+- **Customers see on their first page what asks for attention:** until which day they keep a plan that is over, the invoice they have to pay, and a proof of payment that was refused. Only about their own plan and invoices.
+- **A full limit is said before the form is filled in**, and stays in the form. The owner gets a link to the plans there and under Usage, while there are any to buy.
+- The pages of Sunrice Account have a way back to the customer panel.
+- Who follows the link of an invitation without being signed in reads at the sign-in page what to do. Who still has to verify their address gets the link by mail when they are sent to that page, once a minute at most.
+- **Mails are in the language that who gets them chose in their panel**, with the dates and amounts. Who chose none gets them as before.
+  Does your package extend `CustomerMail`? Then make the texts in `toMail()`, not in the constructor.
+- **An invitation, a removal, an offer or a transfer that worked says so when its mail can't be sent**, and the error is in the log. It was a server error, after it was done.
+- The form for a proof of payment names the largest file that PHP takes, when that is less than `max_kilobytes`.
+- Many Indonesian texts of customers read more naturally. The invitation page now says "To the dashboard" where it said "To the first page": do you translate that text yourself? Then add the new key.
 
 ## 0.4.4 (2026-12-25)
 

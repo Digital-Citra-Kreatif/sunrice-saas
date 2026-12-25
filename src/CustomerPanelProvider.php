@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Sunrice\Saas;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\RedirectResponse;
 use LogicException;
 use Sunrice\Account\Facades\Account;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\PanelProvider;
+use Sunrice\Admin\Panels;
 use Sunrice\Saas\Customer\CustomerPlugin;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Customer\EnsureVerified;
@@ -56,6 +58,8 @@ abstract class CustomerPanelProvider extends PanelProvider
             parent::boot();
             // Where someone lands who just signs in. Not who the panel would send back.
             Account::landingUsing(fn (Authenticatable $user): ?string => Saas::isCustomer($user) ? route('sunrice.'.self::ID.'.dashboard') : null);
+            // The profile is a page of Account, and this is the way back from it.
+            Account::page('saas', fn (): string => __('Back to :brand', ['brand' => Panels::get(self::ID)->brandName()]), 'sunrice.'.self::ID.'.dashboard', visible: fn (): bool => Saas::isCustomer(Account::user()), position: -10);
         }
     }
 
@@ -69,8 +73,17 @@ abstract class CustomerPanelProvider extends PanelProvider
         // After the app's own, so that nothing there changes who gets in.
         return $panel->guard(Account::guard())
             ->access(fn (Authenticatable $user): bool => Saas::isCustomer($user))
-            ->signIn(fn (string $returnTo) => Account::redirectToSignIn($returnTo))
+            ->signIn(self::signIn(...))
             ->accountUrls(signOut: fn (): string => Account::url('sunrice.account.logout'), profile: fn (): string => Account::url('sunrice.account.profile'))
             ->plugin(CustomerPlugin::make()->planPage($this->planPage)->invoicesPage($this->invoicesPage));
+    }
+
+    /** Who follows the link of an invitation reads why they are here. Not to which workspace: that is for the account with that address. */
+    private static function signIn(string $returnTo): RedirectResponse
+    {
+        $signIn = Account::redirectToSignIn($returnTo);
+
+        return preg_match('~/invitations/[A-Za-z0-9]+$~', (string) parse_url($returnTo, PHP_URL_PATH)) === 1
+            ? $signIn->with('account.status', __('Sign in or register to accept the invitation.')) : $signIn;
     }
 }

@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Saas\Calendar;
+use Sunrice\Saas\Customer\OwnPlan;
 use Sunrice\Saas\Customer\State;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Http\Listing;
@@ -46,6 +47,6 @@ final class UsageController
 
         return Inertia::render('Saas/Usage', ['usage' => $usage, 'amounts' => array_map(fn (string $key): array => [
             'key' => $key, 'label' => Words::key($key), 'limit' => $allowance->limit($key), 'used' => $allowance->used($key), 'again' => Calendar::day(Calendar::month(1)),
-        ], array_keys(Saas::amounts()))]);
+        ], array_keys(Saas::amounts())), 'plans' => OwnPlan::shop()]);
     }
 }

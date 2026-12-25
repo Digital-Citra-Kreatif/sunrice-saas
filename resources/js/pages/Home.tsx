@@ -2,6 +2,8 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader } from '@imajiner/admin-sdk/ui';
 import { Head, Link } from '@inertiajs/react';
 import { ChevronRight, Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { DueCard, Until, type Due, type Mine as Ending } from '../due';
 import { Warning } from '../form';
 import { NewWorkspace, type Creating } from '../new-workspace';
 import { counted, role, State } from '../state';
@@ -14,20 +16,32 @@ interface Props {
     /** How many there are that aren't shown. */
     more: number;
     things: Thing[];
+    /** Their own plan, once its period is over and they have it only for a few days more. */
+    ending: Ending | null;
+    /** What they have to pay. */
+    invoice: Due | null;
     /** Something they own isn't in use. */
     waiting: boolean;
     creating: Creating;
 }
 
-export default function Home({ name, workspaces, more, things, waiting, creating }: Props) {
+export default function Home({ name, workspaces, more, things, ending, invoice, waiting, creating }: Props) {
     const empty = things.every((thing) => thing.total === 0);
 
-    if (workspaces.length === 0) return <Welcome name={name} creating={creating} />;
+    const money = (
+        <>
+            {ending && <Warning><Until plan={ending} /></Warning>}
+            {invoice && <DueCard invoice={invoice} />}
+        </>
+    );
+
+    if (workspaces.length === 0) return <Welcome name={name} creating={creating}>{money}</Welcome>;
 
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={t('Home')} />
             <PageHeader title={t('Hello, :name', { name })} />
+            {money}
             {waiting && (
                 <Warning>
                     {t('Something is not in use. Nothing is lost.')}{' '}
@@ -79,11 +93,12 @@ export default function Home({ name, workspaces, more, things, waiting, creating
     );
 }
 
-function Welcome({ name, creating }: { name: string; creating: Creating }) {
+function Welcome({ name, creating, children }: { name: string; creating: Creating; children: ReactNode }) {
     return (
         <div className="saas:mx-auto saas:flex saas:w-full saas:max-w-lg saas:flex-col saas:gap-6 saas:py-4 saas:md:py-12">
             <Head title={t('Home')} />
             <PageHeader title={t('Welcome, :name', { name })} description={creating.may ? t('Start with a workspace. That is where your things are kept, and where you work on them, alone or with others.') : undefined} />
+            {children}
             {creating.may ? (
                 <Card>
                     <CardHeader>

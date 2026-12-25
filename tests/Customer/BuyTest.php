@@ -74,7 +74,7 @@ it('goes from the plan to an invoice, the account and the exact amount, a proof,
     expect([$invoice->user_id, $invoice->total, $invoice->customer])->toEqual([$this->olga->id, 111_000, ['name' => 'CV Roti', 'email' => 'olga@example.com', 'address' => 'Jalan Roti 1', 'tax_number' => '02.2']])
         ->and(Subscription::query()->count())->toBe(0);
     $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('billTo.name', 'CV Roti')
-        ->where('invoice', ['number' => 'INV/2027/0001', 'total' => 111_000, 'currency' => 'IDR', 'due' => '2027-01-17', 'waits' => false, 'url' => "/app/invoices/{$invoice->id}"]));
+        ->where('invoice', ['number' => 'INV/2027/0001', 'total' => 111_000, 'currency' => 'IDR', 'due' => '2027-01-17', 'waits' => false, 'refused' => false, 'url' => "/app/invoices/{$invoice->id}"]));
 
     $url = "/app/invoices/{$invoice->id}";
     $this->get($url)->assertInertia(fn (Page $page) => $page->component('Saas/MyInvoices/Show')->where('invoice.total', 111_000)->where('takesProof', true)->where('ask', 'billing@example.com')->where('list', url('/app/invoices'))

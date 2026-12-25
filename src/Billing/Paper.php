@@ -130,6 +130,6 @@ final class Paper
 
     public static function day(CarbonInterface $moment): string
     {
-        return $moment->toImmutable()->setTimezone(Calendar::zone())->translatedFormat('j F Y');
+        return $moment->toImmutable()->setTimezone(Calendar::zone())->settings(['locale' => app()->getLocale()])->translatedFormat('j F Y');
     }
 }

@@ -785,8 +785,8 @@ The rule: **a person reaches a thing only through a workspace they belong to now
 
 | Actor | In the customer panel |
 |---|---|
-| Guest | Nothing. Sent to sign in |
-| Unverified account | Nothing. Sent to verify |
+| Guest | Nothing. Sent to sign in. Who follows the link of an invitation reads there that they sign in or register to accept it, and not to which workspace |
+| Unverified account | Nothing. Sent to verify, with the link mailed to them, once a minute at most |
 | Locked account | Nothing. Signed out, and its AI tokens are refused |
 | Stranger | Their own empty account. Another's workspace is "not found" |
 | Invited, not accepted | A stranger, plus the invitation page when signed in with that verified address |
@@ -900,6 +900,10 @@ A link that worked without signing in would be a key that can be forwarded, so t
 **Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
 
 A mail is signed with the name of the panel of who gets it, whoever or whatever sends it: the customer panel's `brand()`, or for a mail to staff that of their panel. Without a customer panel it is that of staff.
+
+It is in the language that who gets it chose in that panel, with its dates and amounts, also when staff, a colleague or the scheduler cause it. Who chose none, or has only an address, gets the language of who or what causes it.
+
+What a mail is about doesn't wait for it. An invitation, a removal, an offer or a transfer stands when its mail can't be sent: who did it reads both in one message, and the error is in the log. Inviting again sends a new link for the same invitation.
 
 | Mail | To | Contains |
 |---|---|---|
@@ -1306,7 +1310,13 @@ Three things on it are no copies and are as they are now, also on an old invoice
 
 Staff who use the staff panel as somebody else are not signed in to the customer panel by that. When such a session signs in there too, it sees the page and changes nothing: staff change a plan on the page of the customer, with a permission, a reason and their own name in the log.
 
-A notice for the owner covers grace, inactive items and an invoice due. The invoice prints from the browser. There is no PDF library.
+**What asks for attention** is on the first page too, from the same source as the page Plan: that their plan is over and until which day they keep it, the invoice they have to pay with the way to pay it, and that a proof was refused. It is about the person who looks, so a member reads nothing of the owner.
+
+**No room for one more** is said in the form of a new one before it is filled in, when none of the workspaces where they could add it has room, and it stays there when they send it all the same. The owner reads the numbers there and under Usage, with a link to the plans while there are any to buy. Somebody else reads to ask the owner.
+
+**The way back.** The profile is a page of Sunrice Account, whose menu begins with the way back to the panel, for who may open it.
+
+The invoice prints from the browser. There is no PDF library.
 
 **Why a panel.** Entities are the product, and customers spend their time on them. They need the same tables, forms and actions staff have. My Account is a set of profile pages in Blade and would need all of that built again.
 

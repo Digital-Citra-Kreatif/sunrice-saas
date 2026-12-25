@@ -47,15 +47,13 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
             <div className="saas:grid saas:items-start saas:gap-6 saas:xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <Card className="saas:gap-6">
                     <CardContent className="saas:grid saas:gap-4">
-                        <dl className="saas:flex saas:flex-wrap saas:items-start saas:justify-between saas:gap-x-8 saas:gap-y-4">
-                            <div>
-                                <dt className="saas:text-sm saas:text-muted-foreground">{toPay ? t('Amount due') : t('Total')}</dt>
+                        <dl className="saas:flex saas:flex-wrap saas:items-start saas:gap-x-8 saas:gap-y-4 saas:text-sm">
+                            <div className="saas:mr-auto">
+                                <dt className="saas:text-muted-foreground">{toPay ? t('Amount due') : t('Total')}</dt>
                                 <dd className={`saas:text-3xl saas:font-semibold saas:tracking-tight saas:tabular-nums ${invoice.status === 'void' ? 'saas:text-muted-foreground saas:line-through' : ''}`}>{total}</dd>
                             </div>
-                            <div className="saas:flex saas:flex-wrap saas:gap-x-8 saas:gap-y-4 saas:text-sm">
-                                {toPay && <div><dt className="saas:text-muted-foreground">{t('Due date')}</dt><dd className="saas:mt-1 saas:font-medium">{day(invoice.due)}</dd></div>}
-                                <div><dt className="saas:text-muted-foreground">{t('Status')}</dt><dd className="saas:mt-1"><InvoiceState state={invoice.state} /></dd></div>
-                            </div>
+                            {toPay && <div><dt className="saas:text-muted-foreground">{t('Due date')}</dt><dd className="saas:mt-1 saas:font-medium">{day(invoice.due)}</dd></div>}
+                            <div><dt className="saas:text-muted-foreground">{t('Status')}</dt><dd className="saas:mt-1"><InvoiceState state={invoice.state} /></dd></div>
                         </dl>
                         {rejected && <Warning><p>{t('We could not accept the proof you sent.')}</p>{payment?.message && <p className="saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p>}</Warning>}
                         <p className="saas:text-sm">{next()}</p>
