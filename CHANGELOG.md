@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.7 (2026-12-25)
+
+**After you update**, run `php artisan sunrice:assets`. There is nothing to migrate.
 
 - **An Indonesian panel is Indonesian everywhere:** the names of five permissions, what the activity log says that was done, and what is wrong in a form ("Nama wajib diisi." where it said "The nama field is required.").
   Does your app have a `lang/id/validation.php` of its own? Then the forms use the words of that, as before. The names and values that a line of the log keeps are still in English.
