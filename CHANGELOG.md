@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.6 (2026-12-25)
+
+**After you update**, run `php artisan migrate` (one new table) and `php artisan sunrice:assets`, and `php artisan optimize` if you cache the routes.
 
 - **Customers can correct the name, address and tax number for their next invoices**, under "Invoice details" on their plan page. A renewal, and an invoice that staff make, had those of the last invoice, whatever was wrong in them.
   An invoice that was issued stays as it is. Whoever fills in nothing sees no difference. What they write when they buy is kept for the next time too.
