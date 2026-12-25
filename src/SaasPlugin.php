@@ -74,6 +74,7 @@ final class SaasPlugin extends BasePlugin
 
         $panel->widgets(
             Widget::notice('saas.setup')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::notice(...)),
+            Widget::notice('saas.account')->title('Customer area')->permission(StaffPermission::ViewWorkspaces->value)->data(self::account(...)),
             Widget::notice('saas.tick')->title('Plans and limits of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::late(...)),
             Widget::notice('saas.held')->title('Plans of customers')->permission(StaffPermission::ViewCustomers->value)->data(self::held(...)),
             Widget::notice('saas.sandbox')->title('Payments of customers')->permission(StaffPermission::Billing->value)->data(self::gateway(...)),
@@ -215,6 +216,12 @@ final class SaasPlugin extends BasePlugin
             'text' => $count === 1 ? __('1 paid plan is over and doesn\'t end, because nobody can pay for the next period.') : __(':count paid plans are over and don\'t end, because nobody can pay for the next period.', ['count' => $count]),
             'url' => 'saas/customers?show=held', 'label' => __('See who has them'),
         ];
+    }
+
+    /** @return array{text: string, tone: string}|null */
+    private static function account(): ?array
+    {
+        return Readiness::hasOldAccount() ? ['tone' => 'danger', 'text' => __('This version of Sunrice Account is too old for a customer area: it needs :version or newer. Run "composer update sunrice/saas sunrice/account".', ['version' => Readiness::NEEDS_ACCOUNT])] : null;
     }
 
     /** @return array{text: string, tone: string}|null */

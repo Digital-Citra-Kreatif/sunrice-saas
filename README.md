@@ -13,7 +13,7 @@ Single tenant is the default: installed, it changes nothing until multi-tenant i
 
 ## Requirements
 
-PHP 8.4, Laravel 13 and [`sunrice/admin`](https://packagist.org/packages/sunrice/admin). The customer panel also needs [`sunrice/account`](https://packagist.org/packages/sunrice/account), for registration and sign-in. MySQL or MariaDB for an app with customers.
+PHP 8.4, Laravel 13 and [`sunrice/admin`](https://packagist.org/packages/sunrice/admin). The customer panel also needs [`sunrice/account`](https://packagist.org/packages/sunrice/account) 0.3.16 or newer, for registration and sign-in. MySQL or MariaDB for an app with customers.
 
 ## Installing
 
@@ -24,6 +24,8 @@ composer require sunrice/saas sunrice/account
 php artisan sunrice:install --roles --plugins
 php artisan account:install
 ```
+
+Does your app have Sunrice Account already? Then update both, also later: `composer update sunrice/saas sunrice/account`. With an older Account in place Composer quietly keeps an older version of this package. `saas:on` refuses to prepare an app with one, and staff of an app that is on already read it on their dashboard.
 
 The first install command asks to add `HasRoles` to your user model. With `--no-interaction` it stops instead: add the trait yourself (`use Spatie\Permission\Traits\HasRoles;`) and run it again. It writes the staff panel in `app/Providers/AdminPanelProvider.php`. Wrap that panel in `Saas::staff()`, and let Account list its users:
 
@@ -207,7 +209,7 @@ php artisan saas:on --dry-run   # What would happen. An app with data has to say
 php artisan saas:on             # Prepares it.
 ```
 
-Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan config:cache` if you cache the config, restart the queue workers, and run `php artisan saas:on` again to finish. Going back is `SUNRICE_MULTI_TENANT=false` in the same way, and then `php artisan saas:off` on the same day. That pauses every plan and limit with an end date, and every open invoice. `saas:on` moves the dates later: who had thirty days left has thirty days left again.
+Set `SUNRICE_MULTI_TENANT=true` on every server, run `php artisan optimize` if you cache the config or the routes, restart the queue workers, and run `php artisan saas:on` again to finish. The customer panel has routes only in multi-tenant, so caching the config alone is not enough: `saas:on` says so when they are missing. Going back is `SUNRICE_MULTI_TENANT=false` in the same way, and then `php artisan saas:off` on the same day. That pauses every plan and limit with an end date, and every open invoice. `saas:on` moves the dates later: who had thirty days left has thirty days left again.
 
 With customers who pay, run `php artisan saas:off` **before** the switch too. It lists them, and goes on only when you say how many they are: `php artisan saas:off --paying=3`. While a payment waits for an answer it refuses: decide about it first.
 
@@ -219,11 +221,21 @@ Customers register at `/account/register`, verify their address, and have their 
 
 ### 5. On the server
 
+- `APP_LOCALE` is the language of the pages to sign up and sign in, and `SUNRICE_ADMIN_LOCALE` that of both panels until somebody chooses one. For an Indonesian app set both to `id` in `.env`: without the second a new customer signs up in Indonesian and lands in English.
 - `APP_URL` is the address customers use: links in mails, and signed links, start with it.
 - Keep a queue worker running. It sends the mails to customers, and applies new limits for everyone.
 - Run Laravel's scheduler: `* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1` in the crontab. In multi-tenant the package schedules `saas:tick` by itself, every five minutes. It ends plans, grace, trials and limits that were given until a day. While it doesn't run, customers keep what they have, and staff read on their dashboard that something is late.
 - Set a mailer. Without one nobody can verify an address, and the panel is for verified addresses only.
 - Run `php artisan sunrice:assets` after every install and update.
+- The settings of `config/sunrice-saas.php` have defaults. To change one, run `php artisan vendor:publish --tag=saas-config`, or write that file with only what you change.
+
+### Removing it
+
+1. With customers, turn multi-tenant off first, as in step 4, with `saas:off` before and after.
+2. Take it out of your code while the package is still there, or every page and command stops with an error: `Saas::staff()` around the staff panel, your `CustomerPanelProvider` with its line in `bootstrap/providers.php`, what you declared with `Saas::entity()`, `Saas::feature()` and `Saas::amount()`, the trait `BelongsToWorkspace`, and your own classes that extend or use something of the package.
+3. Run `php artisan optimize:clear`, `composer remove sunrice/saas`, and then `php artisan optimize` if you cache the config or the routes. Restart the queue workers.
+
+Nothing is deleted from the database. The tables that begin with `saas_` stay, as do `workspace_id` and `inactive_reason` in your own tables and the proofs of payment on their disk. Install the package again and all of it is back. Who owns a workspace, or had a plan or an invoice, can't be deleted while those tables are there: lock the account instead, or anonymize it with Sunrice Account. If you want the data gone for good, make a backup, and write a migration that drops the foreign key and column `workspace_id` in your own tables first, and then the tables.
 
 ## The staff screens
 
@@ -263,7 +275,7 @@ SUNRICE_MIDTRANS_PREFIX=
 ```
 
 1. In Midtrans, look under Settings → Access Keys. When you give a server key only some permissions, it needs: make Snap payments, read their status, and expire or cancel them. Without the last, a page that nobody should pay on stays open until it is over by itself, and the error log says so.
-2. Run `php artisan config:cache` if you cache the config, and restart the queue workers.
+2. Run `php artisan optimize` if you cache the config or the routes, and restart the queue workers.
 3. Run `php artisan saas:midtrans --keys`. It says whether Midtrans knows the server key, and shows no key.
 4. Turn Midtrans on in Settings → Billing. That page says which mode it is in.
 5. Buy a plan as a customer, and pay it in the [simulator of Midtrans](https://docs.midtrans.com/docs/testing-payment-on-sandbox). Then set the production keys and `SUNRICE_MIDTRANS_SANDBOX=false` together. A key that begins with `SB-` is refused in production. Of any other wrong key Midtrans says that it doesn't know it: that can mean that it is of the other mode.

@@ -31,7 +31,7 @@ Sunrice Admin allows one panel per app today, so **named panels** must be added 
 
 **Size.** Eight tables, one mode, a short page of switches, two commands and one scheduled task. The app talks to one small API: *how many, how many left, is this allowed*.
 
-**Packages.** Requires `sunrice/admin`. The customer panel also needs `sunrice/account`, but Composer only suggests it: Account's public pages go live as soon as it is installed, and installing this package must change nothing. `sunrice/cms` is optional. `sunrice/commerce` is not involved.
+**Packages.** Requires `sunrice/admin`. The customer panel also needs `sunrice/account`, but Composer only suggests it: Account's public pages go live as soon as it is installed, and installing this package must change nothing. It has to be 0.3.16 or newer, from where on a verified address says whose account it is: Composer refuses an older one beside this version, `saas:on` doesn't prepare an app that has one, and in an app that is on already both `saas:on` and the dashboard say so, and customers go on. `sunrice/cms` is optional. `sunrice/commerce` is not involved.
 
 **Tested, not only read.** The panel design was built as a throwaway prototype and run against the existing test suites (section 3.7).
 
@@ -88,7 +88,7 @@ Leaving the plugin out, instead of adding an empty one, matters. Admin deletes t
 
 `saas:on` and `saas:off`. Both have `--dry-run`, can be repeated, print what they did and what comes next, and exit with an error when something is missing. The dry run is the readiness check, so there is no third command.
 
-**They never write the environment value.** With several servers, containers or `config:cache`, a command cannot know where the value lives or whether all servers have it. It prints the exact line and steps instead.
+**They never write the environment value.** With several servers, containers or a cached config, a command cannot know where the value lives or whether all servers have it. It prints the exact line and steps instead.
 
 **Turning on**
 
@@ -97,8 +97,8 @@ Leaving the plugin out, instead of adding an empty one, matters. Admin deletes t
 | 1 | Deploy | Install, `migrate`. Still single tenant |
 | 2 | `saas:on --owner=you@example.com --dry-run` | Checks tables and entity columns, and later package versions, scheduler, log retention and the customer panel, each with the PR that needs it. Counts orphans, and shows who gets them, how many members will see them, the owner's limit before and after, and who has more in use than the limits allow |
 | 3 | Same, without `--dry-run` | Creates a workspace for that owner (or uses `--workspace=slug`) and puts the orphans in it, trash included. The limit of the owner goes up so that nothing of it is switched off: without a limit in a first preparation, else just high enough (below) |
-| 4 | Operator, every server | Set the value, `config:cache`, restart queue workers |
-| 5 | `saas:on` again, same options | Picks up what was created meanwhile, moves the dates of what was paused, applies limits, says "ready" |
+| 4 | Operator, every server | Set the value, `optimize` where the config or the routes are cached, restart queue workers |
+| 5 | `saas:on` again, same options | Picks up what was created meanwhile, moves the dates of what was paused, applies limits, says "ready". Not while the customer panel has no routes, because they were cached before the switch |
 
 **The owner's limit.** What the orphans need is never taken out of use, and never more is given than that:
 
@@ -136,7 +136,7 @@ The override comes before the entities move, and each thousand of them is one tr
 |---|---|---|
 | 1 | `saas:off --dry-run` | Lists customers who lose access, paid subscriptions with their end dates, open invoices, payments under way at Midtrans, payments that wait for an answer, and entities switched off by hand |
 | 2 | `saas:off --paying=3` | Refuses unless the number is exactly the paying customers listed, so nobody is overlooked. Refuses while payments wait for review. One that is under way at Midtrans is no reason to wait: it is recorded if it comes |
-| 3 | Operator, every server | Set the value to false, `config:cache`, restart workers |
+| 3 | Operator, every server | Set the value to false, `optimize` where the config or the routes are cached, restart workers |
 | 4 | `saas:off` again | Pauses the plans and limits that have an end date, and tells the app about entities that are in use again |
 
 *A paying customer* has a plan that an invoice paid for: the period that runs, or the next one. Who has a plan that staff gave, or one that is free, isn't counted. The first twenty are listed with what they have and until when, and all of them with `-v`.
@@ -1016,7 +1016,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 | Case | What happens |
 |---|---|
 | Member only | Membership goes. What they made stays |
-| Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant only that is left, since the package may do nothing there: a user who still owns workspaces from before is refused with a database error |
+| Owns workspaces | Refused until these are transferred or deleted. Every place that deletes users hears it: the Users screen, bulk delete, an AI tool and any code that deletes the model, with a message that says what to do. The panel's delete dialog cannot hand workspaces over, because staff need the permission and a reason for a transfer. What goes around the model is stopped by the foreign key. In single tenant the foreign keys decide, and the package only gives the words: who still owns workspaces from before, or has a plan or an invoice, can't be deleted, and staff read to lock the account instead. A user model that goes to the trash still goes there |
 | Has or had a subscription, or has invoices | Cannot be deleted, and staff read why. The account can be locked or anonymized |
 | Account anonymizes them | Refused while they own workspaces: a listener of `Anonymized` throws, which undoes it, and staff read what to do. Otherwise the subscription ends, open invitations to their address and their proofs go, an open invoice becomes void, and invoices keep their snapshot, with the name. In single tenant the same is taken away, from what was kept before the switch, but nothing is refused: nobody can hand over a workspace there |
 
