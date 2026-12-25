@@ -304,6 +304,7 @@ it('asks for the workspaces once for a whole list', function () {
     DB::transaction(fn () => array_map(fn (int $i) => site("Site {$i}", $this->bakery), range(1, 20)));
     ($this->as)($this->adi);
     $count = function (): int {
+        app()->forgetScopedInstances(); // a request of its own
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->get('/app/sites')->assertOk();

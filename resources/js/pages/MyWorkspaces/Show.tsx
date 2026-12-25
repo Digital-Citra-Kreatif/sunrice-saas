@@ -129,7 +129,7 @@ function Rename({ name, url, onClose }: { name: string; url: string; onClose: ()
                     <DialogDescription>{t('Everyone in it sees the new name. Links to it keep working.')}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
-                    <Field id="name" label={t('Name')} error={form.errors.name}>
+                    <Field id="name" required label={t('Name')} error={form.errors.name}>
                         <Input id="name" required maxLength={255} value={form.data.name} aria-invalid={form.errors.name !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('name', e.target.value)} />
                     </Field>
                     <DialogFooter>

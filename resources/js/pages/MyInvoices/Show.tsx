@@ -201,8 +201,8 @@ function Detail({ label, copy, children }: { label: string; copy?: string; child
     };
 
     return (
-        <div className="saas:grid saas:min-h-8 saas:grid-cols-[7.5rem_minmax(0,1fr)_2rem] saas:items-center saas:gap-x-2">
-            <dt className="saas:text-muted-foreground">{label}</dt>
+        <div className="saas:grid saas:min-h-8 saas:grid-cols-[minmax(0,1fr)_2rem] saas:items-center saas:sm:grid-cols-[7.5rem_minmax(0,1fr)_2rem] saas:gap-x-2">
+            <dt className="saas:text-muted-foreground saas:max-sm:col-span-2">{label}</dt>
             <dd className="saas:font-medium saas:tabular-nums saas:[overflow-wrap:anywhere]">{children}</dd>
             {copy !== undefined && <dd><Button type="button" variant="ghost" size="icon" className="saas:size-8" aria-label={copied ? t('Copied') : t('Copy :text', { text: children })} onClick={() => put(copy)}>{copied ? <Check /> : <Copy />}</Button></dd>}
         </div>

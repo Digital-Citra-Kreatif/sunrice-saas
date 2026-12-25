@@ -3,11 +3,15 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\SettlePayment;
+use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Facades\Saas;
@@ -172,6 +176,26 @@ describe('the page', function () {
         'without an end' => [fn () => ($this->paid)(forever: true), ['end' => null, 'then' => 'never'], [], [], [false, false]],
         'one that costs nothing' => [fn () => ($this->send)('start', $this->basic), ['name' => 'Basic', 'end' => '2027-02-10', 'then' => 'same'], [], ['Small' => 'trial month', 'Studio' => 'trial month'], [true, false]],
     ]);
+
+    it('looks up what the days they paid are worth once, for however many plans', function () {
+        billing();
+        $studio = Invoices::issue($this->olga->id, $this->studio->id, Interval::Month, []);
+        SettlePayment::run(Transfers::begin($studio)->id);
+        ($this->at)('2027-01-20 09:00');
+        $count = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            ($this->as)($this->olga)->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('products.2.prices.0.credit', 67));
+
+            return count(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'saas_invoices') || str_contains($sql, 'saas_payments')));
+        };
+        $few = $count();
+        foreach (range(1, 5) as $more) {
+            product(['sites' => 20], ['name' => "More {$more}", 'sort' => 10 + $more, 'monthly_price' => 2000, 'yearly_price' => 20000]);
+        }
+
+        expect($count())->toBe($few);
+    });
 
     it('shows no plan that has ended', function () {
         ($this->paid)();

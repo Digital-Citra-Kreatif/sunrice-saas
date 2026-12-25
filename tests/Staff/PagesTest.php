@@ -12,6 +12,7 @@ use Sunrice\Admin\Ai\PanelServer;
 use Sunrice\Admin\Ai\Tools\DeleteRecord;
 use Sunrice\Admin\Ai\Tools\RunAction;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Plans\SubscriptionStatus;
 use Sunrice\Saas\Staff\StaffPermission;
 use Workbench\App\Models\User;
 
@@ -36,6 +37,58 @@ it('lists customers: owners, members, people with a limit of their own and new a
         ->and(($this->names)('/admin/saas/customers?search=OLGA', 'customers'))->toBe(['Olga'])
         ->and(($this->names)('/admin/saas/customers?search=tom', 'customers'))->toBe([])
         ->and(($this->names)('/admin/saas/customers?search=%25', 'customers'))->toBe([]);
+});
+
+it('lists staff once they are a customer too, by whatever makes them one', function (Closure $make) {
+    $colleague = user('Vera');
+    $colleague->assignRole(Role::findOrCreate('super-admin'));
+    expect(($this->names)('/admin/saas/customers', 'customers'))->toBe([]);
+    $this->get("/admin/saas/customers/{$colleague->id}")->assertNotFound();
+    $make($colleague);
+
+    expect(($this->names)('/admin/saas/customers', 'customers'))->toContain('Vera')->not->toContain('Rina');
+    $this->get("/admin/saas/customers/{$colleague->id}")->assertOk();
+})->with([
+    'a workspace' => [fn (User $user) => workspaces()->create($user, 'Bakery')],
+    'a place in one' => [fn (User $user) => admit($user, workspaces()->create(user('Olga'), 'Bakery'))],
+    'a limit' => [fn (User $user) => override($user, 'sites', 5)],
+    'a plan that ended' => [fn (User $user) => plan($user, [], SubscriptionStatus::Ended)],
+    'an invoice' => [function (User $user) {
+        rules(['plans' => true]);
+        billing();
+        invoice($user);
+    }],
+]);
+
+it('shows the status of each plan, and finds customers by it', function () {
+    foreach (SubscriptionStatus::cases() as $status) {
+        plan(user(ucfirst($status->value)), [], $status);
+    }
+    user('Nobody');
+    $rows = array_column($this->actingAs($this->rina)->get('/admin/saas/customers')->inertiaProps('customers')['rows'], null, 'name');
+
+    foreach (SubscriptionStatus::cases() as $status) {
+        $name = ucfirst($status->value);
+        expect([$rows[$name]['plan'], $rows[$name]['status']])->toBe(['Studio', $status->value])
+            ->and(($this->names)("/admin/saas/customers?show={$status->value}", 'customers'))->toBe([$name]);
+    }
+    expect([$rows['Nobody']['plan'], $rows['Nobody']['status']])->toBe([null, null]);
+    $this->get('/admin/saas/customers?show=cancelled')->assertSessionHasErrors('show');
+});
+
+it('looks at the tables of the database once for a page', function () {
+    $this->rina->givePermissionTo(...array_column(StaffPermission::cases(), 'value')); // every item of the menu, and every notice
+    $this->actingAs($this->rina)->get('/admin')->assertOk();
+    app()->forgetScopedInstances();
+    foreach (['/admin', '/admin/saas/customers'] as $page) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get($page)->assertOk();
+        $asked = array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'saas_members') && preg_match('/sqlite_master|information_schema/', $sql) === 1);
+
+        expect($asked)->toHaveCount(1);
+        app()->forgetScopedInstances(); // the next request
+    }
 });
 
 it('searches for what was typed, signs of the database included', function () {
@@ -103,6 +156,7 @@ it('hides its pages while a table is missing, and leaves the rest of the panel',
     $nav = fn (): string => (string) json_encode(app(Panel::class)->navigationFor($this->rina));
     expect($nav())->toContain('saas\/customers');
     Schema::shouldReceive('hasTable')->andReturnFalse();
+    app()->forgetScopedInstances(); // the next request
 
     expect($nav())->not->toContain('saas\/customers');
     // Every page and form of the package in the staff panel, as the app has them.

@@ -5,6 +5,12 @@
 - **An Indonesian panel is Indonesian everywhere:** the names of five permissions, what the activity log says that was done, and what is wrong in a form ("Nama wajib diisi." where it said "The nama field is required.").
   Does your app have a `lang/id/validation.php` of its own? Then the forms use the words of that, as before. The names and values that a line of the log keeps are still in English.
 - Some Indonesian texts read more naturally. What is over a limit reads "5 (1 aktif)" where it said "1 dari 5 aktif".
+- **Staff see under Customers what state each plan is in**, and can show only the plans that run, are on trial, in grace, or ended. A plan that ended is in the list by its name, where it said "None".
+- Long names go on in the next line, in the lists and as the title of a page, so that no column or email address falls off the screen.
+- Pages of staff ask the database less: Customers reads each person about twice where it did fifteen times, a customer's page no longer reads all workspaces, and Payments no longer sorts all payments. The menu and the dashboard look up once which tables there are. The same people and payments are listed, in the same order.
+- The plan page of customers asks less than half of what it did, however many plans you sell.
+- The browser loads each page of this package when it is opened, 10 to 30 KB where it was 200 KB. Run `php artisan sunrice:assets` after you update, as always.
+- Smaller things: a field that has to be filled in has a red star, as in the rest of the panel; what a screen reader says of a button begins with what is on it; switching something off says where to lock an account; and on a phone the number of an invoice stays on one line.
 
 ## 0.4.6 (2026-12-25)
 

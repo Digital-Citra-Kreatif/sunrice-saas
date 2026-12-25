@@ -37,6 +37,7 @@ final class SaasServiceProvider extends ServiceProvider
         PackageConfig::merge($this->app, __DIR__.'/../config/sunrice-saas.php', 'sunrice-saas');
         $this->app->singleton(Saas::class);
         // Made last, so the tables are there too.
+        $this->app->scoped(Readiness::MISSING, Readiness::lookUp(...));
         $this->app->scoped(Readiness::PLANS, fn (): bool => Schema::hasColumn('saas_overrides', 'paused_at'));
         $this->app->scoped(Readiness::INVOICES, fn (): bool => Schema::hasColumn('saas_invoices', 'paused_at'));
         $this->app->scoped(Readiness::MIDTRANS, fn (): bool => Schema::hasColumn('saas_payments', 'check_at'));

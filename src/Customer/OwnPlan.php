@@ -109,6 +109,23 @@ final class OwnPlan
         $sells = self::sells($id);
         $next = $plan?->next_product_id === null ? null : Product::query()->find($plan->next_product_id);
         $current = $plan === null ? null : Product::query()->find($plan->product_id);
+        $products = self::products();
+        // It is the same for every plan in one currency.
+        $credits = $sells ? array_map(fn (Product $product): int => self::credit($plan, $product), array_column($products, null, 'currency')) : [];
+        $offers = array_map(function (Product $product) use ($plan, $allowance, $credits): array {
+            $credit = $credits[$product->currency] ?? null;
+            $options = self::options($plan, $product, $credit);
+
+            return [
+                'id' => $product->id, 'name' => $product->name, 'description' => $product->description, 'currency' => $product->currency, 'trialDays' => $product->trial_days,
+                'prices' => array_map(fn (Interval $interval): array => [
+                    'interval' => $interval->value, 'price' => $product->price($interval), 'shorter' => $plan?->owes($interval) ?? 0,
+                    ...self::cost($product, $interval, in_array(['buy', $interval], $options, true) ? (int) $credit : 0),
+                ], self::sold($product)),
+                'includes' => self::said($allowance->with($product->includes)),
+                'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], $options),
+            ];
+        }, $products);
 
         return [
             'version' => Subscription::version($plan),
@@ -118,12 +135,7 @@ final class OwnPlan
             'has' => self::said($allowance->with($runs ? $plan->includes : [])),
             // What they would lose at that end as things are now, so that they can do something about it.
             'lost' => $runs && in_array($plan->then($grace), ['next', 'grace', 'end'], true) ? self::lost($id, $next !== null && $plan->cancelled_at === null ? $next->includes : []) : [],
-            'products' => array_map(fn (Product $product): array => [
-                'id' => $product->id, 'name' => $product->name, 'description' => $product->description, 'currency' => $product->currency, 'trialDays' => $product->trial_days,
-                'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), 'shorter' => $plan?->owes($interval) ?? 0, ...self::cost($plan, $product, $interval, $sells)], self::sold($product)),
-                'includes' => self::said($allowance->with($product->includes)),
-                'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product, $sells)),
-            ], self::products()),
+            'products' => $offers,
             'may' => ['cancel' => self::mayCancel($plan), 'keep' => self::mayKeep($plan), 'details' => self::hasDetails($user, $plan)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             'features' => array_keys(Saas::features()),
@@ -172,7 +184,7 @@ final class OwnPlan
                 if (in_array($what, ['trial', 'start'], true)) {
                     // Staff can have changed it since we looked. Now it is locked, last as always, and nobody can.
                     $product = Product::query()->lockForUpdate()->findOrFail($plan->product_id);
-                    in_array([$what, $plan->interval], self::options($was->exists ? $was : null, $product, false), true) || self::refuse();
+                    in_array([$what, $plan->interval], self::options($was->exists ? $was : null, $product, null), true) || self::refuse();
                     // The others begin when this period ends, and what is in use by then nobody knows now.
                     $now = new Allowance($id);
                     Excess::confirm(Excess::of($id) + Allowance::less($amounts, $now->amounts()) + array_fill_keys(array_diff($had, self::features($now)), 1), $input);
@@ -195,7 +207,7 @@ final class OwnPlan
         [$product, $interval] = self::chosen($input);
         $invoice = Invoices::issue($id, $product->id, $interval, $customer);
         // Staff can have changed it since we looked. Now it is locked, and nobody can.
-        in_array(['buy', $interval], self::options($now, $product->refresh(), true), true) || self::refuse();
+        in_array(['buy', $interval], self::options($now, $product->refresh(), self::credit($now, $product)), true) || self::refuse();
         Transfers::isOn() && Transfers::begin($invoice);
         InvoiceDetails::save($id, $customer);
 
@@ -285,10 +297,10 @@ final class OwnPlan
      * more, or a year instead of a month, and gets the days that are left off
      * the price: never one that would then cost nothing.
      *
-     * @param  bool  $sells  whether there is a way to pay
+     * @param  int|null  $credit  what comes off its price, or null when there is no way to pay
      * @return list<array{'trial'|'start'|'buy'|'next', Interval}>
      */
-    private static function options(?Subscription $plan, Product $product, bool $sells): array
+    private static function options(?Subscription $plan, Product $product, ?int $credit): array
     {
         // Between its end and the next run of saas:tick it isn't known what follows.
         if (! $product->active || $plan?->isOver() === true) {
@@ -301,7 +313,7 @@ final class OwnPlan
         $hasFree = $costNothing && $plan->goesOnForFree();
         $isPaid = $status === SubscriptionStatus::Active && ! $costNothing;
         // What comes after this period is settled once it is paid, or somebody looks at that.
-        $mayChoose = $hasPeriod && $plan->next_invoice_id === null && ! $plan->isInReview();
+        $mayChoose = $hasPeriod && $plan->next_invoice_id === null && ($credit !== null || ! $plan->isInReview()); // Who can buy has nothing in review.
         $mayTry = $product->trial_days > 0 && app(PlanSettings::class)->trials && $plan?->trialed_at === null
             && ($status === SubscriptionStatus::Ended || $hasFree);
 
@@ -317,7 +329,7 @@ final class OwnPlan
             }
             $isNow = $plan !== null && $plan->product_id === $product->id && $plan->interval === $interval;
             $isMore = $plan !== null && $plan->product_id === $product->id ? $interval === Interval::Year && ! $isNow : $plan !== null && Allowance::isMore($product->includes, $plan->includes);
-            if ($sells && ! $isFree && OwnInvoices::canPay($product->currency) && (! $isPaid || ($hasPeriod && $isMore)) && self::credit($plan, $product) < $product->price($interval)) {
+            if ($credit !== null && ! $isFree && OwnInvoices::canPay($product->currency) && (! $isPaid || ($hasPeriod && $isMore)) && $credit < $product->price($interval)) {
                 $options[] = ['buy', $interval];
             }
             $isNext = $plan !== null && $plan->next_product_id === $product->id && $plan->next_interval === $interval;
@@ -339,12 +351,11 @@ final class OwnPlan
     }
 
     /** @return array{credit: int, total: int} what comes off the price, and what there is to pay with the tax */
-    private static function cost(?Subscription $plan, Product $product, Interval $interval, bool $sells): array
+    private static function cost(Product $product, Interval $interval, int $credit): array
     {
-        [$settings, $price] = [app(BillingSettings::class), (int) $product->price($interval)];
-        $credit = $sells && in_array(['buy', $interval], self::options($plan, $product, true), true) ? self::credit($plan, $product) : 0;
+        $settings = app(BillingSettings::class);
 
-        return ['credit' => $credit, 'total' => Tax::of($price - $credit, $settings->taxRate, $settings->taxIncluded)->total];
+        return ['credit' => $credit, 'total' => Tax::of((int) $product->price($interval) - $credit, $settings->taxRate, $settings->taxIncluded)->total];
     }
 
     /** Less of something, and of nothing more. */
@@ -386,7 +397,7 @@ final class OwnPlan
         }
 
         [$product, $interval] = self::chosen($input);
-        in_array([$what, $interval], self::options($now, $product, $what === 'buy' && self::sells($id)), true) || self::refuse();
+        in_array([$what, $interval], self::options($now, $product, $what === 'buy' && self::sells($id) ? self::credit($now, $product) : null), true) || self::refuse();
 
         return [$product->includes, fn (Closure $changed) => match ($what) {
             'trial' => Subscriptions::trial($id, $product, $interval, $changed),

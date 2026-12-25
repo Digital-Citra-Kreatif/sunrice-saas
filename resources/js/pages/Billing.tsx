@@ -74,7 +74,7 @@ function BillingForm({ version, values, midtrans, plans, open, waiting, held, se
                         {!plans && <Warning>{t('Plans are off. Turn them on first, under Plan rules.')}</Warning>}
                         {values.billing && !data.billing && open > 0 && <Warning>{open === 1 ? t('1 invoice is still to be paid, and stays.') : t(':count invoices are still to be paid, and stay.', { count: open })}</Warning>}
                         {values.billing && !data.billing && held > 0 && <Warning>{held === 1 ? t('1 customer has a plan they paid. It doesn\'t end while billing is off, as they can\'t pay for the next period.') : t(':count customers have a plan they paid. Those don\'t end while billing is off, as they can\'t pay for the next period.', { count: held })}</Warning>}
-                        <Field id="daysToPay" label={t('Days to pay')} help={t('For new invoices. The last day counts in full. After 30 more days an invoice is no longer valid.')} error={errors.daysToPay}>
+                        <Field id="daysToPay" required label={t('Days to pay')} help={t('For new invoices. The last day counts in full. After 30 more days an invoice is no longer valid.')} error={errors.daysToPay}>
                             <Input type="number" min={1} max={60} step={1} inputMode="numeric" required className="saas:w-28" {...text('daysToPay')} />
                         </Field>
                     </CardContent>
@@ -152,7 +152,7 @@ function BillingForm({ version, values, midtrans, plans, open, waiting, held, se
                                 <div key={place} className="saas:flex saas:gap-2"><dt className="saas:font-mono saas:text-foreground">{place}</dt><dd>{meaning}</dd></div>
                             ))}
                         </dl>
-                        <Field id="numberDigits" label={t('Digits of the counter')} help={t('With zeros in front. It gets longer when it has to.')} error={errors.numberDigits}>
+                        <Field id="numberDigits" required label={t('Digits of the counter')} help={t('With zeros in front. It gets longer when it has to.')} error={errors.numberDigits}>
                             <Input type="number" min={1} max={10} step={1} inputMode="numeric" required className="saas:w-28" {...text('numberDigits')} />
                         </Field>
                         <Field id="numberYearly" label={t('Start again from 1')} help={t('It counts from the next new year. Until then the counter goes on.')}>

@@ -154,7 +154,7 @@ function Invite({ url, admin, onClose, ...given }: { url: string; admin: boolean
                     <DialogDescription>{t('They get an email with a link that works once, for 7 days, and only for this address.')}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} className="saas:grid saas:gap-4">
-                    <Field id="email" label={t('Email address')} error={form.errors.email}>
+                    <Field id="email" required label={t('Email address')} error={form.errors.email}>
                         <Input id="email" type="email" required maxLength={255} autoComplete="off" value={form.data.email} aria-invalid={form.errors.email !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />
                     </Field>
                     {admin && (
