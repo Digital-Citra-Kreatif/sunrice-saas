@@ -1,26 +1,12 @@
 import { t } from '@imajiner/admin-sdk';
 import { Badge, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Input, PageHeader, Textarea, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState, type ChangeEvent } from 'react';
 import { Confirm } from '../confirm';
+import { DueCard, Until, WITHOUT, type Due, type Mine } from '../due';
 import { day, Field, less, useImpact, Warning, type Impact } from '../form';
-import { amount, money, onOff, type Included } from '../state';
+import { amount, count, money, onOff, type Included } from '../state';
 
-interface Mine {
-    /** The id of the product. */
-    product: number;
-    name: string; interval: string; status: string; end: string | null; graceEnd: string | null;
-    /** Its end has passed, and what follows starts within minutes. */
-    over: boolean;
-    /** They keep it for as long as we look at their proof. */
-    held: boolean;
-    /** What comes at the end: "never", "paid", "held", "same", "next", "grace" or "end". */
-    then: string;
-    /** Until when, with the period that they paid early. */
-    paidUntil: string | null;
-    cancelled: boolean; graceDays: number;
-    next: { name: string; free: boolean } | null;
-}
 interface Product {
     id: number; name: string; description: string | null; currency: string; trialDays: number;
     /** `credit` comes off for days they paid and will not use. `shorter`: so many days of the new period they had already. `total` is what there is to pay, with the tax that comes on top. */
@@ -49,16 +35,13 @@ interface Props {
     features: string[];
     /** And which are an amount a month. */
     amounts: string[];
-    /** What they have to pay. `waits`: they sent a proof or their money came, and we look at it. */
-    invoice: { number: string; total: number; currency: string; due: string; waits: boolean; url: string } | null;
+    invoice: Due | null;
     /** Whom an invoice is made out to. Null when nothing can be bought. */
     billTo: BillTo | null;
     contact: { text: string; url: string | null } | null;
     /** Staff who use the panel as this person only look. */
     impersonating: boolean;
 }
-
-const WITHOUT = () => t('Then you have what comes without a plan.');
 
 export default function Plan({ url, version, plan, renews, has, lost, products, may, labels, features, amounts, invoice, billTo, contact, impersonating }: Props) {
     useBreadcrumbs([{ label: t('Plan') }]);
@@ -73,17 +56,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
             <PageHeader title={t('Your plan')} description={t('It is for all the workspaces you own. What you do in the workspaces of others counts for their owner.')} />
             {impersonating && <Warning>{t('You are using the panel as someone else. Change a plan on the page of the customer.')}</Warning>}
 
-            {invoice && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{invoice.waits ? t('We are looking at your payment') : t('You have an invoice to pay')}</CardTitle>
-                        <CardDescription>
-                            {invoice.waits ? t('You get an email about :number when we have checked it.', { number: invoice.number }) : t(':number: :total, by :day.', { number: invoice.number, total: money(invoice.total, invoice.currency), day: day(invoice.due) })}
-                        </CardDescription>
-                    </CardHeader>
-                    <CardFooter><Button variant={invoice.waits ? 'outline' : 'default'} asChild><Link href={invoice.url}>{invoice.waits ? t('Open the invoice') : t('Pay')}</Link></Button></CardFooter>
-                </Card>
-            )}
+            {invoice && <DueCard invoice={invoice} />}
 
             <Card>
                 <CardHeader>
@@ -97,7 +70,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
                 </CardHeader>
                 <CardContent className="saas:grid saas:gap-5">
                     <Includes items={has} />
-                    {later && <Lost lost={lost} labels={labels} features={features} amounts={amounts} later />}
+                    {later && <Lost lost={lost} labels={labels} features={features} amounts={amounts} when="end" />}
                 </CardContent>
                 {!impersonating && (may.keep || may.cancel) && (
                     <CardFooter className="saas:gap-2">
@@ -121,30 +94,6 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
             {choice && <ChoiceDialog choice={choice} url={url} version={version} plan={plan} labels={labels} features={features} amounts={amounts} billTo={billTo} renews={renews} open={invoice?.number} onClose={() => setChoice(null)} />}
         </div>
     );
-}
-
-/** Until when they have it, and what that end means. */
-function Until({ plan, renews }: { plan: Mine; renews: boolean }) {
-    if (plan.status === 'grace' && plan.held) return t('Your period is over. You keep what you have while we look at your payment.');
-    if (plan.then === 'held') return t('Paid until :day. You can\'t pay for the next period now, so you keep what you have after that day too. You get an invoice when you can.', { day: day(plan.end ?? '') });
-    if (plan.over) return t('This period is over. What comes next starts within a few minutes.');
-    if (plan.then === 'never') return t('It has no end date.');
-    const until = day((plan.status === 'grace' ? plan.graceEnd : plan.end) ?? '');
-    if (plan.status === 'grace') {
-        return <>{plan.end && t('Your period ended on :day.', { day: day(plan.end) })} {t('You keep what you have until :day.', { day: until })} {plan.then === 'next' ? t('Then you get :plan.', { plan: plan.next?.name ?? '' }) : WITHOUT()}</>;
-    }
-
-    return <>{t('Until :day.', { day: until })} {what(plan, renews)}</>;
-}
-
-function what({ then, next, graceDays, paidUntil, cancelled }: Mine, renews: boolean): string {
-    switch (then) {
-        case 'same': return t('Then it goes on by itself. It costs nothing.');
-        case 'paid': return `${t('You paid for the next period too: that is until :day.', { day: day(paidUntil ?? '') })}${cancelled ? ` ${WITHOUT()}` : ''}`;
-        case 'next': return next?.free ? t('Then you get :plan.', { plan: next.name }) : renews ? t('Then you get :plan. You get an invoice for it before that day.', { plan: next?.name ?? '' }) : t('Then you get :plan. Ask us before that day how to pay for it.', { plan: next?.name ?? '' });
-        case 'grace': return renews ? t('The next period starts when you pay its invoice, which you get before that day. If you don\'t, you keep what you have for :count more days, and then you have what comes without a plan.', { count: graceDays }) : t('To keep it, ask us before that day. You keep what you have for :count more days, and then you have what comes without a plan.', { count: graceDays });
-        default: return WITHOUT();
-    }
 }
 
 function Includes({ items }: { items: Included[] }) {
@@ -200,18 +149,19 @@ function Offer({ product, mine, readOnly, onChoose }: { product: Product; mine: 
     );
 }
 
-/** What goes out of use, now or at the end of the period, in the words of the app. */
-function Lost({ lost, labels, features, amounts, later = false }: { lost: Impact; labels: Record<string, string>; features: string[]; amounts: string[]; later?: boolean }) {
+/** What goes out of use now, once they paid, or at the end of the period, in the words of the app. */
+function Lost({ lost, labels, features, amounts, when }: { lost: Impact; labels: Record<string, string>; features: string[]; amounts: string[]; when: 'now' | 'paid' | 'end' }) {
+    const later = when !== 'now';
     const gone = Object.entries(lost).filter(([key]) => !amounts.includes(key));
     const monthly = less(lost, labels, amounts);
-    const things = gone.map(([key, count]) => (features.includes(key) ? labels[key] : `${labels[key]}: ${count}`)).join(', ');
+    const things = gone.map(([key, many]) => (features.includes(key) ? labels[key] : t(':things: :count', { things: labels[key]?.toLowerCase() ?? key, count: count(many) }))).join(', ');
     const items = gone.some(([key]) => !features.includes(key));
 
     return (
         <Warning>
             {gone.length > 0 && <p>{later ? t('As things are now, this goes out of use then: :things.', { things }) : t('This goes out of use: :things.', { things })} {t('Nothing is deleted.')}</p>}
             {monthly !== null && <p>{later ? t('As things are now, you have less per month then: :things.', { things: monthly }) : t('You have less per month: :things.', { things: monthly })}</p>}
-            {items && <p>{later ? t('The newest go first. To choose yourself, switch off what you can miss before that day.') : t('The newest go first. To choose yourself, switch off what you can miss first.')}</p>}
+            {items && <p>{when === 'end' ? t('The newest go first. To choose yourself, switch off what you can miss before that day.') : t('The newest go first. To choose yourself, switch off what you can miss first.')}</p>}
         </Warning>
     );
 }
@@ -236,7 +186,7 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
             title: t('Buy :plan?', { plan: name }), action: t('Make the invoice'), text: [
                 price ? t('You get an invoice of :total, for :period.', { total: money(price.total, product?.currency ?? ''), period: interval === 'year' ? t('a year') : t('a month') }) : '',
                 price && price.credit > 0 ? t('The price is :price. :credit comes off, for days you paid and will not use. If you pay later than today, the new period is shorter by the days you used until then.', { price: money(price.price, product?.currency ?? ''), credit: money(price.credit, product?.currency ?? '') }) : '',
-                plan?.status === 'grace' ? t('It follows on your period that ended on :day, so that is the day it counts from.', { day: end }) : t('The plan starts when we have your payment, in place of what you have.'),
+                plan?.status === 'grace' ? t('It follows on your period that ended on :day, so that is the day it counts from.', { day: end }) : plan === null ? t('The plan starts when we have your payment.') : t('The plan starts when we have your payment, in place of what you have.'),
                 plan?.status === 'trialing' ? t('Days of your trial that are left by then are not kept.') : '',
                 price && price.shorter > 0 ? t('The new period is :count days shorter, as you kept your plan for that long after the last one ended.', { count: price.shorter }) : '',
                 replaced,
@@ -251,7 +201,7 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
         <Confirm title={said.title} action={said.action} back={t('Back')} destructive={what === 'cancel'} ready={impact !== null} onClose={onClose}
             more={(
                 <>
-                    {impact !== null && Object.keys(impact).length > 0 && <Lost lost={impact} labels={labels} features={features} amounts={amounts} later={what === 'next' || what === 'cancel' || what === 'buy'} />}
+                    {impact !== null && Object.keys(impact).length > 0 && <Lost lost={impact} labels={labels} features={features} amounts={amounts} when={what === 'buy' ? 'paid' : what === 'next' || what === 'cancel' ? 'end' : 'now'} />}
                     {what === 'buy' && <Recipient to={to} onChange={setTo} />}
                 </>
             )}

@@ -1,9 +1,9 @@
 import { t } from '@imajiner/admin-sdk';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { day } from '../form';
 import { List, type Listing } from '../list';
-import { amount } from '../state';
+import { amount, count } from '../state';
 
 interface Used {
     key: string;
@@ -18,7 +18,8 @@ interface Used {
 /** So much a month. `again`: the day a new month begins. */
 interface Monthly { key: string; label: string; limit: number | null; used: number; again: string }
 
-export default function Usage({ usage, amounts }: { usage: Used[]; amounts: Monthly[] }) {
+/** `plans`: where they can buy a larger one, null while there is nothing to buy. */
+export default function Usage({ usage, amounts, plans }: { usage: Used[]; amounts: Monthly[]; plans: string | null }) {
     useBreadcrumbs([{ label: t('Usage') }]);
 
     return (
@@ -26,7 +27,7 @@ export default function Usage({ usage, amounts }: { usage: Used[]; amounts: Mont
             <Head title={t('Usage')} />
             <PageHeader title={t('Usage')} description={t('What you use in the workspaces you own. What you do in the workspaces of others counts for their owner.')} />
             <div className="saas:grid saas:gap-4 saas:md:grid-cols-2">
-                {usage.map(({ key, ...used }) => <Meter key={key} {...used} />)}
+                {usage.map(({ key, ...used }) => <Meter key={key} plans={plans} {...used} />)}
                 {amounts.map(({ key, ...used }) => <MonthMeter key={key} {...used} />)}
             </div>
             {usage.filter(({ waiting }) => waiting.total > 0).map(({ key, label, waiting }) => (
@@ -45,17 +46,17 @@ export default function Usage({ usage, amounts }: { usage: Used[]; amounts: Mont
     );
 }
 
-function Meter({ label, limit, total, inUse }: Omit<Used, 'key'>) {
+function Meter({ label, limit, total, inUse, plans }: Omit<Used, 'key'> & { plans: string | null }) {
     return (
         <Card>
             <CardHeader>
                 <CardTitle>{label}</CardTitle>
-                {total !== inUse && <CardDescription>{t(':used in use, :waiting not in use', { used: inUse, waiting: total - inUse })}</CardDescription>}
+                {total !== inUse && <CardDescription>{t(':used in use, :waiting not in use', { used: count(inUse), waiting: count(total - inUse) })}</CardDescription>}
             </CardHeader>
             <CardContent className="saas:grid saas:gap-3">
                 <Bar used={total} limit={limit} />
                 <p className="saas:text-sm saas:text-muted-foreground">
-                    {limit === null ? t('No limit') : total < limit ? t('Room for :count more', { count: limit - total }) : total > limit ? t('More than your limit. The newest are not in use.') : t('No room for more. Delete one you do not need, or ask us for more room.')}
+                    {limit === null ? t('No limit') : total < limit ? t('Room for :count more', { count: count(limit - total) }) : total > limit ? t('More than your limit. The newest are not in use.') : plans === null ? t('No room for more. Delete one you do not need, or ask us for more room.') : <>{t('No room for more. Delete one you do not need, or upgrade your plan.')} <Link href={plans} className="saas:font-medium saas:text-foreground saas:underline saas:underline-offset-4">{t('See the plans')}</Link></>}
                 </p>
             </CardContent>
         </Card>
@@ -67,12 +68,12 @@ function MonthMeter({ label, limit, used, again }: Omit<Monthly, 'key'>) {
         <Card>
             <CardHeader>
                 <CardTitle>{label}</CardTitle>
-                <CardDescription>{amount(limit, true)}</CardDescription>
+                {limit !== 0 && <CardDescription>{amount(limit, true)}</CardDescription>}
             </CardHeader>
             <CardContent className="saas:grid saas:gap-3">
-                <Bar used={used} limit={limit} />
+                {limit !== 0 && <Bar used={used} limit={limit} />}
                 <p className="saas:text-sm saas:text-muted-foreground">
-                    {limit === null ? t('Used this month') : limit === 0 ? t('What you have now does not include this.') : used < limit ? t(':count left this month. It starts again on :day.', { count: limit - used, day: day(again) }) : t('Used up for this month. It starts again on :day.', { day: day(again) })}
+                    {limit === null ? t('Used this month') : limit === 0 ? t('What you have now does not include this.') : used < limit ? t(':count left this month. It starts again on :day.', { count: count(limit - used), day: day(again) }) : t('Used up for this month. It starts again on :day.', { day: day(again) })}
                 </p>
             </CardContent>
         </Card>
@@ -85,7 +86,7 @@ function Bar({ used, limit }: { used: number; limit: number | null }) {
 
     return (
         <>
-            <p className="saas:text-2xl saas:font-medium saas:tabular-nums">{limit === null ? used : t(':used of :limit', { used, limit })}</p>
+            <p className="saas:text-2xl saas:font-medium saas:tabular-nums">{limit === null ? count(used) : t(':used of :limit', { used: count(used), limit: count(limit) })}</p>
             {limit !== null && (
                 <div aria-hidden="true" className="saas:h-1.5 saas:overflow-hidden saas:rounded-full saas:bg-muted">
                     <div className={`saas:h-full saas:rounded-full ${used >= limit ? 'saas:bg-amber-500' : 'saas:bg-foreground/70'}`} style={{ width: `${share}%` }} />

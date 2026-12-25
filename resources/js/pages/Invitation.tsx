@@ -31,7 +31,7 @@ export default function Invitation({ title, text, invitation }: Props) {
                 </CardHeader>
                 <CardContent className="saas:grid saas:gap-3">
                     <Problem message={problem} />
-                    <div>{invitation ? <Button disabled={busy} onClick={accept}>{t('Accept the invitation')}</Button> : <Button variant="outline" asChild><Link href={adminUrl('')}>{t('To the first page')}</Link></Button>}</div>
+                    <div>{invitation ? <Button disabled={busy} onClick={accept}>{t('Accept the invitation')}</Button> : <Button variant="outline" asChild><Link href={adminUrl('')}>{t('To the dashboard')}</Link></Button>}</div>
                 </CardContent>
             </Card>
         </div>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Admin\Activity\Activity;
@@ -509,5 +510,34 @@ describe('a mail', function () {
         workspaces()->invite($this->olga, $this->bakery, 'new@example.com');
         app()->setLocale('en');
         expect(mails()[0]['subject'])->toBe('Anda diundang ke Bakery');
+    });
+
+    it('fails without undoing what it is about: both are said, and the error is in the log', function (Closure $does, string $worked, string $but, Closure $isDone) {
+        workspaces()->offer($this->olga, $this->bakery, $this->miaRow);
+        config(['queue.default' => 'sync', 'mail.default' => 'broken']);
+        Exceptions::fake();
+
+        $does($this)->assertRedirect()->assertSessionHasNoErrors()->assertSessionMissing('success')->assertSessionHas('error', "{$worked} {$but}");
+        Exceptions::assertReported(InvalidArgumentException::class);
+        expect($isDone($this))->toBeTrue();
+    })->with([
+        'an invitation' => [function ($test) {
+            ($test->as)($test->olga);
+
+            return ($test->invite)('new@example.com');
+        }, 'The invitation is made.', 'The email with the link could not be sent. Invite them again later.',
+            fn ($test) => $test->bakery->members()->open()->where('email', 'new@example.com')->count() === 1],
+        'somebody removed' => [fn ($test) => ($test->as)($test->olga)->delete("{$test->url}/people/{$test->adiRow}"), 'Removed.', 'The email about it could not be sent. Tell them yourself.',
+            fn ($test) => $test->bakery->roleOf($test->adi) === null],
+        'an offer' => [fn ($test) => ($test->as)($test->olga)->post("{$test->url}/offer", ['member' => $test->adiRow]), 'The offer is made. Nothing changes until it is accepted.', 'The email about it could not be sent. Tell them yourself.',
+            fn ($test) => $test->bakery->members()->offered()->sole()->id === $test->adiRow],
+        'taken over' => [fn ($test) => ($test->as)($test->mia)->post("{$test->url}/take-over"), 'The workspace is yours now.', 'The email about it could not be sent. Tell them yourself.',
+            fn ($test) => $test->bakery->fresh()->owner_id === $test->mia->id],
+    ]);
+
+    it('says nothing of a mail that was sent', function () {
+        ($this->as)($this->olga);
+        ($this->invite)('new@example.com')->assertSessionHas('success', 'The invitation is sent. If it does not arrive, invite them again tomorrow.')->assertSessionMissing('error');
+        $this->delete("{$this->url}/people/{$this->adiRow}")->assertSessionHas('success', 'Removed.')->assertSessionMissing('error');
     });
 });

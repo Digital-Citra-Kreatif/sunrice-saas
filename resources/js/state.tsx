@@ -14,14 +14,16 @@ export function included(includes: Included[]): string {
 }
 
 export const money = (price: number, currency: string) => new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(price);
-export const amount = (limit: number | null, monthly = false) => (limit === null ? t('Unlimited') : monthly ? t(':count per month', { count: limit }) : String(limit));
+/** "5.000" in Indonesian, as money and the assistant write it. */
+export const count = (number: number) => new Intl.NumberFormat(document.documentElement.lang || undefined).format(number);
+export const amount = (limit: number | null, monthly = false) => (limit === null ? t('Unlimited') : monthly ? t(':count per month', { count: count(limit) }) : count(limit));
 export const onOff = (on: boolean) => (on ? t('On') : t('Off'));
 
 export interface Counts { total: number; inUse: number }
 
 /** "5", or "3 of 5 in use". */
 export function counted({ total, inUse }: Counts): string {
-    return total === inUse ? String(total) : t(':used of :total in use', { used: inUse, total });
+    return total === inUse ? count(total) : t(':used of :total in use', { used: count(inUse), total: count(total) });
 }
 
 export function role(name: string): string {

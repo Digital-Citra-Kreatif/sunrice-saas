@@ -35,7 +35,9 @@ final class PeopleController
         // The same words whether or not the address has an account.
         $this->workspaces->invite($request->user(), $found, $email, $request->enum('role', Role::class) ?? Role::Member);
 
-        return back()->with('success', __('The invitation is sent. If it does not arrive, invite them again tomorrow.'));
+        return $this->workspaces->couldNotMail()
+            ? $this->done(__('The invitation is made.'), __('The email with the link could not be sent. Invite them again later.'))
+            : $this->done(__('The invitation is sent. If it does not arrive, invite them again tomorrow.'));
     }
 
     public function update(Request $request, int $workspace, int $member): RedirectResponse
@@ -51,7 +53,7 @@ final class PeopleController
     {
         $this->workspaces->remove($request->user(), $this->find($request, $workspace), $member);
 
-        return back()->with('success', __('Removed.'));
+        return $this->done(__('Removed.'));
     }
 
     public function leave(Request $request, int $workspace): RedirectResponse
@@ -70,7 +72,9 @@ final class PeopleController
         $to === null || $this->slowDown($request, Words::person($to)['email'], 'member');
         $this->workspaces->offer($request->user(), $found, $member);
 
-        return back()->with('success', __('The offer is sent. Nothing changes until it is accepted.'));
+        return $this->workspaces->couldNotMail()
+            ? $this->done(__('The offer is made. Nothing changes until it is accepted.'))
+            : $this->done(__('The offer is sent. Nothing changes until it is accepted.'));
     }
 
     public function withdraw(Request $request, int $workspace): RedirectResponse
@@ -84,7 +88,15 @@ final class PeopleController
     {
         $this->workspaces->takeOver($request->user(), $this->find($request, $workspace));
 
-        return back()->with('success', __('The workspace is yours now.'));
+        return $this->done(__('The workspace is yours now.'));
+    }
+
+    /** It worked, and that is said also when the mail about it could not be sent: in one message, since a second one hides the first. */
+    private function done(string $what, ?string $unsent = null): RedirectResponse
+    {
+        return $this->workspaces->couldNotMail()
+            ? back()->with('error', $what.' '.($unsent ?? __('The email about it could not be sent. Tell them yourself.')))
+            : back()->with('success', $what);
     }
 
     private function find(Request $request, int $workspace): Workspace

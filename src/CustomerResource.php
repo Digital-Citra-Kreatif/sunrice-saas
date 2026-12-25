@@ -12,20 +12,25 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Sunrice\Account\Facades\Account;
+use Sunrice\Admin\Resources\Forms\Link;
 use Sunrice\Admin\Resources\Forms\Select;
 use Sunrice\Admin\Resources\Resource;
 use Sunrice\Admin\Resources\Tables\Action;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Admin\Resources\Tables\Column;
 use Sunrice\Admin\Resources\Tables\Filter;
+use Sunrice\Saas\Customer\OwnPlan;
 use Sunrice\Saas\Customer\Reach;
 use Sunrice\Saas\Customer\State;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Http\Customer\InCustomerPanel;
 use Sunrice\Saas\Limits\Activation;
+use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Workspaces\Access;
 use Sunrice\Saas\Workspaces\EntityAbility;
 use Sunrice\Saas\Workspaces\Scope;
+use Sunrice\Saas\Workspaces\Workspace;
 
 /**
  * A screen of the customer panel, which takes no other resources.
@@ -246,12 +251,56 @@ abstract class CustomerResource extends Resource
         }
     }
 
-    /** Where a new one goes: only what they may add to, and hidden when that is one workspace. Later it is moved, not edited. */
+    /**
+     * Where a new one goes: only what they may add to, and hidden when that is
+     * one workspace. Without room it is there all the same, and says so before
+     * the form is filled in. Later it is moved, not edited.
+     */
     final protected static function workspaceField(): Select
     {
-        return Select::make('workspace_id')->label('Workspace')->verbatim()->required()->onlyOnCreate()
-            ->options(fn (): array => self::workspacesFor(EntityAbility::Create))
-            ->visible(fn (): bool => count(self::workspacesFor(EntityAbility::Create)) !== 1);
+        $only = function (): ?int {
+            $workspaces = self::workspacesFor(EntityAbility::Create);
+
+            return count($workspaces) === 1 ? array_key_first($workspaces) : null;
+        };
+        $field = Select::make('workspace_id')->label('Workspace')->verbatim()->required()->onlyOnCreate();
+
+        return $field->options(fn (): array => self::workspacesFor(EntityAbility::Create))
+            ->visible(function () use ($field, $only): bool {
+                $id = $only();
+                $field->default($id === null ? null : (string) $id); // The form is made once for everybody, so each time again.
+
+                return $id === null || self::full() !== null;
+            })
+            ->disabled(fn (): bool => $only() !== null) // There is nothing to choose, and newRecord() has it.
+            ->help(fn (): ?string => self::full()['why'] ?? null)
+            ->links(fn (): array => ($plans = self::full()['plans'] ?? null) === null ? [] : [Link::make('See the plans', $plans)]);
+    }
+
+    /**
+     * Whether there is no room in any workspace where they could add one.
+     *
+     * @return array{why: string, plans: string|null}|null why, and for an owner where the plans are sold
+     */
+    private static function full(): ?array
+    {
+        [$user, $entity, $ids] = [self::user(), self::entity(), array_keys(self::workspacesFor(EntityAbility::Create))];
+        if ($entity === null || $ids === []) {
+            return null;
+        }
+
+        return InCustomerPanel::once("full {$entity->key} ".serialize([Access::id($user), $ids]).Scope::key(), function () use ($user, $entity, $ids): ?array {
+            [$mine, $others] = [null, null];
+            foreach (Workspace::query()->whereKey($ids)->pluck('owner_id')->unique() as $owner) {
+                $refusal = (new Allowance($owner))->refusal($entity->key, $user);
+                if ($refusal === null) {
+                    return null;
+                }
+                $owner === Access::id($user) ? $mine = $refusal : $others = $refusal;
+            }
+
+            return ['why' => $mine ?? $others ?? '', 'plans' => $mine === null ? null : OwnPlan::shop()];
+        });
     }
 
     final protected static function workspaceColumn(): Column

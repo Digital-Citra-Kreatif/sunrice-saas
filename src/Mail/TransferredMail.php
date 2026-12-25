@@ -22,7 +22,8 @@ final class TransferredMail extends CustomerMail
 {
     private readonly string $workspace;
 
-    private readonly string $contents;
+    /** How many of what, or the text in a mail that an older version left in the queue. */
+    private readonly mixed $contents;
 
     private readonly string $name;
 
@@ -31,13 +32,13 @@ final class TransferredMail extends CustomerMail
     public function __construct(Workspace $workspace, Model&Authenticatable $owner)
     {
         parent::__construct();
-        [$this->workspace, $this->contents] = [self::workspace($workspace->name), Contents::of($workspace)];
-        [$this->name, $this->owner] = [self::person(Words::called($owner)), Access::id($owner)];
+        [$this->workspace, $this->contents] = [$workspace->name, Contents::count($workspace)];
+        [$this->name, $this->owner] = [Words::called($owner), Access::id($owner)];
     }
 
     public function toMail(Authenticatable $person): MailMessage
     {
-        $words = ['workspace' => $this->workspace, 'contents' => $this->contents, 'name' => $this->name];
+        $words = ['workspace' => self::workspace($this->workspace), 'contents' => Contents::said($this->contents), 'name' => self::person($this->name)];
 
         return Access::id($person) === $this->owner
             ? $this->message(__('You now own :workspace', $words))->line(new HtmlString(__('You now own :workspace, with everything in it: :contents. It counts for your account.', self::coded($words))))

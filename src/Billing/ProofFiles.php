@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Saas\Billing;
 
+use Illuminate\Http\UploadedFile;
 use Sunrice\Saas\Support\PrivateFiles;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -46,8 +47,9 @@ final class ProofFiles extends PrivateFiles
         return self::isDrawn($payment->proof_path);
     }
 
+    /** What the config allows, or PHP when that is less. */
     public static function kilobytes(): int
     {
-        return config()->integer('sunrice-saas.proofs.max_kilobytes');
+        return min(config()->integer('sunrice-saas.proofs.max_kilobytes'), intdiv((int) UploadedFile::getMaxFilesize(), 1024));
     }
 }

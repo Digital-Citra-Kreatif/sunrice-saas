@@ -29,6 +29,7 @@ use Sunrice\Saas\Mail\Postage;
 use Sunrice\Saas\Mail\RemovedMail;
 use Sunrice\Saas\Mail\TransferredMail;
 use Sunrice\Saas\Staff\Words;
+use Throwable;
 
 /**
  * Everything that changes who belongs to a workspace. Each change runs in a
@@ -54,6 +55,14 @@ final class Workspaces
 
     /** How many can be open at once, for one workspace. */
     public const OPEN_INVITATIONS = 50;
+
+    private bool $couldNotMail = false;
+
+    /** @internal whether a mail about what was done here could not be sent. It is done all the same, and the error is in the log. */
+    public function couldNotMail(): bool
+    {
+        return $this->couldNotMail;
+    }
 
     public function create(?Authenticatable $owner, string $name): Workspace
     {
@@ -131,7 +140,7 @@ final class Workspaces
             $invitation = $workspace->members()->forceCreate(['email' => $email, 'token' => hash('sha256', $token), ...$values]);
             $invitation->plainToken = $token;
             if ($canReceive) {
-                Notification::route('mail', $email)->notify(new InvitationMail($invitation, $workspace->name, Words::called($actor instanceof Model ? $actor : null)));
+                $this->mail([Notification::route('mail', $email)], new InvitationMail($invitation, $workspace->name, Words::called($actor instanceof Model ? $actor : null)));
             }
 
             return $invitation;
@@ -190,7 +199,7 @@ final class Workspaces
             $row->delete();
             $workspace->endInvitations();
             if ($row->user !== null) {
-                Notification::send($row->user, new RemovedMail($workspace));
+                $this->mail([$row->user], new RemovedMail($workspace));
             }
         });
     }
@@ -214,7 +223,7 @@ final class Workspaces
             $to = $workspace->members()->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
             $workspace->members()->whereKeyNot($member)->update(['offered_at' => null]);
             $to->forceFill(['offered_at' => now()])->save();
-            self::mail(Words::person($to->user)['email'], $to->user, new OfferMail($to, $workspace));
+            $this->mail([$to->user], new OfferMail($to, $workspace), Words::person($to->user)['email']);
         });
     }
 
@@ -242,7 +251,7 @@ final class Workspaces
             $workspace->handOver(Access::id($user));
             Reconcile::owners([$owner, Access::id($user)]);
             if ($user instanceof Model) {
-                Notification::send($workspace->owner()->getRelated()->newQuery()->findMany([$owner, $user->getKey()]), new TransferredMail($workspace, $user));
+                $this->mail($workspace->owner()->getRelated()->newQuery()->findMany([$owner, $user->getKey()]), new TransferredMail($workspace, $user));
             }
         }, $owner);
     }
@@ -316,10 +325,29 @@ final class Workspaces
         return $name;
     }
 
-    /** After the commit, and not when this mailbox has had enough. What the mail is about stands all the same. */
-    private static function mail(string $email, mixed $to, CustomerMail $mail): void
+    /**
+     * After the commit. What the mail is about stands, also when it can't be
+     * sent, and the one for somebody else goes on.
+     *
+     * @param  iterable<mixed>  $people
+     * @param  string|null  $mailbox  nothing is sent when this one has had enough
+     */
+    private function mail(iterable $people, CustomerMail $mail, ?string $mailbox = null): void
     {
-        DB::afterCommit(fn () => Postage::canReceive($email) && Notification::send($to, $mail));
+        $this->couldNotMail = false;
+        DB::afterCommit(function () use ($people, $mail, $mailbox): void {
+            if ($mailbox !== null && ! Postage::canReceive($mailbox)) {
+                return;
+            }
+            foreach ($people as $person) {
+                try {
+                    Notification::send($person, $mail);
+                } catch (Throwable $error) {
+                    $this->couldNotMail = true;
+                    report($error);
+                }
+            }
+        });
     }
 
     /** Addresses are kept and compared in lowercase. */

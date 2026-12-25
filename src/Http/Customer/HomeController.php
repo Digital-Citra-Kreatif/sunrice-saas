@@ -8,6 +8,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Saas\Customer\OwnInvoices;
+use Sunrice\Saas\Customer\OwnPlan;
 use Sunrice\Saas\Customer\Reach;
 use Sunrice\Saas\Customer\Things;
 use Sunrice\Saas\Entity;
@@ -38,6 +40,9 @@ final class HomeController
             'workspaces' => $workspaces,
             'more' => max(0, Workspace::query()->accessibleTo($user)->count() - self::SHOWN),
             'things' => Things::of($user),
+            // About the person who looks, and no owner of a workspace they are in.
+            'ending' => OwnPlan::ending($user),
+            'invoice' => OwnInvoices::due($user),
             'waiting' => Scope::isWhole() && self::waiting($user),
             'creating' => WorkspacesController::creating($user),
         ]);

@@ -95,7 +95,7 @@ it('has every setting that the config file of the app leaves out', function () {
     (new SaasServiceProvider(app()))->register();
 
     expect(config('sunrice-saas.proofs'))->toBe(['disk' => 'private', 'max_kilobytes' => 5120])
-        ->and(ProofFiles::kilobytes())->toBe(5120)
+        ->and(ProofFiles::kilobytes())->toBeGreaterThan(0)
         ->and(config('sunrice-saas.contact'))->toBe('help@example.com')
         ->and(config('sunrice-saas.currency'))->toBe('IDR')
         ->and(array_values(ServiceProvider::pathsToPublish(SaasServiceProvider::class, 'saas-config')))->toBe([config_path('sunrice-saas.php')]);

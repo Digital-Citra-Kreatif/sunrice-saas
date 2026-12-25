@@ -236,6 +236,35 @@ final readonly class Allowance
     }
 
     /**
+     * Why there is no room for one more, or null when there is.
+     *
+     * @internal
+     *
+     * @param  Authenticatable|null  $asker  who is told: only the owner hears numbers
+     * @param  bool  $written  the one it is about has been written already
+     */
+    public function refusal(string $key, ?Authenticatable $asker, bool $written = false): ?string
+    {
+        $things = Str::lower(self::label($key));
+        if ($this->isClosed($key)) {
+            return __('No new :things can be added at the moment.', ['things' => $things]);
+        }
+
+        $limit = $this->limit($key);
+        $used = $limit === null ? 0 : $this->used($key) - (int) $written;
+
+        /** @var string|null $why */
+        $why = match (true) {
+            $limit === null || $used < $limit => null,
+            $this->owner !== Access::id($asker) => __('This workspace cannot take more :things. Ask its owner.', ['things' => $things]),
+            Scope::isOn() => __('There is no room for more :things.', ['things' => $things]), // They count what is outside it too.
+            default => __('There is no room for more. :things: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit]),
+        };
+
+        return $why;
+    }
+
+    /**
      * Refuses when there is no room for one more.
      *
      * @internal
@@ -245,19 +274,9 @@ final readonly class Allowance
      */
     public function requireRoom(string $key, string $field, ?Authenticatable $asker, bool $written = false): void
     {
-        $things = Str::lower(self::label($key));
-        if ($this->isClosed($key)) {
-            throw LimitReached::withMessages([$field => __('No new :things can be added at the moment.', ['things' => $things])]);
-        }
-
-        $limit = $this->limit($key);
-        $used = $limit === null ? 0 : $this->used($key) - (int) $written;
-        if ($limit !== null && $used >= $limit) {
-            throw LimitReached::withMessages([$field => match (true) {
-                $this->owner !== Access::id($asker) => __('This workspace cannot take more :things. Ask its owner.', ['things' => $things]),
-                Scope::isOn() => __('There is no room for more :things.', ['things' => $things]), // They count what is outside it too.
-                default => __('There is no room for more. :things: :used of :limit.', ['things' => self::label($key), 'used' => $used, 'limit' => $limit]),
-            }]);
+        $why = $this->refusal($key, $asker, $written);
+        if ($why !== null) {
+            throw LimitReached::withMessages([$field => $why]);
         }
     }
 

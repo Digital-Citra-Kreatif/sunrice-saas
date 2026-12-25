@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -21,6 +22,7 @@ use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
 use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Calendar;
+use Sunrice\Saas\CustomerPanelProvider;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
@@ -59,6 +61,41 @@ final class OwnPlan
         return app(PlanSettings::class)->plans && ! Scope::isOn();
     }
 
+    /** Where somebody with a full limit finds a larger plan, or null while there is no such page or nothing on it. */
+    public static function shop(): ?string
+    {
+        $route = 'sunrice.'.CustomerPanelProvider::ID.'.plan.show';
+
+        return self::isOpen() && Route::has($route) && self::products() !== [] ? route($route, absolute: false) : null;
+    }
+
+    /**
+     * The plan of who has it only for a few days more, as the page says it.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function ending(?Authenticatable $user): ?array
+    {
+        $id = Access::id($user);
+        $plan = self::isOpen() ? Subscription::of($id) : null;
+
+        return $plan?->status === SubscriptionStatus::Grace ? self::mine($plan, (new Allowance($id))->graceDays()) : null;
+    }
+
+    /** @return array<string, mixed> */
+    private static function mine(Subscription $plan, int $grace): array
+    {
+        $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
+        $next = $plan->next_product_id === null ? null : Product::query()->find($plan->next_product_id);
+
+        return [
+            'product' => $plan->product_id, 'name' => Product::query()->find($plan->product_id)?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
+            'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(), 'held' => $plan->isHeldByProof(),
+            'then' => $plan->then($grace), 'paidUntil' => $day($plan->nextEnd()), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
+            'next' => $next === null ? null : ['name' => $next->name, 'free' => $next->price($plan->next_interval ?? $plan->interval) === 0],
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function page(?Authenticatable $user): array
     {
@@ -67,19 +104,13 @@ final class OwnPlan
         $plan = Subscription::of($id);
         $runs = $plan !== null && $plan->status !== SubscriptionStatus::Ended;
         $grace = $allowance->graceDays();
-        $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
         $sells = self::sells($id);
         $next = $plan?->next_product_id === null ? null : Product::query()->find($plan->next_product_id);
         $current = $plan === null ? null : Product::query()->find($plan->product_id);
 
         return [
             'version' => Subscription::version($plan),
-            'plan' => ! $runs ? null : [
-                'product' => $plan->product_id, 'name' => $current?->name, 'interval' => $plan->interval->value, 'status' => $plan->status->value,
-                'end' => $day($plan->ends_at), 'graceEnd' => $day($plan->grace_ends_at), 'over' => $plan->isOver(), 'held' => $plan->isHeldByProof(),
-                'then' => $plan->then($grace), 'paidUntil' => $day($plan->nextEnd()), 'cancelled' => $plan->cancelled_at !== null, 'graceDays' => $grace,
-                'next' => $next === null ? null : ['name' => $next->name, 'free' => $next->price($plan->next_interval ?? $plan->interval) === 0],
-            ],
+            'plan' => $runs ? self::mine($plan, $grace) : null,
             // Whether an invoice for the next period comes by itself.
             'renews' => OwnInvoices::canPay(($next ?? $current)?->currency),
             'has' => self::said($allowance->with($runs ? $plan->includes : [])),
@@ -90,7 +121,7 @@ final class OwnPlan
                 'prices' => array_map(fn (Interval $interval): array => ['interval' => $interval->value, 'price' => $product->price($interval), 'shorter' => $plan?->owes($interval) ?? 0, ...self::cost($plan, $product, $interval, $sells)], self::sold($product)),
                 'includes' => self::said($allowance->with($product->includes)),
                 'options' => array_map(fn (array $option): array => ['what' => $option[0], 'interval' => $option[1]->value], self::options($plan, $product, $sells)),
-            ], array_values(Product::query()->where('active', true)->orderBy('sort')->orderBy('id')->get()->filter(fn (Product $product): bool => self::sold($product) !== [])->all())),
+            ], self::products()),
             'may' => ['cancel' => self::mayCancel($plan), 'keep' => self::mayKeep($plan)],
             'labels' => array_combine(Allowance::keys(), array_map(Words::key(...), Allowance::keys())),
             'features' => array_keys(Saas::features()),
@@ -382,6 +413,12 @@ final class OwnPlan
         $may = array_diff_key($may, array_flip(app(AccessSettings::class)->disabledFeatures));
 
         return array_map(Words::included(...), array_keys($may), $may);
+    }
+
+    /** @return list<Product> what is for sale */
+    private static function products(): array
+    {
+        return array_values(Product::query()->where('active', true)->orderBy('sort')->orderBy('id')->get()->filter(fn (Product $product): bool => self::sold($product) !== [])->all());
     }
 
     /** @return list<Interval> with a price. A plan without one is only given by staff, and customers don't see it */
