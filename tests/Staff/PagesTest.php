@@ -134,7 +134,7 @@ describe('deleting a user who owns a workspace', function () {
     });
 
     it('is refused on the Users screen, whatever is chosen for their content', function (string $content) {
-        $heir = user('Ben');
+        $heir = user('Ben')->assignRole('super-admin'); // Only who may open the panel is offered.
         $this->post("/admin/users/{$this->olga->id}/actions/delete", ['content' => $content, 'heir' => $heir->id])->assertSessionHas('error', $this->message);
         ($this->stays)();
         expect($heir->id)->not->toBe($this->olga->id)->and(DB::table('saas_workspaces')->where('owner_id', $this->olga->id)->count())->toBe(2);
