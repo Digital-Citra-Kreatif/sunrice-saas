@@ -123,7 +123,7 @@ it('is so too when somebody is in the customer panel', function (string $mail, s
 
 it('knows of every mail there is', function () {
     $all = array_map(fn ($file): string => 'Sunrice\\Saas\\Mail\\'.$file->getBasename('.php'), File::files(__DIR__.'/../../src/Mail'));
-    $mails = array_values(array_filter($all, fn (string $class): bool => is_subclass_of($class, CustomerMail::class)));
+    $mails = array_values(array_filter($all, fn (string $class): bool => is_subclass_of($class, CustomerMail::class) && ! (new ReflectionClass($class))->isAbstract()));
     expect($mails)->toEqualCanonicalizing([InvitationMail::class, OfferMail::class, RemovedMail::class, TransferredMail::class, InvoiceMail::class, PaymentMail::class, ProofMail::class, MidtransMail::class]);
 });
 

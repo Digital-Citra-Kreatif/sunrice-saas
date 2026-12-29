@@ -16,6 +16,7 @@ use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\SubscriptionStatus;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * That a plan ends and how to keep it, or that staff made an invoice: to
@@ -23,7 +24,7 @@ use Sunrice\Saas\Plans\SubscriptionStatus;
  *
  * @internal
  */
-final class InvoiceMail extends CustomerMail
+final class InvoiceMail extends EventMail
 {
     private readonly int $invoice;
 
@@ -32,7 +33,13 @@ final class InvoiceMail extends CustomerMail
     /** @param  bool  $isMade  staff made it, so it is no answer to what the customer did, or to an end */
     public function __construct(Invoice $invoice, private readonly bool $isMade = false)
     {
-        parent::__construct();
+        $event = $isMade ? 'invoice.issued' : match ($invoice->reminded) {
+            Renewals::ISSUED => 'plan.renewal',
+            Renewals::ENDS => 'plan.ending',
+            Renewals::GRACE => 'plan.grace',
+            default => 'plan.last_day',
+        };
+        parent::__construct($event, (string) $invoice->id);
         [$this->invoice, $this->about] = [$invoice->id, $invoice->reminded];
     }
 
@@ -44,6 +51,11 @@ final class InvoiceMail extends CustomerMail
 
         return $invoice->status === InvoiceStatus::Open && ($this->isMade || $invoice->reminded === $this->about) && Payment::query()->waiting($invoice->user_id)->doesntExist()
             && ($this->isMade || ($plan !== null && $plan->status !== SubscriptionStatus::Ended && $plan->cancelled_at === null && $plan->next_invoice_id === null));
+    }
+
+    public function allows(object $person): bool
+    {
+        return $this->user !== null && ! Scope::isOn() && Invoice::query()->whereKey($this->invoice)->where('user_id', $this->user)->exists();
     }
 
     public function toMail(): MailMessage

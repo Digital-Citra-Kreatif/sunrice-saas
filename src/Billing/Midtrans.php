@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Mail\MidtransMail;
 use Sunrice\Saas\Readiness;
 use Throwable;
@@ -464,7 +465,7 @@ final class Midtrans
         $to = Saas::multiTenant() ? $settings->proofEmail : $settings->sellerEmail;
         // Two answers at once are one mail.
         if ($to !== '' && ($about !== 'waits' || Cache::add("saas-midtrans-told:{$payment->id}:".(int) self::came($payment), true, 3600))) {
-            rescue(fn () => Notification::route('mail', $to)->notify(new MidtransMail($payment, $about)));
+            rescue(fn () => Emails::queue(Notification::route('mail', $to), new MidtransMail($payment, $about)));
         }
     }
 

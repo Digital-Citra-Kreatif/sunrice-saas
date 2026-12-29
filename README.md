@@ -229,6 +229,26 @@ Customers register at `/account/register`, verify their address, and have their 
 - Run `php artisan sunrice:assets` after every install and update.
 - The settings of `config/sunrice-saas.php` have defaults. To change one, run `php artisan vendor:publish --tag=saas-config`, or write that file with only what you change.
 
+### Email notifications
+
+Updating adds `sunrice/notifications` 0.1 (PHP 8.4 with DOM). Keep the app key and URL. Run `php artisan migrate` for `sn_rules`, `sn_deliveries` and permissions, then `php artisan sunrice:assets` for the shared editor. Rebuild cached routes and config and run `php artisan queue:restart` before resuming traffic. Keep package discovery on. Before both tables exist, producers use the old encrypted queue. Already queued Laravel notifications finish as before. Do not replay old messages into the registry.
+
+In multi-tenant mode `Saas::staff($panel)` adds **Settings → Email notifications** once. If the app adds `NotificationsPlugin` itself, do that first. Keep the plugin off the customer panel. Give trusted staff `notifications.manage` to edit the rules. Add `notifications.test` for a sample to themselves, `notifications.history` for history and both history and `notifications.retry` to retry a pending or failed delivery. An uncertain delivery may have reached the recipient. Check with the mail provider before taking action.
+
+Each event below starts with `saas.` and has an enabled system rule. Edit that rule to change or disable its mail. The first matching enabled rule wins for the same occurrence and address. The preview uses only a sample panel name (`{brand}`). The default subject keeps the original invoice or workspace reference. An edited subject replaces it. The real email adds the protected details and links after the editable introduction. Even `notifications.route` cannot add addresses or roles.
+
+| Events after `saas.` | Who receives them |
+|---|---|
+| `invoice.issued` | Customer when staff issue an invoice |
+| `plan.renewal`, `plan.ending`, `plan.grace`, `plan.last_day` | Plan owner at the existing renewal and reminder stages |
+| `plan.activated`, `payment.received` | Payer, one receipt with activation or with the upcoming period for early payment |
+| `payment.rejected`, `payment.refunded` | Payer on rejection or each refund |
+| `payment.proof` | Review address configured under Billing |
+| `midtrans.waits`, `midtrans.back`, `midtrans.new` | Review address, or seller in single tenant, for review, reversals and unrecognized status |
+| `workspace.invited`, `workspace.removed`, `workspace.offered`, `workspace.transferred` | Invitee, removed member, proposed owner, or both parties to a completed transfer |
+
+Definitions load for web requests, commands and workers. Rules belong to the staff installation. An app hosting several installations must bind the Notifications `Context` to its tenant and restore it in workers. Keep workspace authorization in SaaS. The `CustomerMail` extension API stays on Laravel's original mail channel.
+
 ### Removing it
 
 1. With customers, turn multi-tenant off first, as in step 4, with `saas:off` before and after.

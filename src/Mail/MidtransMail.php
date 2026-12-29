@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\HtmlString;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
@@ -21,14 +22,16 @@ use Sunrice\Saas\Facades\Saas;
  *
  * @internal
  */
-final class MidtransMail extends CustomerMail
+final class MidtransMail extends EventMail
 {
     private readonly int $payment;
 
     /** @param  'waits'|'back'|'new'  $about  that it waits, that money which came is gone again or a part of it, or that Midtrans says something about it that we don't know */
     public function __construct(Payment $payment, private readonly string $about = 'waits')
     {
-        parent::__construct();
+        $gateway = $payment->details['midtrans'] ?? [];
+        $change = $about === 'waits' ? (int) Midtrans::came($payment) : hash('sha256', serialize([$gateway['status'] ?? null, $gateway['refunded'] ?? null, $gateway['heard'] ?? null]));
+        parent::__construct("midtrans.{$about}", "{$payment->id}:{$change}");
         $this->payment = $payment->id;
     }
 
@@ -47,6 +50,13 @@ final class MidtransMail extends CustomerMail
             'back' => $payment->status !== PaymentStatus::Refunded && ($payment->status !== PaymentStatus::Paid || Midtrans::isUnrecorded($payment)),
             'new' => true,
         };
+    }
+
+    public function allows(object $person): bool
+    {
+        $settings = app(BillingSettings::class);
+
+        return strtolower(Saas::multiTenant() ? $settings->proofEmail : $settings->sellerEmail) === $this->address;
     }
 
     public function toMail(): MailMessage

@@ -6,9 +6,9 @@ namespace Sunrice\Saas\Billing;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Plans\Subscriptions;
@@ -76,7 +76,7 @@ final class SettlePayment
             // Neither can undo what was paid.
             DB::afterCommit(function () use ($person, $invoice, $paid): void {
                 rescue(fn () => event(new InvoicePaid($invoice->user_id, $invoice->number, $invoice->product['name'], $invoice->total, $invoice->currency)));
-                rescue(fn () => Notification::send($person, new PaymentMail($paid)));
+                rescue(fn () => Emails::queue($person, new PaymentMail($paid)));
             });
         });
 
@@ -112,7 +112,7 @@ final class SettlePayment
             $payments->each->save();
             $with($second);
             $second->forceFill(['status' => PaymentStatus::Paid, 'paid_at' => now()])->save();
-            DB::afterCommit(fn () => rescue(fn () => Notification::send((new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->findOrFail($invoice->user_id), new PaymentMail($second))));
+            DB::afterCommit(fn () => rescue(fn () => Emails::queue((new (app(Panel::class)->getUserModel()))->newQueryWithoutScopes()->findOrFail($invoice->user_id), new PaymentMail($second))));
 
             return true;
         }, 3);

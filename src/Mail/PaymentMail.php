@@ -10,13 +10,14 @@ use Sunrice\Saas\Billing\Paper;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 use Sunrice\Saas\Billing\Transfers;
+use Sunrice\Saas\Workspaces\Scope;
 
 /**
  * What came of a payment, to whoever has to pay it and nobody else.
  *
  * @internal
  */
-final class PaymentMail extends CustomerMail
+final class PaymentMail extends EventMail
 {
     private readonly int $payment;
 
@@ -25,7 +26,13 @@ final class PaymentMail extends CustomerMail
     /** @param  int  $refunded  when it is about money that went back: how much */
     public function __construct(Payment $payment, private readonly int $refunded = 0)
     {
-        parent::__construct();
+        $event = match (true) {
+            $refunded > 0 => 'payment.refunded',
+            $payment->status !== PaymentStatus::Paid => 'payment.rejected',
+            $payment->invoice->period_end === null => 'payment.received',
+            default => 'plan.activated',
+        };
+        parent::__construct($event, $refunded > 0 ? "{$payment->id}:{$payment->refunded_amount}" : (string) $payment->id);
         [$this->payment, $this->status] = [$payment->id, $payment->status];
     }
 
@@ -33,6 +40,11 @@ final class PaymentMail extends CustomerMail
     protected function isTrue(object $person): bool
     {
         return $this->refunded > 0 || Payment::query()->whereKey($this->payment)->where('status', $this->status)->exists();
+    }
+
+    public function allows(object $person): bool
+    {
+        return $this->user !== null && ! Scope::isOn() && Payment::query()->find($this->payment)?->invoice->user_id === $this->user;
     }
 
     public function toMail(): MailMessage

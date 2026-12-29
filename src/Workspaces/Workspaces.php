@@ -21,7 +21,8 @@ use Sunrice\Saas\Limits\AccessSettings;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\LimitReached;
 use Sunrice\Saas\Limits\Reconcile;
-use Sunrice\Saas\Mail\CustomerMail;
+use Sunrice\Saas\Mail\Emails;
+use Sunrice\Saas\Mail\EventMail;
 use Sunrice\Saas\Mail\InvitationMail;
 use Sunrice\Saas\Mail\OfferMail;
 use Sunrice\Saas\Mail\Postage;
@@ -199,7 +200,7 @@ final class Workspaces
             $row->delete();
             $workspace->endInvitations();
             if ($row->user !== null) {
-                $this->mail([$row->user], new RemovedMail($workspace));
+                $this->mail([$row->user], new RemovedMail($workspace, $row->id, $row->user_id));
             }
         });
     }
@@ -218,12 +219,14 @@ final class Workspaces
      */
     public function offer(?Authenticatable $owner, Workspace $workspace, int $member): void
     {
-        $this->change($owner, $workspace, Ability::Transfer, function (Workspace $workspace) use ($member): void {
+        // An explicit resend can be in the same second. A transaction retry is the same offer.
+        $occurrence = (string) Str::uuid();
+        $this->change($owner, $workspace, Ability::Transfer, function (Workspace $workspace) use ($member, $occurrence): void {
             $this->requireOpen(app(AccessSettings::class)->transfer);
             $to = $workspace->members()->whereNotNull('user_id')->lockForUpdate()->findOrFail($member);
             $workspace->members()->whereKeyNot($member)->update(['offered_at' => null]);
             $to->forceFill(['offered_at' => now()])->save();
-            $this->mail([$to->user], new OfferMail($to, $workspace), Words::person($to->user)['email']);
+            $this->mail([$to->user], new OfferMail($to, $workspace, $occurrence), Words::person($to->user)['email']);
         });
     }
 
@@ -242,7 +245,7 @@ final class Workspaces
         $owner = Workspace::query()->whereKey($workspace->id)->value('owner_id');
 
         $this->change($user, $workspace, Ability::View, function (Workspace $workspace) use ($user, $owner): void {
-            $offered = $workspace->members()->offered()->where('user_id', Access::id($user))->lockForUpdate()->exists();
+            $offered = $workspace->members()->offered()->where('user_id', Access::id($user))->lockForUpdate()->first();
             if (! $offered || $workspace->owner_id !== $owner || ! Scope::isWhole()) {
                 throw (new ModelNotFoundException)->setModel(Member::class);
             }
@@ -251,7 +254,7 @@ final class Workspaces
             $workspace->handOver(Access::id($user));
             Reconcile::owners([$owner, Access::id($user)]);
             if ($user instanceof Model) {
-                $this->mail($workspace->owner()->getRelated()->newQuery()->findMany([$owner, $user->getKey()]), new TransferredMail($workspace, $user));
+                $this->mail($workspace->owner()->getRelated()->newQuery()->findMany([$owner, $user->getKey()]), new TransferredMail($workspace, $user, $offered->id, $owner));
             }
         }, $owner);
     }
@@ -332,7 +335,7 @@ final class Workspaces
      * @param  iterable<mixed>  $people
      * @param  string|null  $mailbox  nothing is sent when this one has had enough
      */
-    private function mail(iterable $people, CustomerMail $mail, ?string $mailbox = null): void
+    private function mail(iterable $people, EventMail $mail, ?string $mailbox = null): void
     {
         $this->couldNotMail = false;
         DB::afterCommit(function () use ($people, $mail, $mailbox): void {
@@ -341,7 +344,7 @@ final class Workspaces
             }
             foreach ($people as $person) {
                 try {
-                    Notification::send($person, $mail);
+                    Emails::queue($person, $mail);
                 } catch (Throwable $error) {
                     $this->couldNotMail = true;
                     report($error);

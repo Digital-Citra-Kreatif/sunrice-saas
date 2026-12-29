@@ -8,10 +8,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Calendar;
 use Sunrice\Saas\Customer\OwnInvoices;
+use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
@@ -108,7 +108,7 @@ final class Renewals
                 $invoice->forceFill(['reminded' => self::stage($plan)])->save();
             }
             // Noted before it is sent: rather none than two.
-            $invoice === null || DB::afterCommit(fn () => rescue(fn () => Notification::send($person, new InvoiceMail($invoice))));
+            $invoice === null || DB::afterCommit(fn () => rescue(fn () => Emails::queue($person, new InvoiceMail($invoice))));
         }, 3);
     }
 

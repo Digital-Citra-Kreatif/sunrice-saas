@@ -11,6 +11,8 @@ use Illuminate\Support\HtmlString;
 use Sunrice\Saas\Customer\Contents;
 use Sunrice\Saas\Staff\Words;
 use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /**
@@ -18,8 +20,10 @@ use Sunrice\Saas\Workspaces\Workspace;
  *
  * @internal
  */
-final class TransferredMail extends CustomerMail
+final class TransferredMail extends EventMail
 {
+    private readonly int $workspaceId;
+
     private readonly string $workspace;
 
     /** How many of what, or the text in a mail that an older version left in the queue. */
@@ -29,11 +33,20 @@ final class TransferredMail extends CustomerMail
 
     private readonly mixed $owner;
 
-    public function __construct(Workspace $workspace, Model&Authenticatable $owner)
+    public function __construct(Workspace $workspace, Model&Authenticatable $owner, int $member = 0, private readonly mixed $previous = null)
     {
-        parent::__construct();
+        parent::__construct('workspace.transferred', "{$workspace->id}:{$member}");
+        $this->workspaceId = $workspace->id;
         [$this->workspace, $this->contents] = [$workspace->name, Contents::count($workspace)];
         [$this->name, $this->owner] = [Words::called($owner), Access::id($owner)];
+    }
+
+    public function allows(object $person): bool
+    {
+        $workspace = Workspace::query()->find($this->workspaceId);
+
+        return Scope::isWhole() && in_array($this->user, [$this->previous, $this->owner], true) && $workspace?->owner_id === $this->owner && $person instanceof Authenticatable
+            && Access::role($person, $workspace) === ($this->user === $this->owner ? Role::Owner : Role::Admin);
     }
 
     public function toMail(Authenticatable $person): MailMessage

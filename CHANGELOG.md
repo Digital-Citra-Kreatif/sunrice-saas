@@ -4,8 +4,9 @@
 
 - Retrying a plan order reopens its unpaid invoice. A stale Plan page cannot replace a newer order.
 - Staff with `saas.invoices.paid` can verify a transfer directly on the invoice. Payment and plan changes use the same settlement step as Midtrans.
+- Built-in billing and workspace mail uses Sunrice Notifications. Staff can edit the introduction and see delivery history under Settings → Email notifications. Recipient selection, transaction details and action links stay in code.
 
-Run `php artisan migrate` to sync permissions and `php artisan sunrice:assets` to update both panels. No schema changes.
+Run `php artisan migrate` to add the shared `sn_rules` and `sn_deliveries` tables and sync permissions. Run `php artisan sunrice:assets`, rebuild any route and config caches and restart workers. Existing queued notifications finish through their original channel.
 
 ## 0.4.7 (2026-12-25)
 

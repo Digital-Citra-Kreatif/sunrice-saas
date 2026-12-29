@@ -8,18 +8,19 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\HtmlString;
 use Sunrice\Saas\Workspaces\Access;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /** @internal */
-final class RemovedMail extends CustomerMail
+final class RemovedMail extends EventMail
 {
     private readonly int $workspaceId;
 
     private readonly string $workspace;
 
-    public function __construct(Workspace $workspace)
+    public function __construct(Workspace $workspace, int $member = 0, private readonly ?int $removed = null)
     {
-        parent::__construct();
+        parent::__construct('workspace.removed', "{$workspace->id}:{$member}");
         [$this->workspaceId, $this->workspace] = [$workspace->id, $workspace->name];
     }
 
@@ -27,6 +28,11 @@ final class RemovedMail extends CustomerMail
     protected function isTrue(object $person): bool
     {
         return $person instanceof Authenticatable && Access::role($person, Workspace::query()->find($this->workspaceId)) === null;
+    }
+
+    public function allows(object $person): bool
+    {
+        return $this->user === $this->removed && Scope::holds($this->workspaceId) && Scope::isWhole();
     }
 
     public function toMail(): MailMessage
