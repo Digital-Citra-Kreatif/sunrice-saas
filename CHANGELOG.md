@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.8 (2026-12-29)
 
 - Retrying a plan order reopens its unpaid invoice. To replace an open invoice, custom checkout forms must send its number in `replace`. A stale Plan page cannot replace a newer order.
 - Staff with `saas.invoices.paid` can verify a transfer directly on the invoice. Payment and plan changes use the same settlement step as Midtrans.
