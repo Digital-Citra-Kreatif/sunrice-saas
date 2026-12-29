@@ -215,7 +215,7 @@ final class OwnPlan
             && ($input['replace'] ?? null) !== $open->number) {
             return $open;
         }
-        if (array_key_exists('replace', $input) && $input['replace'] !== $open?->number) {
+        if (($input['replace'] ?? null) !== $open?->number) {
             self::refuse();
         }
         $invoice = Invoices::issue($id, $product->id, $interval, $customer);

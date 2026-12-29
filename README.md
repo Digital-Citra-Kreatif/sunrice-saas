@@ -231,7 +231,7 @@ Customers register at `/account/register`, verify their address, and have their 
 
 ### Email notifications
 
-Updating adds `sunrice/notifications` 0.1 (PHP 8.4 with DOM). Keep the app key and URL. Run `php artisan migrate` for `sn_rules`, `sn_deliveries` and permissions, then `php artisan sunrice:assets` for the shared editor. Rebuild cached routes and config and run `php artisan queue:restart` before resuming traffic. Keep package discovery on. Before both tables exist, producers use the old encrypted queue. Already queued Laravel notifications finish as before. Do not replay old messages into the registry.
+Updating adds `sunrice/notifications` 0.1 (PHP 8.4 with DOM). Keep the app key and URL. Run `php artisan migrate` for `sn_rules`, `sn_deliveries` and permissions, then `php artisan sunrice:assets` for the shared editor. Rebuild cached routes and config and run `php artisan queue:restart` before resuming traffic. Keep package discovery on. Until both tables exist, new messages use the encrypted Laravel queue and recheck the original mailbox and access before delivery. Already queued Laravel notifications finish as before. Do not replay old messages into the registry.
 
 In multi-tenant mode `Saas::staff($panel)` adds **Settings → Email notifications** once. If the app adds `NotificationsPlugin` itself, do that first. Keep the plugin off the customer panel. Give trusted staff `notifications.manage` to edit the rules. Add `notifications.test` for a sample to themselves, `notifications.history` for history and both history and `notifications.retry` to retry a pending or failed delivery. An uncertain delivery may have reached the recipient. Check with the mail provider before taking action.
 
@@ -330,7 +330,7 @@ A `CustomerResource` narrows its query to what the person may see and checks the
 
 Link to `route('sunrice.customer.plan.show')` when the customer panel offers plans. A purchase is for the signed-in account. Only show this link for a workspace's plan to its owner.
 
-For a custom panel, post to `route('sunrice.customer.plan.change', ['what' => 'buy'])` with the Plan page's `version`, integer `product`, `interval` (`month` or `year`), optional `name`, `address` and `taxNumber`, and `replace` (the open invoice number shown at confirmation, otherwise null). Use the same values on retry. The response redirects to the invoice. A retry reuses the matching open purchase. Older clients can omit `replace`, losing the stale replacement check. Prices, tax, credit and the buyer come from the server.
+For a custom panel, post to `route('sunrice.customer.plan.change', ['what' => 'buy'])` with the Plan page's `version`, integer `product`, `interval` (`month` or `year`), optional `name`, `address` and `taxNumber`, and `replace` (the open invoice number shown at confirmation, otherwise null). Use the same values on retry. The response redirects to the invoice. A retry reuses the matching open purchase. Omitting `replace` cannot replace an open invoice. Prices, tax, credit and the buyer come from the server.
 
 The staff invoice page posts to `saas/invoices/{invoice}/paid` under the staff panel with integer `amount`, `currency` and `reason`. Both payment paths emit `Sunrice\Saas\Billing\InvoicePaid` after commit. Read the owner's current access through `Saas::for($owner)`. An early renewal pays for the next period and keeps today's limits.
 

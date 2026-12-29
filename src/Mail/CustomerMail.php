@@ -90,7 +90,10 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
 
     final public function shouldSend(object $person): bool
     {
-        return (Saas::multiTenant() || $this->isForSeller()) && $this->isTrue($person);
+        // Jobs queued before the registry was installed have no pinned address.
+        return (Saas::multiTenant() || $this->isForSeller())
+            && (! $this instanceof EventMail || ! isset($this->address) || Emails::matches($person, $this))
+            && $this->isTrue($person);
     }
 
     /** Whether it is about money, for the one who sells: that is sent in single tenant too. */

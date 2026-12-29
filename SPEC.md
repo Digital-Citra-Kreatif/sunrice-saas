@@ -617,7 +617,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 
 | Case | Rule |
 |---|---|
-| **Order retries** | Under the buyer's lock, a repeated purchase of the same product, interval and invoice details returns the open purchase invoice. The Plan page sends the number it intends to replace, or null if none. A stale request cannot replace a different invoice. A renewal is never reused as a new purchase. |
+| **Order retries** | Under the buyer's lock, a repeated purchase of the same product, interval and invoice details returns the open purchase invoice. The Plan page sends the number it intends to replace, or null if none. A missing or stale number cannot replace a different invoice. A renewal is never reused as a new purchase. |
 | **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
 | **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price, for what they chose if they did. For everyone whose plan has an end and whose next period costs something: also a trial, and a plan that staff gave. To pay by `ends_at`, or later when there are fewer days than they get to pay. Whoever is in grace without an invoice gets one then |
 | **Something changes while a renewal is open** | Cancelling, choosing something else, buying, and staff who give a plan, end it or move its end void it. If there is still something to renew, the next run issues the right one. Not while a proof waits: then it stands |

@@ -20,6 +20,7 @@ use Sunrice\Notifications\Registry;
 use Sunrice\Notifications\RichText;
 use Sunrice\Notifications\Store;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Workspaces\Access;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -102,33 +103,51 @@ final class Emails
 
     public static function queue(mixed $person, EventMail $mail): void
     {
+        if (! is_object($person)) {
+            return;
+        }
+        $mail = clone $mail;
         if (! Schema::hasTable('sn_deliveries') || ! Schema::hasTable('sn_rules')) {
-            Notification::send($person, $mail);
+            if (self::pin($person, $mail)) {
+                Notification::send($person, $mail);
+            }
 
             return;
         }
-        if (is_object($person)) {
-            $mail = clone $mail;
-            $mail->via($person);
-            Notification::sendNow($person, $mail, [self::class]);
-        }
+        $mail->via($person);
+        Notification::sendNow($person, $mail, [self::class]);
     }
 
     public function send(object $person, EventMail $mail): void
     {
+        if (self::pin($person, $mail)) {
+            app(Engine::class)->dispatch('saas.'.$mail->event, $mail);
+        }
+    }
+
+    private static function pin(object $person, EventMail $mail): bool
+    {
         $address = self::address($person, $mail);
         if ($address === null) {
-            return;
+            return false;
         }
         $mail->address = $address;
         if (! $person instanceof AnonymousNotifiable) {
             if (! $person instanceof Model || ! is_int($person->getKey())) {
-                return;
+                return false;
             }
 
             $mail->user = $person->getKey();
         }
-        app(Engine::class)->dispatch('saas.'.$mail->event, $mail);
+
+        return true;
+    }
+
+    public static function matches(object $person, EventMail $mail): bool
+    {
+        return ($mail->user === null ? $person instanceof AnonymousNotifiable
+            : $person instanceof Authenticatable && Access::id($person) === $mail->user && Saas::isCustomer($person))
+            && $mail->address === self::address($person, $mail) && $mail->allows($person);
     }
 
     private static function address(object $person, EventMail $mail): ?string
@@ -148,8 +167,7 @@ final class Emails
         $mail = $payload['mail'];
         $person = $mail->user === null ? (new AnonymousNotifiable)->route('mail', $address)
             : app(Panel::class)->getUserModel()::query()->find($mail->user);
-        if ($address !== $mail->address || $person === null || ($mail->user !== null && (! $person instanceof Authenticatable || ! Saas::isCustomer($person)))
-            || $address !== self::address($person, $mail) || ! $mail->allows($person) || ! $mail->shouldSend($person)) {
+        if ($address !== $mail->address || $person === null || ! $mail->shouldSend($person)) {
             return null;
         }
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Retrying a plan order reopens its unpaid invoice. A stale Plan page cannot replace a newer order.
+- Retrying a plan order reopens its unpaid invoice. To replace an open invoice, custom checkout forms must send its number in `replace`. A stale Plan page cannot replace a newer order.
 - Staff with `saas.invoices.paid` can verify a transfer directly on the invoice. Payment and plan changes use the same settlement step as Midtrans.
 - Built-in billing and workspace mail uses Sunrice Notifications. Staff can edit the introduction and see delivery history under Settings → Email notifications. Recipient selection, transaction details and action links stay in code.
 

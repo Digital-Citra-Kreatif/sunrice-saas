@@ -44,7 +44,7 @@ abstract class ConcurrencyTestCase extends MultiTenantTestCase
             DB::table('sn_deliveries')->delete();
             DB::table('saas_sequences')->delete();
             DB::table('saas_products')->delete();
-            User::query()->whereKey($people)->delete();
+            User::destroy($people);
         }
         parent::tearDown();
     }

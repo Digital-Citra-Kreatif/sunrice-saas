@@ -119,7 +119,7 @@ it('checks the current payer address and staff mailbox again on delivery', funct
     billing(['proofEmail' => 'proof@example.com']);
     payment(user('Ari'), proof: UploadedFile::fake()->createWithContent('file.pdf', "%PDF-1.4\nhello"));
     SettlePayment::run(payment($ana = user('Ana'))->id);
-    $ana->forceFill(['email' => 'other@example.com'])->save();
+    $ana->forceFill(['email' => 'other@example.com', 'email_verified_at' => now()->addMinute()])->save();
     billing(['proofEmail' => 'different@example.com']);
     Queue::pushed(Deliver::class)->each(fn ($job) => $job->handle(app(Context::class)));
     expect($this->deliveries->pluck('status')->all())->toBe(['skipped', 'skipped']);
@@ -189,6 +189,19 @@ it('sends a removal only to the former member and skips it after readmission', f
     Queue::pushed(Deliver::class)->sole()->handle(app(Context::class));
     Mail::assertSentCount(1);
     Mail::assertSent(Letter::class, fn (Letter $mail) => $mail->hasTo('ben@example.com'));
+});
+
+it('rechecks the payer and mailbox on the encrypted fallback before migration', function () {
+    Queue::fake();
+    $payment = payment($ana = user('Ana'));
+    Schema::partialMock()->shouldReceive('hasTable')->with('sn_deliveries')->andReturnFalse();
+    Emails::queue($ana, new PaymentMail($payment));
+    $mail = unserialize(serialize(Queue::pushed(SendQueuedNotifications::class)->sole()))->notification;
+    expect($mail->shouldSend($ana))->toBeTrue();
+    $ana->forceFill(['email' => 'other@example.com', 'email_verified_at' => now()->addMinute()])->save();
+    expect($mail->shouldSend($ana->fresh()))->toBeFalse();
+    $ana->forceFill(['email' => 'ana@example.com', 'email_verified_at' => null])->save();
+    expect($mail->shouldSend($ana->fresh()))->toBeFalse();
 });
 
 it('keeps the original encrypted mail job until the shared tables exist', function () {

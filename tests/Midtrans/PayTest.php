@@ -278,7 +278,7 @@ it('sells nothing in another currency when it is the only way to pay', function 
     $dollars = product([], ['name' => 'Abroad', 'monthly_price' => 10, 'currency' => 'USD']);
     $rupiah = product([], ['name' => 'Here', 'monthly_price' => 10]);
     $offers = fn (Product $product): bool => in_array(['what' => 'buy', 'interval' => 'month'], collect($this->get('/app/plan')->assertOk()->original->getData()['page']['props']['products'])->firstWhere('id', $product->id)['options'], true);
-    $buy = fn (Product $product) => $this->actingAs($this->olga, 'account')->post('/app/plan/buy', ['version' => Subscription::version(null), 'product' => $product->id, 'interval' => 'month']);
+    $buy = fn (Product $product) => $this->actingAs($this->olga, 'account')->post('/app/plan/buy', ['replace' => $this->invoice->number, 'version' => Subscription::version(null), 'product' => $product->id, 'interval' => 'month']);
     expect([$offers($dollars), $offers($rupiah)])->toBe([true, true]);
 
     billing(['midtrans' => true, 'bankTransfer' => false]);

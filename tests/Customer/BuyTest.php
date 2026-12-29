@@ -57,7 +57,7 @@ beforeEach(function () {
         });
         $count = Invoice::query()->count();
         DB::beginTransaction();
-        $sent = ($this->buy)()->getSession()->get('errors') === null;
+        $sent = ($this->buy)(['replace' => Invoice::query()->where('status', InvoiceStatus::Open)->value('number')])->getSession()->get('errors') === null;
         expect(Invoice::query()->count())->toBe($count + (int) $sent);
         DB::rollBack();
         expect(in_array(['what' => 'buy', 'interval' => 'month'], $options, true))->toBe($sent);
@@ -193,9 +193,15 @@ it('lets staff who use the panel as somebody else only look', function () {
     expect(Invoice::query()->count())->toBe(1)->and(Payment::query()->sole()->status)->toBe(PaymentStatus::Pending);
 });
 
+it('requires the number of the invoice being replaced even when a request omits it', function () {
+    ($this->buy)()->assertSessionHasNoErrors();
+    ($this->buy)(['interval' => 'year'])->assertSessionHasErrors('to');
+    expect(Invoice::query()->sole()->status)->toBe(InvoiceStatus::Open);
+});
+
 it('replaces the invoice they had not paid, ten times an hour', function () {
     foreach (range(1, 10) as $i) {
-        ($this->buy)(['interval' => $i % 2 === 0 ? 'month' : 'year'])->assertSessionHasNoErrors();
+        ($this->buy)(['replace' => Invoice::query()->where('status', InvoiceStatus::Open)->value('number'), 'interval' => $i % 2 === 0 ? 'month' : 'year'])->assertSessionHasNoErrors();
     }
     ($this->buy)()->assertSessionHasErrors(['to' => 'You made many changes just now. Try again in an hour.']);
     expect(Invoice::query()->count())->toBe(10)->and(Invoice::query()->where('status', InvoiceStatus::Open)->sole()->number)->toBe('INV/2027/0010')
