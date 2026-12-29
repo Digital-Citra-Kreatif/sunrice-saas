@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Panel;
 use Sunrice\Notifications\Context;
+use Sunrice\Notifications\Definition;
 use Sunrice\Notifications\Deliver;
 use Sunrice\Notifications\Letter;
 use Sunrice\Notifications\NotificationsPlugin;
@@ -86,6 +87,26 @@ it('lets staff edit only the introduction, preview with samples and test at thei
     SettlePayment::run($payment->id);
     Mail::assertSent(Letter::class, fn (Letter $mail) => $mail->hasTo('ana@example.com') && $mail->subject === 'Welcome' && str_contains($mail->render(), 'Welcome to') && str_contains(html_entity_decode($mail->render()), $payment->invoice->number));
     Mail::assertSentCount(2);
+});
+
+it('names each mail and who gets it in the language of the panel, and says which of several rules wins', function () {
+    $this->store->save(null, ['name' => 'Our own name'] + $this->store->rules()[$this->key]);
+    $said = function (string $locale): array {
+        app()->setLocale($locale);
+
+        return array_map(fn (Definition $event): array => $event->editor(), array_filter(app(Registry::class)->all(), fn (string $key): bool => str_starts_with($key, 'saas.'), ARRAY_FILTER_USE_KEY));
+    };
+    $english = $said('en');
+    $indonesian = $said('id');
+    expect($english['saas.plan.activated']['label'])->toBe('Payment received and plan active')
+        ->and($english['saas.plan.activated']['labels'])->toBe(['fields' => ['brand' => 'Panel name'], 'recipients' => ['email' => 'Customer'], 'attachments' => []])
+        ->and($english['saas.payment.proof']['labels']['recipients'])->toBe(['email' => 'Payment reviewer'])
+        ->and($english['saas.workspace.invited']['labels']['recipients'])->toBe(['email' => 'Invited person'])
+        ->and($english['saas.plan.activated']['overlap'])->toContain('Only the first in the list that matches is sent.')
+        ->and($indonesian['saas.plan.activated']['label'])->toBe('Pembayaran diterima, paket aktif')
+        ->and($indonesian['saas.plan.activated']['labels'])->toBe(['fields' => ['brand' => 'Nama panel'], 'recipients' => ['email' => 'Pelanggan'], 'attachments' => []])
+        ->and($indonesian['saas.plan.activated']['overlap'])->toContain('Hanya satu yang dikirim')
+        ->and(array_column($this->store->rules(), 'name'))->toContain('Our own name', 'Pembayaran diterima, paket aktif');
 });
 
 it('honours disabled rules and isolates deliveries by host context', function () {
