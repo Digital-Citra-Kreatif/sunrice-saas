@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 use Sunrice\Admin\Panel;
+use Sunrice\Notifications\NotificationsPlugin;
 use Sunrice\Saas\Limits\Allowance;
 use Sunrice\Saas\Limits\Amount;
 use Sunrice\Saas\Workspaces\Access;
@@ -51,7 +52,15 @@ final class Saas
      */
     public function staff(Panel $panel): Panel
     {
-        return $this->multiTenant() ? $panel->plugin(SaasPlugin::make()) : $panel;
+        if (! $this->multiTenant()) {
+            return $panel;
+        }
+
+        if (! $panel->hasPlugin('notifications')) {
+            $panel->plugin(NotificationsPlugin::make());
+        }
+
+        return $panel->plugin(SaasPlugin::make());
     }
 
     /**

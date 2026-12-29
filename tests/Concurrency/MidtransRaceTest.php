@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
@@ -19,6 +20,7 @@ use Sunrice\Saas\Billing\Transfers;
 use Sunrice\Saas\Plans\Interval;
 use Sunrice\Saas\Plans\PlanSettings;
 use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Staff\StaffChanges;
 use Sunrice\Saas\Tests\Midtrans\FakeMidtrans;
 
 /* What Midtrans says comes at any moment, more than once, and while something else happens. */
@@ -46,9 +48,26 @@ beforeEach(function () {
 
 afterEach(function () {
     if (isset($this->olga)) {
-        DB::table('sunrice_activity')->where('subject_type', 'customer')->delete();
+        DB::table('sunrice_activity')->whereIn('subject_type', ['customer', 'payment'])->delete();
         File::deleteDirectory($this->cache);
     }
+});
+
+it('settles once when staff mark paid while a proof and verified gateway payment arrive', function () {
+    $payment = ($this->pay)('settlement');
+    $staff = staff('Rina', 'saas.invoices.paid');
+    $staff->forceFill(['email' => 'rina@race.example.com'])->save();
+    $results = $this->race('users', $this->olga->id, [
+        fn () => app(StaffChanges::class)->markPaid($staff, $this->invoice, ['amount' => 100_000, 'currency' => 'IDR', 'reason' => 'Statement']),
+        fn () => Transfers::submit($this->invoice, picture()),
+        fn () => Midtrans::check($payment),
+    ]);
+    expect(array_diff($results, ['ok', ValidationException::class]))->toBe([])
+        ->and($this->invoice->refresh()->status)->toBe(InvoiceStatus::Paid)
+        ->and(Payment::query()->where('invoice_id', $this->invoice->id)->where('status', PaymentStatus::Paid)->count())->toBe(1)
+        ->and($payment->refresh()->status)->toBeIn([PaymentStatus::Paid, PaymentStatus::Review])
+        ->and(Subscription::of($this->olga->id)->invoice_id)->toBe($this->invoice->id)
+        ->and(DB::table('sunrice_activity')->where('subject_type', 'customer')->where('subject_id', $this->olga->id)->count())->toBe(1);
 });
 
 it('gives one period when many messages come at once', function (string $table) {

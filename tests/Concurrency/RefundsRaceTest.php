@@ -26,7 +26,7 @@ beforeEach(function () {
     Storage::fake('local');
     $this->olga = user('Olga', ['email' => 'olga@race.example.com']);
     $this->staff = array_map(function (int $i) {
-        $staff = staff("Rina {$i}", 'saas.payments.refund', 'saas.payments.review', 'saas.invoices.void');
+        $staff = staff("Rina {$i}", 'saas.payments.refund', 'saas.payments.review', 'saas.invoices.void', 'saas.invoices.paid');
         $staff->forceFill(['email' => "rina{$i}@race.example.com"])->save();
 
         return $staff;
@@ -39,6 +39,16 @@ afterEach(function () {
     if (isset($this->olga)) {
         DB::table('sunrice_activity')->whereIn('subject_type', ['payment', 'customer', 'invoice'])->delete();
     }
+});
+
+it('records one transfer when colleagues mark the same invoice paid together', function () {
+    $invoice = invoice($this->olga);
+    $results = $this->race('users', $this->olga->id, array_map(fn ($staff) => fn () => app(StaffChanges::class)->markPaid($staff, $invoice, [
+        'reason' => 'Statement', 'amount' => 100_000, 'currency' => 'IDR',
+    ]), $this->staff));
+    expect(array_count_values($results))->toEqual(['ok' => 1, ValidationException::class => 4])
+        ->and(Payment::query()->where('invoice_id', $invoice->id)->sole()->status)->toBe(PaymentStatus::Paid)
+        ->and(Subscription::of($this->olga->id)->invoice_id)->toBe($invoice->id);
 });
 
 it('writes down once what more staff note at once', function (string $table) {

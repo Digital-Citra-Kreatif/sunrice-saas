@@ -18,6 +18,7 @@ use PDO;
 use Spatie\Honeypot\HoneypotServiceProvider;
 use Sunrice\Account\AccountServiceProvider;
 use Sunrice\Admin\AdminServiceProvider;
+use Sunrice\Notifications\NotificationsServiceProvider;
 use Sunrice\Saas\SaasServiceProvider;
 use Workbench\App\Models\User;
 use Workbench\App\Providers\AdminPanelProvider;
@@ -95,7 +96,7 @@ abstract class TestCase extends Orchestra
     protected function getPackageProviders($app): array
     {
         return $this->installed
-            ? [...$this->early, AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, SaasServiceProvider::class, $this->providers[0], $this->customerPanel, $this->providers[1]]
+            ? [...$this->early, AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, NotificationsServiceProvider::class, SaasServiceProvider::class, $this->providers[0], $this->customerPanel, $this->providers[1]]
             : [AdminServiceProvider::class, HoneypotServiceProvider::class, AccountServiceProvider::class, PlainPanelProvider::class];
     }
 

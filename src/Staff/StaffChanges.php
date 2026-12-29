@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +42,7 @@ use Sunrice\Saas\Limits\InactiveReason;
 use Sunrice\Saas\Limits\Override;
 use Sunrice\Saas\Limits\Reconcile;
 use Sunrice\Saas\Limits\ReconcileOwners;
+use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Mail\InvoiceMail;
 use Sunrice\Saas\Mail\PaymentMail;
 use Sunrice\Saas\Plans\Interval;
@@ -439,7 +439,7 @@ final class StaffChanges
                 $payment->forceFill(['status' => PaymentStatus::Failed, 'proof_path' => null])->save();
                 DB::afterCommit(function () use ($proof, $payment, $customer): void {
                     ProofFiles::delete($proof);
-                    rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment)));
+                    rescue(fn () => Emails::queue(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment)));
                 });
             }
             $this->log->record($approve ? 'approved' : 'rejected', 'payment', $seen->id, $seen->invoice->number, $note === '' ? 'The money is there.' : $note, [ // What they said yes to.
@@ -500,7 +500,7 @@ final class StaffChanges
             $this->log->record('refunded', 'payment', $payment->id, $payment->invoice->number, $reason, [
                 'given back' => [$said($valid['refunded']), $said($payment->refunded_amount)], 'of' => [$said($payment->received()), $said($payment->received())],
             ]);
-            DB::afterCommit(fn () => rescue(fn () => Notification::send(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment, $valid['amount']))));
+            DB::afterCommit(fn () => rescue(fn () => Emails::queue(app(Panel::class)->getUserModel()::query()->findOrFail($customer), new PaymentMail($payment, $valid['amount']))));
         }, 3);
     }
 
@@ -543,7 +543,7 @@ final class StaffChanges
             $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
                 'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],
             ]);
-            DB::afterCommit(fn () => rescue(fn () => Notification::send($customer, new InvoiceMail($invoice, isMade: true))));
+            DB::afterCommit(fn () => rescue(fn () => Emails::queue($customer, new InvoiceMail($invoice, isMade: true))));
 
             return $invoice;
         }, 3);
@@ -586,6 +586,40 @@ final class StaffChanges
         OwnInvoices::canPay($product->currency) || throw ValidationException::withMessages(['product' => __('Customers can only pay for plans in rupiah now, through Midtrans.')]);
 
         return [$product, $interval, $renews];
+    }
+
+    /**
+     * A transfer staff verified at the bank without a customer proof.
+     *
+     * @param  array<mixed>  $input  amount, currency, reason
+     */
+    public function markPaid(?Authenticatable $staff, Invoice $seen, array $input): void
+    {
+        StaffPermission::MarkPaid->require($staff);
+        $this->requireOther($staff, $seen->user_id, __('You can\'t decide about your own payment. Ask a colleague.'));
+        $reason = $this->reason($input);
+        if (($input['amount'] ?? null) !== $seen->total || ($input['currency'] ?? null) !== $seen->currency) {
+            throw ValidationException::withMessages(['amount' => __('The transfer must match the invoice total and currency.')]);
+        }
+
+        DB::transaction(function () use ($staff, $seen, $reason): void {
+            $this->lock([$seen->user_id, Access::id($staff)])->contains($seen->user_id) || throw (new ModelNotFoundException)->setModel($seen::class);
+            $invoice = $seen->refresh();
+            $invoice->status === InvoiceStatus::Open || throw ValidationException::withMessages(['reason' => __('This invoice was paid or is void already. Load the page again.')]);
+            $payment = Transfers::last($invoice);
+            if ($payment?->status !== PaymentStatus::Pending) {
+                $payment = Payment::for($invoice, Transfers::METHOD, []);
+                $payment->save();
+            }
+            // Check again under the invoice lock. Midtrans can report money without locking the owner.
+            SettlePayment::run($payment->id,
+                fn (Payment $paid) => $paid->forceFill(['reviewed_by' => Access::id($staff), 'reviewed_at' => now()]),
+                fn (Payment $now): bool => $now->status === PaymentStatus::Pending && Payment::query()->where('invoice_id', $invoice->id)->waiting()->lockForUpdate()->doesntExist(),
+            ) || throw ValidationException::withMessages(['reason' => __('This payment cannot be recorded. Check the invoice and its payments.')]);
+            $this->log->record('approved', 'payment', $payment->id, $invoice->number, $reason, [
+                'status' => ['pending', 'paid'], 'amount' => ['none', "{$invoice->currency} {$invoice->total}"],
+            ]);
+        }, 3);
     }
 
     /**

@@ -229,6 +229,26 @@ Customers register at `/account/register`, verify their address, and have their 
 - Run `php artisan sunrice:assets` after every install and update.
 - The settings of `config/sunrice-saas.php` have defaults. To change one, run `php artisan vendor:publish --tag=saas-config`, or write that file with only what you change.
 
+### Email notifications
+
+Updating adds `sunrice/notifications` 0.1.1 or later in the 0.1 series (PHP 8.4 with DOM). Keep the app key and URL. Run `php artisan migrate` for `sn_rules`, `sn_deliveries` and permissions, then `php artisan sunrice:assets` for the shared editor. Rebuild cached routes and config and run `php artisan queue:restart` before resuming traffic. Keep package discovery on. Until both tables exist, new messages use the encrypted Laravel queue and recheck the original mailbox and access before delivery. Already queued Laravel notifications finish as before. Do not replay old messages into the registry.
+
+In multi-tenant mode `Saas::staff($panel)` adds **Settings → Email notifications** once. If the app adds `NotificationsPlugin` itself, do that first. Keep the plugin off the customer panel. The default administrator role receives no notification permissions. If you used Notifications 0.1.0, review existing grants under Administration → Roles before reopening the editor. Impersonation blocks all editor actions, including previews. Give trusted staff `notifications.manage` to edit the rules. Add `notifications.test` for a sample to themselves, `notifications.history` for history and both history and `notifications.retry` to retry a pending or failed delivery. An uncertain delivery may have reached the recipient. Check with the mail provider before taking action.
+
+Each event below starts with `saas.` and has an enabled system rule. Edit that rule to change or disable its mail. The first matching enabled rule wins for the same occurrence and address. The preview uses only a sample panel name (`{brand}`). The default subject keeps the original invoice or workspace reference. An edited subject replaces it. The real email adds the protected details and links after the editable introduction. Even `notifications.route` cannot add addresses or roles. Laravel mail routes may return one address, a list or an address-to-name map. Each distinct valid mailbox receives a separate copy only if it is still on the route at delivery.
+
+| Events after `saas.` | Who receives them |
+|---|---|
+| `invoice.issued` | Customer when staff issue an invoice |
+| `plan.renewal`, `plan.ending`, `plan.grace`, `plan.last_day` | Plan owner at the existing renewal and reminder stages |
+| `plan.activated`, `payment.received` | Payer, one receipt with activation or with the upcoming period for early payment |
+| `payment.rejected`, `payment.refunded` | Payer on rejection or each refund |
+| `payment.proof` | Review address configured under Billing |
+| `midtrans.waits`, `midtrans.back`, `midtrans.new` | Review address, or seller in single tenant, for review, reversals and unrecognized status |
+| `workspace.invited`, `workspace.removed`, `workspace.offered`, `workspace.transferred` | Invitee, removed member, proposed owner, or both parties to a completed transfer |
+
+Definitions load for web requests, commands and workers. Rules belong to the staff installation. An app hosting several installations must bind the Notifications `Context` to its tenant and restore it in workers. Keep workspace authorization in SaaS. The `CustomerMail` extension API stays on Laravel's original mail channel.
+
 ### Removing it
 
 1. With customers, turn multi-tenant off first, as in step 4, with `saas:off` before and after.
@@ -252,6 +272,7 @@ In multi-tenant, staff have Customers, Invoices, Payments, Plans, Workspaces, an
 - **Money back** goes through your bank. Then record it on the page of the payment (`saas.payments.refund`): all or a part, and whether the plan ends. What came off a later invoice as unused days can't go back too. To give everything back after an upgrade, begin with the last payment: record all of it and end the plan. Then the payment before it can go back as well.
 - **Money for an invoice that is no longer valid:** such an invoice takes no proof, and nothing can be recorded on it. Did a customer transfer for it? Find the money in your bank. Then make a new invoice for the same plan, let the customer send the proof there, and approve it, or send the money back in your bank.
 - **Days of grace count.** Who pays within 30 days after grace ended gets a period that is shorter by the days of grace they had. The page of the payment says how many before you approve. Days that came from your side, such as a scheduler that stood still, are not counted. After two rejected proofs another one no longer keeps a plan going while it waits.
+- **Transfer without a proof.** Open the invoice and choose **Mark as paid** only after checking the bank statement. Enter the full amount in whole units and a private reason. Give trusted staff `saas.invoices.view` and `saas.invoices.paid`. They cannot settle their own invoice or bypass a payment waiting for review.
 - **An invoice by hand:** on the page of a customer, for a plan and a period (`saas.invoices.create`). An open one can be made void (`saas.invoices.void`). One for the next period of a plan comes back by itself while that plan goes on.
 - **Turn billing off** and plans that were paid don't end, since nobody can pay for the next period. The same when billing is on and there is no way to pay that works. The dashboard links to them. Turned on again, they get days of grace and an invoice.
 - **Renewals go by themselves** with billing on. Seven days before a plan or trial ends the customer gets an invoice for the next period, a reminder the day before, one when their days of grace begin, and one on the last of them. The days are in Settings → Plan rules. Who pays early keeps every day: the next period begins when this one ends. This needs the scheduler and a mail server that works.
@@ -307,7 +328,13 @@ A `CustomerResource` narrows its query to what the person may see and checks the
 
 ### The page about their plan
 
-It is at `plan` in the panel, and there while plans are on. With billing and a way to pay on, customers buy a plan there: they get an invoice, and pay it through Midtrans, or transfer the exact amount and send a proof. The plan starts when Midtrans says it is paid, or when staff approve the proof. Who has days they paid for can buy something larger, with those days off the price, and gets an invoice for the next period before this one ends. Under "Invoice details" they correct the name, address and tax number for their next invoices. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
+Link to `route('sunrice.customer.plan.show')` when the customer panel offers plans. A purchase is for the signed-in account. Only show this link for a workspace's plan to its owner.
+
+For a custom panel, post to `route('sunrice.customer.plan.change', ['what' => 'buy'])` with the Plan page's `version`, integer `product`, `interval` (`month` or `year`), optional `name`, `address` and `taxNumber`, and `replace` (the open invoice number shown at confirmation, otherwise null). Use the same values on retry. The response redirects to the invoice. A retry reuses the matching open purchase. Omitting `replace` cannot replace an open invoice. Prices, tax, credit and the buyer come from the server.
+
+The staff invoice page posts to `saas/invoices/{invoice}/paid` under the staff panel with integer `amount`, `currency` and `reason`. Both payment paths emit `Sunrice\Saas\Billing\InvoicePaid` after commit. Read the owner's current access through `Saas::for($owner)`. An early renewal pays for the next period and keeps today's limits.
+
+The Plan page is at `plan` in the customer panel while plans are enabled. With billing and a way to pay on, customers buy a plan there: they get an invoice, and pay it through Midtrans, or transfer the exact amount and send a proof. The plan starts when Midtrans confirms payment or staff verify the transfer. Who has days they paid for can buy something larger, with those days off the price, and gets an invoice for the next period before this one ends. Under "Invoice details" they correct the name, address and tax number for their next invoices. Without a way to pay the page says whom to ask, as `contact` in `config/sunrice-saas.php` says it: an email address, a web address, or a text such as a phone number. To move the page, say where in your panel provider, or `null` for nowhere:
 
 ```php
     protected ?string $planPage = 'billing/plan';

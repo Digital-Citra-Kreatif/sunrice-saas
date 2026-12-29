@@ -32,6 +32,15 @@ afterEach(function () {
     }
 });
 
+it('issues one invoice when the same purchase arrives concurrently', function () {
+    raceBilling();
+    $buy = ($this->ask)('buy', $this->studio->id);
+    expect($this->race('users', $this->olga->id, [$buy, $buy, $buy]))->toBe(['ok', 'ok', 'ok']);
+    $invoice = DB::table('saas_invoices')->where('user_id', $this->olga->id)->sole();
+    expect(DB::table('saas_payments')->where('invoice_id', $invoice->id)->count())->toBe(1)
+        ->and(($this->plan)())->toBeNull();
+});
+
 it('gives one trial to who asks for ten at the same moment', function () {
     $other = product(['sites' => 9], ['name' => 'Other', 'monthly_price' => 100, 'trial_days' => 30]);
     $asks = array_map(fn (int $i): Closure => ($this->ask)('trial', $i % 2 === 0 ? $this->studio->id : $other->id), range(1, 10));

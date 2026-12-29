@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Support\PackageConfig;
+use Sunrice\Notifications\Registry;
 use Sunrice\Saas\Billing\Midtrans;
 use Sunrice\Saas\Billing\MidtransApi;
 use Sunrice\Saas\Console\MidtransCommand;
@@ -23,6 +24,7 @@ use Sunrice\Saas\Console\TickCommand;
 use Sunrice\Saas\Facades\Saas as Mode;
 use Sunrice\Saas\Http\LimitMidtransBody;
 use Sunrice\Saas\Http\MidtransController;
+use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Workspaces\OwnerStays;
 use Sunrice\Saas\Workspaces\ProvenAddress;
 
@@ -64,6 +66,7 @@ final class SaasServiceProvider extends ServiceProvider
         Event::listen(Anonymized::class, OwnerStays::anonymized(...));
         if (Mode::multiTenant() || MidtransApi::hasKey()) {
             $this->loadJsonTranslationsFrom(__DIR__.'/../lang'); // The mail about that money needs them too.
+            $this->callAfterResolving(Registry::class, Emails::register(...));
         }
         if (Mode::multiTenant()) {
             $this->loadViewsFrom(__DIR__.'/../resources/views', 'saas');

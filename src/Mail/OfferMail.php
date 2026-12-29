@@ -8,12 +8,15 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\HtmlString;
 use Sunrice\Saas\Customer\Contents;
 use Sunrice\Saas\Workspaces\Member;
+use Sunrice\Saas\Workspaces\Scope;
 use Sunrice\Saas\Workspaces\Workspace;
 use Sunrice\Saas\Workspaces\Workspaces;
 
 /** @internal */
-final class OfferMail extends CustomerMail
+final class OfferMail extends EventMail
 {
+    private readonly ?string $offeredAt;
+
     private readonly int $member;
 
     private readonly int $workspaceId;
@@ -23,15 +26,21 @@ final class OfferMail extends CustomerMail
     /** How many of what, or the text in a mail that an older version left in the queue. */
     private readonly mixed $contents;
 
-    public function __construct(Member $to, Workspace $workspace)
+    public function __construct(Member $to, Workspace $workspace, ?string $occurrence = null)
     {
-        parent::__construct();
+        $this->offeredAt = $to->offered_at?->toDateTimeString();
+        parent::__construct('workspace.offered', $to->id.':'.($occurrence ?? $this->offeredAt));
         [$this->member, $this->workspaceId, $this->workspace, $this->contents] = [$to->id, $workspace->id, $workspace->name, Contents::count($workspace)];
     }
 
     protected function isTrue(object $person): bool
     {
         return Member::query()->offered()->whereKey($this->member)->exists();
+    }
+
+    public function allows(object $person): bool
+    {
+        return Scope::isWhole() && Scope::holds($this->workspaceId) && Member::query()->offered()->whereKey($this->member)->where('user_id', $this->user)->where('workspace_id', $this->workspaceId)->where('offered_at', $this->offeredAt)->exists();
     }
 
     public function toMail(): MailMessage

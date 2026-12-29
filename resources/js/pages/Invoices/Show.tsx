@@ -1,9 +1,9 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Button, Input, Card, CardContent, CardFooter, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { Confirm } from '../../confirm';
-import { day, Reason } from '../../form';
+import { day, Field, Reason } from '../../form';
 import { Attempts, Facts, forWhat, InvoiceState, PrintButton, Sums, Whose, type Attempt, type Customer, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 
@@ -14,12 +14,13 @@ interface Props {
     payments: Attempt[];
     /** Whether the customer can send a proof of a transfer now. */
     proof: boolean;
-    may: { customers: boolean; payments: boolean; void: boolean };
+    may: { customers: boolean; payments: boolean; paid: boolean; void: boolean };
 }
 
 export default function InvoicesShow({ invoice, customer, payments, proof, may }: Props) {
     useBreadcrumbs([{ label: t('Invoices'), href: adminUrl('saas/invoices') }, { label: invoice.number }]);
-    const [voiding, setVoiding] = useState(false);
+    const [action, setAction] = useState<'paid' | 'void'>();
+    const [amount, setAmount] = useState('');
     const [reason, setReason] = useState('');
     const url = adminUrl(`saas/invoices/${invoice.id}`);
     const line = (shown: unknown, label: string, value: string): [string, string][] => (shown ? [[label, value]] : []);
@@ -45,20 +46,34 @@ export default function InvoicesShow({ invoice, customer, payments, proof, may }
                         ]} />
                         <div className="saas:border-t saas:border-border saas:pt-6"><Sums invoice={invoice} /></div>
                     </CardContent>
-                    {may.void && <CardFooter><Button variant="outline" onClick={() => setVoiding(true)}>{t('Make it void')}</Button></CardFooter>}
+                    {may.void && <CardFooter><Button variant="outline" onClick={() => { setReason(''); setAction('void'); }}>{t('Make it void')}</Button></CardFooter>}
                 </Card>
 
                 <Card>
                     <CardHeader><CardTitle>{t('Payments')}</CardTitle></CardHeader>
                     <CardContent className="saas:grid saas:gap-4">
                         {payments.length === 0 ? <p className="saas:text-sm saas:text-muted-foreground">{t('No payments yet.')}</p> : <Attempts list={payments} link={may.payments ? (id) => adminUrl(`saas/payments/${id}`) : undefined} />}
-                        {proof && <p className="saas:text-sm">{t('Is the money in the bank already? Ask the customer to send the proof on their invoice page, then approve it under Payments.')}</p>}
+                        {may.paid ? <div><Button onClick={() => { setReason(''); setAmount(''); setAction('paid'); }}>{t('Mark as paid')}</Button></div> : proof && <p className="saas:text-sm">{t('Is the money in the bank already? Ask the customer to send the proof on their invoice page, then approve it under Payments.')}</p>}
                     </CardContent>
                 </Card>
             </div>
 
-            {voiding && (
-                <Confirm title={t('Make :number void?', { number: invoice.number })} action={t('Make it void')} destructive onClose={() => setVoiding(false)}
+            {action === 'paid' && (
+                <Confirm title={t('Mark :number as paid?', { number: invoice.number })} action={t('Mark as paid')} onClose={() => setAction(undefined)}
+                    ready={!!reason.trim() && /^\d+$/.test(amount)}
+                    more={<>
+                        <Field id="amount" label={t('Amount received (:currency)', { currency: invoice.currency })} required>
+                            <Input id="amount" inputMode="numeric" value={amount} onChange={(e: ChangeEvent<HTMLInputElement>) => setAmount(e.target.value)} />
+                        </Field>
+                        <Reason value={reason} onChange={setReason} />
+                    </>}
+                    send={(options) => router.post(`${url}/paid`, { amount: Number(amount), currency: invoice.currency, reason }, options)}>
+                    {t('Check your bank statement for a transfer of :amount.', { amount: money(invoice.total, invoice.currency) })}{' '}
+                    {invoice.renews ? t('This pays for the next period.') : t('The plan starts immediately and replaces any current plan.')}
+                </Confirm>
+            )}
+            {action === 'void' && (
+                <Confirm title={t('Make :number void?', { number: invoice.number })} action={t('Make it void')} destructive onClose={() => setAction(undefined)}
                     more={<Reason value={reason} onChange={setReason} />} send={(options) => router.post(`${url}/void`, { reason }, options)}>
                     {t('It keeps its number, and nobody can pay it any more. This can\'t be undone.')}{' '}
                     {invoice.renews && t('It is for the next period: while the plan goes on, a new invoice is made for that within minutes, with the price of now.')}

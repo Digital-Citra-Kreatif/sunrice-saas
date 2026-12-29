@@ -217,3 +217,36 @@ it('counts one that staff made for who has a trial as the period after it', func
     ($this->pay)(($this->last)());
     expect(($this->plan)()->status->value)->toBe('trialing')->and(($this->plan)()->next_invoice_id)->toBe(($this->last)()->id)->and(Payment::query()->sole()->status)->toBe(PaymentStatus::Paid);
 });
+
+it('settles only the verified amount from the invoice page, once, with a private reason', function () {
+    $payment = payment($this->ana);
+    $url = "/admin/saas/invoices/{$payment->invoice_id}";
+    $this->get($url)->assertInertia(fn (Page $page) => $page->where('may.paid', false));
+    $this->actingAs($staff = staff('Mira', 'saas.invoices.view', 'saas.invoices.paid'));
+    $this->get($url)->assertInertia(fn (Page $page) => $page->where('may.paid', true));
+    $form = ['amount' => 100_000, 'currency' => 'IDR', 'reason' => 'Bank statement 123', 'user_id' => $staff->id, 'payment_id' => 9999];
+    foreach ([['amount' => 1], ['amount' => 100000.5], ['currency' => 'USD']] as $wrong) {
+        $this->post("{$url}/paid", $wrong + $form)->assertSessionHasErrors('amount');
+    }
+    expect(($this->plan)())->toBeNull();
+    $this->post("{$url}/paid", $form)->assertSessionHasNoErrors()->assertSessionHas('success');
+    $this->get($url)->assertInertia(fn (Page $page) => $page->where('may.paid', false)->where('invoice.status', 'paid'));
+    $this->post("{$url}/paid", $form)->assertSessionHasErrors('reason');
+    expect(Payment::query()->sole())->status->toBe(PaymentStatus::Paid)->reviewed_by->toBe($staff->id)
+        ->and($payment->refresh()->details)->not->toHaveKey('message')
+        ->and(Subscription::query()->sole())->user_id->toBe($this->ana->id)->invoice_id->toBe($payment->invoice_id)
+        ->and(Activity::query()->where('subject_type', 'payment')->sole()->note())->toBe($form['reason']);
+    Notification::assertCount(1);
+});
+
+it('never marks its own invoice, a void invoice or one awaiting review paid', function () {
+    $this->actingAs($staff = staff('Mira', 'saas.invoices.view', 'saas.invoices.paid'));
+    $void = invoice($this->ana);
+    $waiting = payment($this->ana, proof: picture());
+    foreach ([$void, $waiting->invoice, invoice($staff)] as $invoice) {
+        $url = "/admin/saas/invoices/{$invoice->id}";
+        $this->get($url)->assertInertia(fn (Page $page) => $page->where('may.paid', false));
+        $this->post("{$url}/paid", ['amount' => 100_000, 'currency' => 'IDR', 'reason' => 'Bank statement'])->assertSessionHasErrors('reason');
+    }
+    expect(Payment::query()->sole()->status)->toBe(PaymentStatus::Review)->and(Subscription::query()->count())->toBe(0);
+});

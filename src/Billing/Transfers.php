@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Mail\ProofMail;
 use Throwable;
 
@@ -98,7 +99,7 @@ final class Transfers
                 $path ??= ProofFiles::put($invoice, $bytes, $kind);
                 $payment->forceFill(['status' => PaymentStatus::Review, 'proof_path' => $path])->save();
                 $to = app(BillingSettings::class)->proofEmail;
-                $to === '' || DB::afterCommit(fn () => rescue(fn () => Notification::route('mail', $to)->notify(new ProofMail($payment))));
+                $to === '' || DB::afterCommit(fn () => rescue(fn () => Emails::queue(Notification::route('mail', $to), new ProofMail($payment))));
             }, 3);
         } catch (Throwable $e) {
             ProofFiles::delete($path);

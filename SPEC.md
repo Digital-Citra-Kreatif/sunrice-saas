@@ -29,7 +29,7 @@ Status: approved on 23 December 2026, with the recommendations in section 15. Be
 
 Sunrice Admin allows one panel per app today, so **named panels** must be added to it first (section 3). An app with one panel must not notice.
 
-**Size.** Nine tables, one mode, a short page of switches, two commands and one scheduled task. The app talks to one small API: *how many, how many left, is this allowed*.
+**Size.** Nine SaaS tables and two shared Notifications tables, one mode, a short page of switches, two commands and one scheduled task. The app talks to one small API: *how many, how many left, is this allowed*.
 
 **Packages.** Requires `sunrice/admin`. The customer panel also needs `sunrice/account`, but Composer only suggests it: Account's public pages go live as soon as it is installed, and installing this package must change nothing. It has to be 0.3.16 or newer, from where on a verified address says whose account it is: Composer refuses an older one beside this version, `saas:on` doesn't prepare an app that has one, and in an app that is on already both `saas:on` and the dashboard say so, and customers go on. `sunrice/cms` is optional. `sunrice/commerce` is not involved.
 
@@ -78,7 +78,7 @@ One value decides: `sunrice-saas.multi_tenant`, from `SUNRICE_MULTI_TENANT`, def
 | Entities | Work as before. `workspace_id` is ignored and new rows leave it empty |
 | Scheduled work | None |
 | Routes | None |
-| Tables | `migrate` creates the nine tables, empty. This is the only visible difference |
+| Tables | `migrate` creates the nine SaaS tables and the shared Notifications tables, empty. This is the only visible difference |
 
 One exception: when Midtrans keys are configured, the webhook route and the check for pending payments (`saas:midtrans`) stay in both modes, so late money is never lost. An app that never sold anything has no keys, so it has neither.
 
@@ -617,6 +617,7 @@ It doesn't ask who says that the money is there: that is for the caller. It does
 
 | Case | Rule |
 |---|---|
+| **Order retries** | Under the buyer's lock, a repeated purchase of the same product, interval and invoice details returns the open purchase invoice. The Plan page sends the number it intends to replace, or null if none. A missing or stale number cannot replace a different invoice. A renewal is never reused as a new purchase. |
 | **Open invoices** | At most one per user. A new one voids the old, except while a proof waits for review: then the customer has to wait too |
 | **Renewal** | Invoice issued before `ends_at` (setting, 7 days), at the product's current price, for what they chose if they did. For everyone whose plan has an end and whose next period costs something: also a trial, and a plan that staff gave. To pay by `ends_at`, or later when there are fewer days than they get to pay. Whoever is in grace without an invoice gets one then |
 | **Something changes while a renewal is open** | Cancelling, choosing something else, buying, and staff who give a plan, end it or move its end void it. If there is still something to renew, the next run issues the right one. Not while a proof waits: then it stands |
@@ -900,13 +901,13 @@ A link that worked without signing in would be a key that can be forwarded, so t
 
 **A verified address.** An invitation is for an address, so an address counts only for who proved it. When it changes it is not verified any more, whoever changes it: the person, staff, or code of the app. Only a save that also sets when the new one was verified keeps it so, as Sunrice Account does once it is proven. It comes before any listener of the app. In single tenant the package leaves this alone.
 
-**Email.** The receiver is looked up when the mail is sent, not when it is queued. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
+**Email.** The destination is fixed when queued and checked again when sent. Each valid mailbox on a Laravel mail route gets a separate message. Duplicate addresses count once regardless of case. A new address cannot receive a message queued for another. A changed address gets no old mail. A name somebody typed is text only in it, 60 characters at most. A name that looks like a web or email address (a dot between letters, a slash, an @, a character nobody sees) stays as it is on the pages, and is "a workspace" or "Someone without a name" in a mail. So is a person without a name: nobody's address is told to a stranger. "J. Jansen" and "Jansen B.V." are names.
 
 A mail is signed with the name of the panel of who gets it, whoever or whatever sends it: the customer panel's `brand()`, or for a mail to staff that of their panel. Without a customer panel it is that of staff.
 
 It is in the language that who gets it chose in that panel, with its dates and amounts, also when staff, a colleague or the scheduler cause it. Who chose none, or has only an address, gets the language of who or what causes it.
 
-What a mail is about doesn't wait for it. An invitation, a removal, an offer or a transfer stands when its mail can't be sent: who did it reads both in one message, and the error is in the log. Inviting again sends a new link for the same invitation.
+What a mail is about doesn't wait for it. An invitation, a removal, an offer or a transfer stands when its mail can't be sent: a queueing error is reported to the sender. Staff with history access see later delivery failures. Inviting again sends a new link for the same invitation.
 
 | Mail | To | Contains |
 |---|---|---|
@@ -917,7 +918,11 @@ What a mail is about doesn't wait for it. An invitation, a removal, an offer or 
 | A payment through Midtrans waits for staff | The address on the Billing page | Invoice number |
 | The same in single tenant | The seller's address | Invoice number, amount, order at Midtrans |
 
-A proof that waits is no mail but a notice on the dashboard, for who may decide about it: that is there until somebody did.
+A proof gives a notice on the dashboard until somebody decides. With a review address on the Billing page it also sends the invoice number there.
+
+**Delivery.** Built-in mails are system rules under `saas.*` in Sunrice Notifications (event list in the README). Staff share one editor in Settings. Web, scheduler and workers load the same definitions. Single tenant adds no editor and retains seller alerts when Midtrans is configured. Only the panel name is available to templates. The introduction and subject are editable. The transaction, names, amounts, dates and links come from the protected notification. Samples use no customer data. No rule may add a recipient.
+
+After commit, the first matching rule reserves one delivery per host scope, event, occurrence and mailbox. The occurrence uses the invoice and reminder stage, payment and refund total or gateway change, or the affected membership and a distinct ID for each explicit offer. Gateway, proof and direct staff settlement share one receipt, including the active plan or upcoming renewal. No extra mail goes out on checkout or on a duplicate settlement. Mailboxes, links and pending contents stay encrypted. Workers recheck the account, address, access and event state before claiming a send. Stale deliveries are skipped. Only pending or failed preparations can be retried. A transport failure after the claim is uncertain and cannot be retried through the editor.
 
 **Staff panel.** Staff see all workspaces, by the permissions in sections 9 and 12.2. Each permission opens only its own part: someone who may view workspaces sees no invoices, and `saas.payments.view` is needed for a proof. Staff reasons show on the customer's page to people who may open it.
 
@@ -1061,6 +1066,7 @@ A transfer, a lock, a lost email verification and `saas:off` work the same way. 
 | A generator, lazy collection, closure or streamed answer is returned | An error: it would work after the end, without the boundary |
 | A query made inside | Stays narrow. One made before stays wide |
 | A listener, or a job that runs at once | Runs inside it |
+| A delivery prepared immediately | No owner invoice or payment in a workspace scope. A workspace change needs the whole matching workspace. Invitation links stay outside the scope |
 | A job, mail or `DB::afterCommit()` that runs later | Runs without it. Give a job the ids of what was found, not the person |
 
 It can't hold code that asks nobody: `Site::find()`, `DB::table()`, `$workspace->members`. That is so everywhere (8.4). Nor what other packages show about a person, such as their profile and tokens, or what staff do by permission.
@@ -1195,6 +1201,7 @@ The customer sees the account and the exact amount, and uploads a proof (JPG, PN
 - **What a file is, its bytes say**, never its name or what the browser says. A picture is drawn again as a JPEG of at most 2400 points a side, so what was hidden in it is gone. One of more than 16 million points is refused before it is opened. The size has to be the same for all that read the file, or it is refused. Of a PNG only the parts that draw it are read. Imagick gets limits of its own for memory while it draws, and nothing on the disk. A photo that the phone turned is kept upright. So is a picture that moves, and a JPEG that loads in more than 50 steps: both can be small and still take minutes to read. Of a PNG only the first picture is ever read. A PDF is kept as it was sent, and only ever leaves as a download.
 - **It is on a private disk**, under a name nobody can guess, and its address checks each time who asks. A disk that the web server hands out by itself is refused. It is sent with `nosniff`, a policy that runs nothing, and `no-store`, as a stream that is copied to the output: some hosts have `fpassthru()` disabled.
 - **It goes away** when the payment is rejected, when saving it failed, and when the account is anonymized. Until then the proof of an approved payment is kept, without an end, since it shows why.
+- **Mark as paid** on an open invoice records a bank transfer staff verified without a customer proof. It requires `saas.invoices.paid`, a private reason and the exact amount and currency. Nobody can do it for themselves or while a payment on the invoice awaits review. It uses the pending transfer if there is one, otherwise records a separate transfer. It never changes a gateway attempt into a transfer. The decision, log and settlement in 6.3 commit together.
 - **Approving** asks whether the money is there, and says which plan it would replace. That answer is the reason in the activity log, unless staff write a note. Rejecting always needs one. It has a permission of its own (`saas.payments.review`) and nobody decides about their own payment, a super admin included. Two who decide at once: the second reads that a colleague was first.
 - One mail goes to the owner of the plan, after the commit: approved with the end date, or rejected with the note.
 - Staff see on the dashboard how many wait. With an address on the Billing page each new proof also gives a mail there, with the number of the invoice and nothing else: no name, amount or proof. When it can't be sent, the proof is there all the same.
@@ -1332,7 +1339,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 | Customers | section 9 |
 | Workspaces | `saas.workspaces.view`, `.update` (switch a workspace, or what is in it, off and on), `.transfer` |
 | Plans (the products) | `saas.products.view`, `.create`, `.update` (their order and whether they are sold too), `.delete` (only one that nobody ever had or chose) |
-| Invoices: search by number or person, one with its payments, print | `saas.invoices.view`, `.create` (for a plan, on the page of the customer), `.void` |
+| Invoices: search by number or person, one with its payments, print | `saas.invoices.view`, `.create` (for a plan, on the page of the customer), `.paid` (verified transfer), `.void` |
 | Payments, with "to review" first: the proof, approve, reject | `saas.payments.view`, `.review`, `.refund` |
 | Settings | `saas.settings.access`, `saas.settings.plans`, `saas.settings.billing` |
 | Notices on the dashboard | Payments to review; money that went back at Midtrans and isn't recorded; paid plans that are held, and that customers can't pay (section 10.1); Midtrans that doesn't work, or is in its sandbox on a production server |

@@ -84,6 +84,7 @@ function change(string $name): array
         'the plan rules' => ['saas.settings.plans', 'put', '/admin/settings/plans', rulesForm(['graceDays' => 30])],
         'billing' => ['saas.settings.billing', 'put', '/admin/settings/billing', billingForm(['taxRate' => '11'])],
         'an invoice' => $sells(fn (): array => ['saas.invoices.create', 'post', SAAS."customers/{$workspace->owner_id}/invoices", ['product' => product([], ['monthly_price' => 100])->id, 'interval' => 'month', 'version' => Subscription::version(null), 'reason' => 'A favour']]),
+        'a verified transfer' => $sells(fn (): array => ['saas.invoices.paid', 'post', SAAS.'invoices/'.invoice($workspace->owner)->id.'/paid', ['reason' => 'Bank statement', 'amount' => 100_000, 'currency' => 'IDR']]),
         'a void invoice' => $sells(fn (): array => ['saas.invoices.void', 'post', SAAS.'invoices/'.invoice($workspace->owner)->id.'/void', ['reason' => 'A mistake']]),
         'a refund' => $sells(function () use ($workspace): array {
             SettlePayment::run($id = payment($workspace->owner)->id);
@@ -93,7 +94,7 @@ function change(string $name): array
     };
 }
 
-dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing', 'an invoice', 'a void invoice', 'a refund']);
+dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing', 'an invoice', 'a verified transfer', 'a void invoice', 'a refund']);
 
 it('makes a change with its own permission and a reason, and nothing more', function (string $change) {
     [$permission, $method, $url, $form] = change($change);
@@ -157,6 +158,7 @@ it('asks for the permission itself, whichever code calls it', function () {
             fn (StaffChanges $changes, $staff) => $changes->refundImpact($staff, new Payment, []),
         ],
         'saas.invoices.create' => [fn (StaffChanges $changes, $staff) => $changes->invoice($staff, $this->olga, [])],
+        'saas.invoices.paid' => [fn (StaffChanges $changes, $staff) => $changes->markPaid($staff, new Invoice, [])],
         'saas.invoices.void' => [fn (StaffChanges $changes, $staff) => $changes->voidInvoice($staff, new Invoice, [])],
         'saas.payments.review' => [fn (StaffChanges $changes, $staff) => $changes->payment($staff, new Payment, true, [])],
     ];
@@ -240,7 +242,7 @@ it('gives nobody more through their own change', function () {
 it('makes no exception for a super admin, or for someone who uses the panel as a colleague', function () {
     $this->artisan('migrate')->assertSuccessful();
     $sari = user('Sari')->assignRole('super-admin');
-    $rina = staff('Rina', 'saas.customers.overrides');
+    $rina = staff('Rina', 'saas.customers.overrides', 'notifications.manage');
     $form = ['key' => 'sites', 'to' => 'unlimited', 'until' => null, 'reason' => 'I need it'];
     $this->actingAs($sari);
     $this->post(SAAS."customers/{$sari->id}/limits", $form)->assertNotFound(); // staff without a workspace is no customer
@@ -249,6 +251,7 @@ it('makes no exception for a super admin, or for someone who uses the panel as a
 
     $this->post("/admin/users/{$rina->id}/actions/impersonate")->assertSessionHasNoErrors();
     expect(auth()->id())->toBe($rina->id);
+    $this->postJson('/admin/email-notifications', ['action' => 'preview'])->assertForbidden();
     $this->post(SAAS."customers/{$sari->id}/limits", $form)->assertSessionHasErrors('reason');
     expect(DB::table('saas_overrides')->count())->toBe(0);
 });
@@ -361,7 +364,9 @@ it('gives the permissions to no role but the super admin\'s', function () {
     $ana = user('Ana')->assignRole('administrator');
     expect($held)->toBe(0)
         ->and(DB::table('permissions')->where('name', 'like', 'saas.%')->count())->toBe(count(StaffPermission::cases()))
-        ->and($ana->can('sunrice.users.view'))->toBeTrue();
+        ->and($ana->can('sunrice.users.view'))->toBeTrue()
+        ->and($ana->can('notifications.manage'))->toBeFalse()
+        ->and($sari->can('notifications.manage'))->toBeTrue();
     foreach (StaffPermission::cases() as $permission) {
         expect([$sari->can($permission->value), $ana->can($permission->value)])->toBe([true, false])
             ->and(app(Panel::class)->isPrivilegedPermission($permission->value))->toBeTrue();

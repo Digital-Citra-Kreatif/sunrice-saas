@@ -31,6 +31,7 @@ enum StaffPermission: string
     case DeleteProducts = 'saas.products.delete';
     case ViewInvoices = 'saas.invoices.view';
     case CreateInvoices = 'saas.invoices.create';
+    case MarkPaid = 'saas.invoices.paid';
     case VoidInvoices = 'saas.invoices.void';
     case ViewPayments = 'saas.payments.view';
     case ReviewPayments = 'saas.payments.review';
@@ -84,6 +85,7 @@ enum StaffPermission: string
             Permission::make(self::DeleteProducts->value, 'Delete plans nobody ever had or chose', 'SaaS')->short('Delete plans'),
             Permission::make(self::ViewInvoices->value, 'View and print the invoices of all customers', 'SaaS')->short('View invoices'),
             Permission::make(self::CreateInvoices->value, 'Make an invoice for a customer', 'SaaS')->short('Make invoices'),
+            Permission::make(self::MarkPaid->value, 'Mark invoices paid after verifying a bank transfer without a proof', 'SaaS')->short('Mark invoices paid'),
             Permission::make(self::VoidInvoices->value, 'Make an invoice void that nobody has paid', 'SaaS')->short('Void invoices'),
             Permission::make(self::ViewPayments->value, 'View payments and their proofs', 'SaaS')->short('View payments'),
             Permission::make(self::ReviewPayments->value, 'Approve and reject payments, and with that give customers what they paid for', 'SaaS')->short('Review payments'),

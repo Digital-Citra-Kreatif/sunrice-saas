@@ -151,11 +151,11 @@ it('works as it did until `migrate` has run', function () {
     DB::listen(function (QueryExecuted $query) use (&$asked): void {
         $asked[] = $query->sql;
     });
-    invoice($this->olga, 1_000, $this->old);
+    $open = invoice($this->olga, 1_000, $this->old);
     ($this->as)($this->olga);
     $this->get('/app/plan')->assertInertia(fn (Page $page) => $page->where('may.details', false)->where('billTo', ['name' => 'CV Roti', 'address' => 'Jalan Roti 1', 'taxNumber' => '02.2']));
     ($this->save)()->assertSessionHasErrors('to');
-    $this->post('/app/plan/buy', ['version' => Subscription::version(null), 'product' => $this->studio->id, 'interval' => 'month', ...$this->form])->assertSessionHasNoErrors();
+    $this->post('/app/plan/buy', ['replace' => $open->number, 'version' => Subscription::version(null), 'product' => $this->studio->id, 'interval' => 'month', ...$this->form])->assertSessionHasNoErrors();
     expect(Invoice::query()->latest('id')->first()->customer['name'])->toBe('PT Roti');
     app(AnonymizeAccount::class)->handle($this->olga);
     expect(array_filter($asked, fn (string $sql): bool => str_contains($sql, 'invoice_details')))->toBe([]);

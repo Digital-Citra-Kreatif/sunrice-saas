@@ -6,6 +6,7 @@ namespace Sunrice\Saas\Mail;
 
 use Illuminate\Notifications\Messages\MailMessage;
 use Sunrice\Admin\Panel;
+use Sunrice\Saas\Billing\BillingSettings;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\PaymentStatus;
 
@@ -15,13 +16,13 @@ use Sunrice\Saas\Billing\PaymentStatus;
  *
  * @internal
  */
-final class ProofMail extends CustomerMail
+final class ProofMail extends EventMail
 {
     private readonly int $payment;
 
     public function __construct(Payment $payment)
     {
-        parent::__construct();
+        parent::__construct('payment.proof', (string) $payment->id);
         $this->payment = $payment->id;
     }
 
@@ -34,6 +35,11 @@ final class ProofMail extends CustomerMail
     protected function isTrue(object $person): bool
     {
         return Payment::query()->whereKey($this->payment)->where('status', PaymentStatus::Review)->exists();
+    }
+
+    public function allows(object $person): bool
+    {
+        return strtolower(app(BillingSettings::class)->proofEmail) === $this->address;
     }
 
     public function toMail(): MailMessage

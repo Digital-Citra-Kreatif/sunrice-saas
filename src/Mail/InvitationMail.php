@@ -10,7 +10,7 @@ use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Workspaces;
 
 /** @internal */
-final class InvitationMail extends CustomerMail
+final class InvitationMail extends EventMail
 {
     private readonly string $token;
 
@@ -20,7 +20,7 @@ final class InvitationMail extends CustomerMail
 
     public function __construct(Member $invitation, string $workspace, string $inviter)
     {
-        parent::__construct();
+        parent::__construct('workspace.invited', (string) $invitation->id);
         [$this->workspace, $this->inviter] = [self::workspace($workspace), self::person($inviter)];
         $this->token = (string) $invitation->plainToken;
     }
@@ -28,6 +28,11 @@ final class InvitationMail extends CustomerMail
     protected function isTrue(object $person): bool
     {
         return Workspaces::invitation($this->token)->exists();
+    }
+
+    public function allows(object $person): bool
+    {
+        return Workspaces::invitation($this->token)->where('email', $this->address)->exists();
     }
 
     public function toMail(): MailMessage
