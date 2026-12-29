@@ -242,7 +242,7 @@ it('gives nobody more through their own change', function () {
 it('makes no exception for a super admin, or for someone who uses the panel as a colleague', function () {
     $this->artisan('migrate')->assertSuccessful();
     $sari = user('Sari')->assignRole('super-admin');
-    $rina = staff('Rina', 'saas.customers.overrides');
+    $rina = staff('Rina', 'saas.customers.overrides', 'notifications.manage');
     $form = ['key' => 'sites', 'to' => 'unlimited', 'until' => null, 'reason' => 'I need it'];
     $this->actingAs($sari);
     $this->post(SAAS."customers/{$sari->id}/limits", $form)->assertNotFound(); // staff without a workspace is no customer
@@ -251,6 +251,7 @@ it('makes no exception for a super admin, or for someone who uses the panel as a
 
     $this->post("/admin/users/{$rina->id}/actions/impersonate")->assertSessionHasNoErrors();
     expect(auth()->id())->toBe($rina->id);
+    $this->postJson('/admin/email-notifications', ['action' => 'preview'])->assertForbidden();
     $this->post(SAAS."customers/{$sari->id}/limits", $form)->assertSessionHasErrors('reason');
     expect(DB::table('saas_overrides')->count())->toBe(0);
 });
@@ -363,7 +364,9 @@ it('gives the permissions to no role but the super admin\'s', function () {
     $ana = user('Ana')->assignRole('administrator');
     expect($held)->toBe(0)
         ->and(DB::table('permissions')->where('name', 'like', 'saas.%')->count())->toBe(count(StaffPermission::cases()))
-        ->and($ana->can('sunrice.users.view'))->toBeTrue();
+        ->and($ana->can('sunrice.users.view'))->toBeTrue()
+        ->and($ana->can('notifications.manage'))->toBeFalse()
+        ->and($sari->can('notifications.manage'))->toBeTrue();
     foreach (StaffPermission::cases() as $permission) {
         expect([$sari->can($permission->value), $ana->can($permission->value)])->toBe([true, false])
             ->and(app(Panel::class)->isPrivilegedPermission($permission->value))->toBeTrue();
