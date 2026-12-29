@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\MailManager;
+use Illuminate\Notifications\ChannelManager;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -21,7 +23,19 @@ use Sunrice\Saas\Billing\SettlePayment;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Mail\Emails;
 use Sunrice\Saas\Mail\PaymentMail;
+use Sunrice\Saas\Mail\PinnedMailChannel;
 use Sunrice\Saas\Mail\RemovedMail;
+use Workbench\App\Models\User;
+
+final class RoutedPayer extends User
+{
+    protected $table = 'users';
+
+    public function routeNotificationForMail(): mixed
+    {
+        return config('test.payer_route');
+    }
+}
 
 beforeEach(function () {
     Mail::fake();
@@ -191,6 +205,52 @@ it('sends a removal only to the former member and skips it after readmission', f
     Mail::assertSent(Letter::class, fn (Letter $mail) => $mail->hasTo('ben@example.com'));
 });
 
+it('delivers separately to each distinct valid Laravel mail route', function () {
+    config(['auth.providers.users.model' => RoutedPayer::class, 'test.payer_route' => [
+        'ANA@example.com' => 'Ana', 'ana@example.com', 'books@example.com', (object) ['email' => 'team@example.com'],
+        null, [], false, 'bad address', 'invalid' => 'other@example.com', 'bad@example.com' => [],
+        'unsafe@example.com' => "Ana\r\nBcc: other@example.com",
+    ]]);
+    $payment = payment(user('Ana'));
+    $payer = RoutedPayer::findOrFail($payment->invoice->user_id);
+    Emails::queue($payer, new PaymentMail($payment));
+    Emails::queue($payer, new PaymentMail($payment));
+
+    Mail::assertSentCount(3);
+    foreach (['ana@example.com' => 'Ana', 'books@example.com' => null, 'team@example.com' => null] as $address => $name) {
+        Mail::assertSent(Letter::class, fn (Letter $mail) => $mail->to === [['name' => $name, 'address' => $address]] && ! $mail->cc && ! $mail->bcc);
+    }
+    expect($this->deliveries->count())->toBe(3);
+});
+
+it('sends only to original addresses still allowed at delivery', function (bool $fallback) {
+    config(['auth.providers.users.model' => RoutedPayer::class, 'test.payer_route' => ['ana@example.com' => 'Ana', 'old@example.com']]);
+    $payment = payment(user('Ana'));
+    $payer = RoutedPayer::findOrFail($payment->invoice->user_id);
+    Queue::fake();
+    if ($fallback) {
+        Mail::swap(new MailManager(app()));
+        Schema::partialMock()->shouldReceive('hasTable')->with('sn_deliveries')->andReturnFalse();
+    }
+    Emails::queue($payer, new PaymentMail($payment));
+    config(['test.payer_route' => ['new@example.com', 'ana@example.com']]);
+
+    if ($fallback) {
+        $jobs = Queue::pushed(SendQueuedNotifications::class);
+        expect($jobs)->toHaveCount(2);
+        foreach ($jobs as $job) {
+            unserialize(serialize($job))->handle(app(ChannelManager::class));
+        }
+        $sent = Mail::mailer()->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        expect($sent->getTo())->toHaveCount(1)->and($sent->getTo()[0]->getAddress())->toBe('ana@example.com');
+    } else {
+        Queue::pushed(Deliver::class)->each(fn ($job) => $job->handle(app(Context::class)));
+        Mail::assertSentCount(1);
+        Mail::assertSent(Letter::class, fn (Letter $mail) => $mail->hasTo('ana@example.com') && count($mail->to) === 1);
+        expect($this->deliveries->pluck('status')->sort()->values()->all())->toBe(['sent', 'skipped']);
+    }
+})->with(['registry' => false, 'before migration' => true]);
+
 it('rechecks the payer and mailbox on the encrypted fallback before migration', function () {
     Queue::fake();
     $payment = payment($ana = user('Ana'));
@@ -211,7 +271,7 @@ it('keeps the original encrypted mail job until the shared tables exist', functi
     Schema::partialMock()->shouldReceive('hasTable')->with('sn_deliveries')->andReturnFalse();
     workspaces()->remove($workspace->owner, $workspace, $member);
     $job = Queue::pushed(SendQueuedNotifications::class)->sole();
-    expect($job->channels)->toBe(['mail'])->and($job->shouldBeEncrypted)->toBeTrue();
+    expect($job->channels)->toBe([PinnedMailChannel::class])->and($job->shouldBeEncrypted)->toBeTrue();
     Queue::assertNotPushed(Deliver::class);
     expect($this->deliveries->count())->toBe(0);
 });

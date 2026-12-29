@@ -108,8 +108,8 @@ final class Emails
         }
         $mail = clone $mail;
         if (! Schema::hasTable('sn_deliveries') || ! Schema::hasTable('sn_rules')) {
-            if (self::pin($person, $mail)) {
-                Notification::send($person, $mail);
+            foreach (self::recipients($person, $mail) as $copy) {
+                Notification::send($person, $copy);
             }
 
             return;
@@ -120,41 +120,53 @@ final class Emails
 
     public function send(object $person, EventMail $mail): void
     {
-        if (self::pin($person, $mail)) {
-            app(Engine::class)->dispatch('saas.'.$mail->event, $mail);
+        foreach (self::recipients($person, $mail) as $copy) {
+            app(Engine::class)->dispatch('saas.'.$copy->event, $copy);
         }
     }
 
-    private static function pin(object $person, EventMail $mail): bool
+    /** @return iterable<EventMail> */
+    private static function recipients(object $person, EventMail $mail): iterable
     {
-        $address = self::address($person, $mail);
-        if ($address === null) {
-            return false;
-        }
-        $mail->address = $address;
         if (! $person instanceof AnonymousNotifiable) {
             if (! $person instanceof Model || ! is_int($person->getKey())) {
-                return false;
+                return;
             }
-
             $mail->user = $person->getKey();
         }
-
-        return true;
+        foreach (self::addresses($person, $mail) as $address => $name) {
+            $copy = clone $mail;
+            $copy->address = $address;
+            $copy->recipientName = $name;
+            yield $copy;
+        }
     }
 
     public static function matches(object $person, EventMail $mail): bool
     {
         return ($mail->user === null ? $person instanceof AnonymousNotifiable
             : $person instanceof Authenticatable && Access::id($person) === $mail->user && Saas::isCustomer($person))
-            && $mail->address === self::address($person, $mail) && $mail->allows($person);
+            && array_key_exists($mail->address, self::addresses($person, $mail)) && $mail->allows($person);
     }
 
-    private static function address(object $person, EventMail $mail): ?string
+    /** @return array<string, string|null> */
+    private static function addresses(object $person, EventMail $mail): array
     {
         $route = method_exists($person, 'routeNotificationFor') ? $person->routeNotificationFor('mail', $mail) : null;
+        $addresses = [];
+        foreach (is_array($route) ? $route : [$route] as $address => $name) {
+            if (is_numeric($address)) {
+                $address = is_object($name) ? ($name->email ?? null) : $name;
+                $name = null;
+            }
+            if (! is_string($address) || strlen($address) > 254 || ! filter_var($address, FILTER_VALIDATE_EMAIL)
+                || ($name !== null && (! is_string($name) || preg_match('/[\r\n]/', $name)))) {
+                continue;
+            }
+            $addresses[strtolower($address)] ??= $name;
+        }
 
-        return is_string($route) && $route !== '' ? strtolower($route) : null;
+        return $addresses;
     }
 
     /** @param array{mail:EventMail,copy:Copy,useOriginal:bool,id:string} $payload */
@@ -187,7 +199,7 @@ final class Emails
                 ->withSymfonyMessage(static fn (Email $email) => $email->text($text));
         });
 
-        $mailer = Mail::to($address);
+        $mailer = Mail::to([['email' => $address, 'name' => $mail->recipientName]]);
 
         return static function () use ($mailer, $letter): void {
             if ($mailer->send($letter) === null && ! Mail::isFake()) {

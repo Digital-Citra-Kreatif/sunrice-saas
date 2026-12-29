@@ -76,7 +76,7 @@ abstract class CustomerMail extends Notification implements ShouldBeEncrypted, S
             $this->locale = $this->chosenBy($person) ?? $this->language;
         }
 
-        return ['mail'];
+        return [$this instanceof EventMail && isset($this->address) ? PinnedMailChannel::class : 'mail'];
     }
 
     private function chosenBy(object $person): ?string

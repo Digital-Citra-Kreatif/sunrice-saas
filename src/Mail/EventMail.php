@@ -18,6 +18,8 @@ abstract class EventMail extends CustomerMail
 {
     public string $address;
 
+    public ?string $recipientName = null;
+
     public ?int $user = null;
 
     public function __construct(public readonly string $event, public readonly string $occurrence)
