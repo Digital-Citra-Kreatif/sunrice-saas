@@ -66,6 +66,7 @@ final class InvoicesController
         $invoice = Invoice::query()->findOrFail($invoice);
         // Of a way that they didn't take only what Midtrans knows of it: it can be found there.
         $payments = Payment::query()->where('invoice_id', $invoice->id)->where(fn (Builder $says) => $says->happened()->orWhereNotNull('details->midtrans->transaction'))->latest('id')->get();
+        $open = $invoice->status === InvoiceStatus::Open && $payments->doesntContain(fn (Payment $payment): bool => $payment->waits()) && Access::id($staff) !== $invoice->user_id;
         $day = fn (?CarbonImmutable $moment): ?string => $moment === null ? null : Calendar::day($moment);
 
         return Inertia::render('Saas/Invoices/Show', [
@@ -78,7 +79,8 @@ final class InvoicesController
             'payments' => array_values($payments->map(Paper::payment(...))->all()),
             'may' => [
                 'customers' => StaffPermission::ViewCustomers->isFor($staff), 'payments' => StaffPermission::ViewPayments->isFor($staff),
-                'void' => StaffPermission::VoidInvoices->isFor($staff) && $invoice->status === InvoiceStatus::Open && $payments->doesntContain(fn (Payment $payment): bool => $payment->waits()) && Access::id($staff) !== $invoice->user_id,
+                'paid' => $open && StaffPermission::MarkPaid->isFor($staff),
+                'void' => $open && StaffPermission::VoidInvoices->isFor($staff),
             ],
         ]);
     }
@@ -97,6 +99,14 @@ final class InvoicesController
         $invoice = $changes->invoicePreview($request->user(), Customers::query()->findOrFail($customer), $request->all());
 
         return response()->json([...Paper::parts($invoice), 'total' => $invoice->total, 'currency' => $invoice->currency]);
+    }
+
+    public function paid(Request $request, StaffChanges $changes, int $invoice): RedirectResponse
+    {
+        StaffPermission::MarkPaid->require($request->user());
+        $changes->markPaid($request->user(), Invoice::query()->findOrFail($invoice), $request->all());
+
+        return back()->with('success', __('Payment recorded.'));
     }
 
     public function void(Request $request, StaffChanges $changes, int $invoice): RedirectResponse

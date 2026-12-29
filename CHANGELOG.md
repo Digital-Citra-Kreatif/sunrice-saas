@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Retrying a plan order reopens its unpaid invoice. A stale Plan page cannot replace a newer order.
+- Staff with `saas.invoices.paid` can verify a transfer directly on the invoice. Payment and plan changes use the same settlement step as Midtrans.
+
+Run `php artisan migrate` to sync permissions and `php artisan sunrice:assets` to update both panels. No schema changes.
+
 ## 0.4.7 (2026-12-25)
 
 **After you update**, run `php artisan sunrice:assets`. There is nothing to migrate.

@@ -143,3 +143,14 @@ it('shows a proof that was rejected, and money that waits', function () {
     $this->post('/admin/saas/payments/'.Payment::query()->sole()->id.'/reject', ['note' => 'Not there'])->assertSessionHasNoErrors();
     expect($this->get('/admin/saas/payments')->viewData('page')['props']['payments']['total'])->toBe(1)->and($this->get("/admin/saas/invoices/{$invoice->id}")->viewData('page')['props']['payments'])->toHaveCount(1);
 });
+
+it('cannot mark an invoice paid over a mismatched gateway payment awaiting review', function () {
+    ($this->pay)();
+    ($this->shown)('settlement', ['gross_amount' => '99000.00']);
+    $this->actingAs(staff('Mira', 'saas.invoices.view', 'saas.invoices.paid'));
+    $url = "/admin/saas/invoices/{$this->payment->invoice_id}";
+    expect($this->get($url)->viewData('page')['props']['may']['paid'])->toBeFalse();
+    $this->post("{$url}/paid", ['amount' => 100_000, 'currency' => 'IDR', 'reason' => 'Statement'])->assertSessionHasErrors('reason');
+    expect($this->payment->refresh()->status)->toBe(PaymentStatus::Review)
+        ->and($this->payment->invoice->status)->toBe(InvoiceStatus::Open);
+});

@@ -18,6 +18,7 @@ use Sunrice\Saas\Billing\Credit;
 use Sunrice\Saas\Billing\Invoice;
 use Sunrice\Saas\Billing\InvoiceDetails;
 use Sunrice\Saas\Billing\Invoices;
+use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Billing\Tax;
 use Sunrice\Saas\Billing\Transfers;
@@ -176,7 +177,7 @@ final class OwnPlan
             }
             [, $change] = self::wanted($id, $now, $what, $input);
             if ($customer !== null) {
-                return self::invoice($id, $now, $input, $customer);
+                return self::invoice($person, $now, $input, $customer);
             }
             $before = new Allowance($id);
             [$had, $amounts] = [self::features($before), $before->amounts()];
@@ -202,9 +203,21 @@ final class OwnPlan
      * @param  array<mixed>  $input
      * @param  array{name: string, address: string, tax_number: string}  $customer
      */
-    private static function invoice(mixed $id, ?Subscription $now, array $input, array $customer): Invoice
+    private static function invoice(Model $person, ?Subscription $now, array $input, array $customer): Invoice
     {
         [$product, $interval] = self::chosen($input);
+        $id = $person->getKey();
+        // The owner is locked. A retry must never void the invoice it just made.
+        $open = Invoice::query()->where('user_id', $id)->where('status', InvoiceStatus::Open)->first();
+        if ($open !== null && ! $open->renews && $open->product_id === $product->id && $open->interval === $interval
+            && $open->customer['name'] === ($customer['name'] === '' ? Words::person($person)['name'] : $customer['name'])
+            && $open->customer['address'] === $customer['address'] && $open->customer['tax_number'] === $customer['tax_number']
+            && ($input['replace'] ?? null) !== $open->number) {
+            return $open;
+        }
+        if (array_key_exists('replace', $input) && $input['replace'] !== $open?->number) {
+            self::refuse();
+        }
         $invoice = Invoices::issue($id, $product->id, $interval, $customer);
         // Staff can have changed it since we looked. Now it is locked, and nobody can.
         in_array(['buy', $interval], self::options($now, $product->refresh(), self::credit($now, $product)), true) || self::refuse();

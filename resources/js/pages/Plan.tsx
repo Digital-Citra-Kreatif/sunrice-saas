@@ -207,7 +207,7 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
                     {what === 'buy' && <Recipient to={to} onChange={setTo} />}
                 </>
             )}
-            send={(options) => router.post(`${url}/${what}`, { ...values, version, confirmed: impact, ...(what === 'buy' && to) }, { ...options, onError: (errors) => { setRefused(errors); options.onError(errors); } })}>
+            send={(options) => router.post(`${url}/${what}`, { ...values, version, confirmed: impact, ...(what === 'buy' && { ...to, replace: open ?? null }) }, { ...options, onError: (errors) => { setRefused(errors); options.onError(errors); } })}>
             {said.text.filter(Boolean).join(' ')}
         </Confirm>
     );

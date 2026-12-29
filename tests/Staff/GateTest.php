@@ -84,6 +84,7 @@ function change(string $name): array
         'the plan rules' => ['saas.settings.plans', 'put', '/admin/settings/plans', rulesForm(['graceDays' => 30])],
         'billing' => ['saas.settings.billing', 'put', '/admin/settings/billing', billingForm(['taxRate' => '11'])],
         'an invoice' => $sells(fn (): array => ['saas.invoices.create', 'post', SAAS."customers/{$workspace->owner_id}/invoices", ['product' => product([], ['monthly_price' => 100])->id, 'interval' => 'month', 'version' => Subscription::version(null), 'reason' => 'A favour']]),
+        'a verified transfer' => $sells(fn (): array => ['saas.invoices.paid', 'post', SAAS.'invoices/'.invoice($workspace->owner)->id.'/paid', ['reason' => 'Bank statement', 'amount' => 100_000, 'currency' => 'IDR']]),
         'a void invoice' => $sells(fn (): array => ['saas.invoices.void', 'post', SAAS.'invoices/'.invoice($workspace->owner)->id.'/void', ['reason' => 'A mistake']]),
         'a refund' => $sells(function () use ($workspace): array {
             SettlePayment::run($id = payment($workspace->owner)->id);
@@ -93,7 +94,7 @@ function change(string $name): array
     };
 }
 
-dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing', 'an invoice', 'a void invoice', 'a refund']);
+dataset('changes', ['a plan', 'a status', 'a date', 'the days of grace', 'a limit', 'a feature', 'a workspace', 'an entity', 'the owner', 'the settings', 'the plan rules', 'billing', 'an invoice', 'a verified transfer', 'a void invoice', 'a refund']);
 
 it('makes a change with its own permission and a reason, and nothing more', function (string $change) {
     [$permission, $method, $url, $form] = change($change);
@@ -157,6 +158,7 @@ it('asks for the permission itself, whichever code calls it', function () {
             fn (StaffChanges $changes, $staff) => $changes->refundImpact($staff, new Payment, []),
         ],
         'saas.invoices.create' => [fn (StaffChanges $changes, $staff) => $changes->invoice($staff, $this->olga, [])],
+        'saas.invoices.paid' => [fn (StaffChanges $changes, $staff) => $changes->markPaid($staff, new Invoice, [])],
         'saas.invoices.void' => [fn (StaffChanges $changes, $staff) => $changes->voidInvoice($staff, new Invoice, [])],
         'saas.payments.review' => [fn (StaffChanges $changes, $staff) => $changes->payment($staff, new Payment, true, [])],
     ];

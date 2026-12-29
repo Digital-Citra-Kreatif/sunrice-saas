@@ -118,6 +118,7 @@ final class SaasPlugin extends BasePlugin
             Route::get('invoices', [InvoicesController::class, 'index'])->name('invoices.index');
             Route::get('invoices/{invoice}', [InvoicesController::class, 'show'])->where('invoice', self::ID)->name('invoices.show');
             Route::get('invoices/{invoice}/print', [InvoicesController::class, 'print'])->where('invoice', self::ID)->name('invoices.print');
+            Route::post('invoices/{invoice}/paid', [InvoicesController::class, 'paid'])->where('invoice', self::ID)->name('invoices.paid');
             Route::post('invoices/{invoice}/void', [InvoicesController::class, 'void'])->where('invoice', self::ID)->name('invoices.void');
             Route::post('customers/{customer}/invoices', [InvoicesController::class, 'store'])->where('customer', self::ID)->name('customers.invoices');
             Route::post('customers/{customer}/invoices/preview', [InvoicesController::class, 'preview'])->where('customer', self::ID)->name('customers.invoice-preview');

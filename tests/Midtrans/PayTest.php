@@ -6,11 +6,13 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
 use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\InvoicePaid;
 use Sunrice\Saas\Billing\Invoices;
 use Sunrice\Saas\Billing\InvoiceStatus;
 use Sunrice\Saas\Billing\Midtrans;
@@ -261,7 +263,7 @@ it('is not offered when staff turn it off, and who has a page keeps it', functio
 
 it('is the only way to pay when transfers are off, and an invoice gets an account when they are on again', function () {
     billing(['midtrans' => true, 'bankTransfer' => false]);
-    $this->post('/app/plan/buy', ['version' => Subscription::version(null), 'product' => $this->invoice->product_id, 'interval' => 'month'])->assertSessionHasNoErrors();
+    $this->post('/app/plan/buy', ['version' => Subscription::version(null), 'product' => $this->invoice->product_id, 'interval' => 'month', 'replace' => $this->invoice->number])->assertSessionHasNoErrors();
     $this->invoice = Invoice::query()->latest('id')->first();
     $this->url = "/app/invoices/{$this->invoice->id}";
     expect(($this->props)())->payment->toBeNull()->takesProof->toBeFalse()->and(($this->pay)())->toContain('token-')
@@ -372,4 +374,28 @@ it('takes a payment again once staff gave that money back', function () {
     Midtrans::check(($this->last)());
     Refund::record(($this->last)(), 99_000);
     expect(($this->props)())->takesProof->toBeTrue()->midtrans->toBe(['offered' => true, 'state' => null]);
+});
+
+it('orders once and activates only the buyer on a verified settlement, even on retries', function () {
+    $buyer = user('Mira');
+    $this->actingAs($buyer, 'account');
+    $form = ['version' => Subscription::version(null), 'product' => $this->invoice->product_id, 'interval' => 'month', 'replace' => null, 'user_id' => $this->olga->id, 'status' => 'paid'];
+    $this->post('/app/plan/buy', $form)->assertSessionHasNoErrors();
+    $order = Invoice::query()->where('user_id', $buyer->id)->sole();
+    $url = "/app/invoices/{$order->id}";
+    ($this->pay)($url);
+    $this->post('/app/plan/buy', $form)->assertRedirect($url);
+    $this->post('/app/plan/buy', ['replace' => 'old', 'name' => 'Other'] + $form)->assertSessionHasErrors('to');
+    expect(Invoice::query()->where('user_id', $buyer->id)->sole()->id)->toBe($order->id);
+    $reference = ($this->last)()->reference;
+    $this->midtrans->is($reference, 'settlement');
+    $this->postJson('/saas/midtrans', $this->midtrans->message($reference, key: 'wrong'))->assertForbidden();
+    expect(Subscription::query()->count())->toBe(0);
+    Event::fake([InvoicePaid::class]);
+    foreach ([1, 2] as $attempt) {
+        $this->postJson('/saas/midtrans', $this->midtrans->message($reference))->assertOk();
+        expect(Subscription::query()->sole())->user_id->toBe($buyer->id)->invoice_id->toBe($order->id);
+    }
+    Event::assertDispatchedTimes(InvoicePaid::class, 1);
+    $this->post('/app/plan/buy', $form)->assertSessionHasErrors('confirmed');
 });

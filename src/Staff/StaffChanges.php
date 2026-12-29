@@ -589,6 +589,40 @@ final class StaffChanges
     }
 
     /**
+     * A transfer staff verified at the bank without a customer proof.
+     *
+     * @param  array<mixed>  $input  amount, currency, reason
+     */
+    public function markPaid(?Authenticatable $staff, Invoice $seen, array $input): void
+    {
+        StaffPermission::MarkPaid->require($staff);
+        $this->requireOther($staff, $seen->user_id, __('You can\'t decide about your own payment. Ask a colleague.'));
+        $reason = $this->reason($input);
+        if (($input['amount'] ?? null) !== $seen->total || ($input['currency'] ?? null) !== $seen->currency) {
+            throw ValidationException::withMessages(['amount' => __('The transfer must match the invoice total and currency.')]);
+        }
+
+        DB::transaction(function () use ($staff, $seen, $reason): void {
+            $this->lock([$seen->user_id, Access::id($staff)])->contains($seen->user_id) || throw (new ModelNotFoundException)->setModel($seen::class);
+            $invoice = $seen->refresh();
+            $invoice->status === InvoiceStatus::Open || throw ValidationException::withMessages(['reason' => __('This invoice was paid or is void already. Load the page again.')]);
+            $payment = Transfers::last($invoice);
+            if ($payment?->status !== PaymentStatus::Pending) {
+                $payment = Payment::for($invoice, Transfers::METHOD, []);
+                $payment->save();
+            }
+            // Check again under the invoice lock. Midtrans can report money without locking the owner.
+            SettlePayment::run($payment->id,
+                fn (Payment $paid) => $paid->forceFill(['reviewed_by' => Access::id($staff), 'reviewed_at' => now()]),
+                fn (Payment $now): bool => $now->status === PaymentStatus::Pending && Payment::query()->where('invoice_id', $invoice->id)->waiting()->lockForUpdate()->doesntExist(),
+            ) || throw ValidationException::withMessages(['reason' => __('This payment cannot be recorded. Check the invoice and its payments.')]);
+            $this->log->record('approved', 'payment', $payment->id, $invoice->number, $reason, [
+                'status' => ['pending', 'paid'], 'amount' => ['none', "{$invoice->currency} {$invoice->total}"],
+            ]);
+        }, 3);
+    }
+
+    /**
      * Nobody has to pay it any more. Not once it is paid: then the money goes back.
      *
      * @param  array<mixed>  $input  reason
