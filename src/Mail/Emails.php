@@ -67,7 +67,7 @@ final class Emails
                 $messages[$language] = ['subject' => $subject, 'preheader' => '', 'heading' => __('A message from {brand}', [], $language), 'body' => '<p>'.e($subject).'</p>'];
             }
             $registry->register(new Definition(
-                key: $key, label: __($label),
+                key: $key, label: static fn () => __($label),
                 types: ['brand' => 'text'], sample: ['brand' => 'Studio'],
                 values: static fn (EventMail $mail) => ['brand' => $mail->sender()],
                 identity: static fn (EventMail $mail) => $mail->occurrence,
@@ -76,8 +76,24 @@ final class Emails
                 locale: static fn (EventMail $mail) => $mail->locale,
                 deliver: self::deliver(...),
                 prepare: (new self)->prepare(...),
+                fieldLabels: ['brand' => static fn () => __('Panel name')],
+                recipientLabels: ['email' => static fn () => self::audience($event)],
+                overlapLabel: static fn () => __('Several active notifications use this event. Only the first in the list that matches is sent.'),
             ));
         }
+    }
+
+    /** Who gets it, for the editor. */
+    private static function audience(string $event): string
+    {
+        return match ($event) {
+            'payment.proof', 'midtrans.waits', 'midtrans.back', 'midtrans.new' => __('Payment reviewer'),
+            'workspace.invited' => __('Invited person'),
+            'workspace.offered' => __('Proposed new owner'),
+            'workspace.transferred' => __('Previous and new owner'),
+            'workspace.removed' => __('Removed member'),
+            default => __('Customer'),
+        };
     }
 
     /**

@@ -15,7 +15,7 @@
         "illuminate/support": "^13.0",
         "intervention/image": "^3.7",
         "sunrice/admin": "^0.8.26",
-        "sunrice/notifications": "^0.1.1"
+        "sunrice/notifications": "^0.1.2"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",

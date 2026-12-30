@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**After you update**, run `php artisan sunrice:assets`. There is nothing to migrate.
+
+- **Settings → Email notifications** says in the panel's language what each mail is about and who gets it, such as "Customer" or "Payment reviewer". When several active notifications use the same event, it says that only the first that matches is sent. Saved notifications keep their names. This needs Sunrice Notifications 0.1.2 or later in the 0.1 series.
+
 ## 0.4.8 (2026-12-29)
 
 - Retrying a plan order reopens its unpaid invoice. To replace an open invoice, custom checkout forms must send its number in `replace`. A stale Plan page cannot replace a newer order.
