@@ -72,8 +72,13 @@ export function Warning({ children }: { children: ReactNode }) {
  * `url` there is nothing to ask yet.
  */
 export function useAnswer<T extends object>(url: string | null, form: Record<string, unknown>, errors: object): Partial<T> | null {
+    return useReply<T>(url, form, errors)?.said ?? null;
+}
+
+/** The same, for who also has to know why there is no answer. `said` is empty then, and `refused` is what the server says is wrong, when it said so. */
+export function useReply<T extends object>(url: string | null, form: Record<string, unknown>, errors: object): { said: Partial<T>; refused?: string } | null {
     const body = JSON.stringify(form);
-    const [answer, setAnswer] = useState<{ body: string; errors: object; said: Partial<T> } | null>(null);
+    const [answer, setAnswer] = useState<{ body: string; errors: object; said: Partial<T>; refused?: string } | null>(null);
 
     useEffect(() => {
         if (url === null) return undefined;
@@ -86,7 +91,8 @@ export function useAnswer<T extends object>(url: string | null, form: Record<str
                     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) },
                 });
                 // Not a form that can be saved yet: saving says what is wrong with it.
-                setAnswer({ body, errors, said: response.ok ? { ...await response.json() } : {} });
+                const said = response.ok || response.status === 422 ? await response.json() : {};
+                setAnswer({ body, errors, ...(response.ok ? { said: { ...said } } : { said: {}, refused: Object.values<string[]>(said.errors ?? {})[0]?.[0] }) });
             } catch {
                 if (!request.signal.aborted) setAnswer({ body, errors, said: {} });
             }
@@ -98,7 +104,7 @@ export function useAnswer<T extends object>(url: string | null, form: Record<str
         };
     }, [url, body, errors]);
 
-    return answer?.body === body && answer.errors === errors ? answer.said : null;
+    return answer?.body === body && answer.errors === errors ? answer : null;
 }
 
 /** What the change in this form would take away. */

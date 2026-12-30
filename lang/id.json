@@ -994,5 +994,8 @@
     "Save mine anyway": "Tetap simpan versi saya",
     "Save your version over theirs? Their changes are replaced.": "Perubahan admin lain akan diganti dengan isian Anda.",
     ":name is now number :place of :count.": ":name sekarang di urutan :place dari :count.",
-    "Choose the file first.": "Pilih filenya dulu."
+    "Choose the file first.": "Pilih filenya dulu.",
+    "Working out the total…": "Menghitung total…",
+    "The total could not be loaded, so the invoice can't be made yet.": "Total gagal dimuat, jadi invoice belum bisa dibuat.",
+    "Try again": "Coba lagi"
 }

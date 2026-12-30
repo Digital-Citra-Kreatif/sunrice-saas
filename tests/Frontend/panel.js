@@ -37,6 +37,7 @@ export function useForm(first) {
 
     return {
         data, errors, processing, isDirty: data !== first, post: submit, put: submit, transform: (change) => { form.change = change; },
+        clearErrors: () => setErrors({}),
         setData: (key, value) => setData((now) => (typeof key === 'function' ? key(now) : { ...now, [key]: value })),
     };
 }

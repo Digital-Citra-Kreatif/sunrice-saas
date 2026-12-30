@@ -111,6 +111,55 @@ test('a dialog says what is wrong under the field it is about, and its button is
     assert.equal(page.given('amount')['aria-describedby'], 'amount-error');
 });
 
+test('an invoice is only made while its total is on the screen, and what is missing is still said', async (t) => {
+    const product = (id, name) => ({ id, name, active: true, intervals: ['month', 'year'], prices: [100, 1000], currency: 'IDR', includes: [] });
+    const props = { invoices: [], customer: { id: 1, name: 'Olga', email: 'o@example.com' }, plan: null, version: 'one', products: [product(1, 'Starter'), product(2, 'Studio')], mayMake: true };
+    const total = (name) => ({ ok: true, status: 200, json: async () => ({ lines: [{ name, interval: 'month', amount: 100 }], subtotal: 100, tax: 0, total: 100, currency: 'IDR', percent: null }) });
+    let reply = total('Line of Starter');
+    t.mock.method(globalThis, 'fetch', async () => { if (reply instanceof Error) throw reply; return reply; });
+    const make = () => page.given('Make the invoice');
+    page = await show((await load('/resources/js/pages/Customers/Invoices.tsx')).Invoices, props);
+    await page.click('Make an invoice');
+    assert.ok(make().disabled);
+    assert.ok(page.has('Working out the total…'));
+    await page.wait();
+    assert.ok(page.has('Line of Starter'));
+    assert.ok(!make().disabled);
+
+    // The total of before is not that of the plan or the period they choose now.
+    for (const [field, value] of [['product', '2'], ['interval', 'year']]) {
+        reply = total(`Line of ${value}`);
+        await page.choose(field, value);
+        assert.ok(make().disabled);
+        assert.ok(!page.has('Line of'));
+        await page.wait();
+        assert.ok(page.has(`Line of ${value}`));
+        assert.ok(!make().disabled);
+    }
+
+    await page.submit();
+    await page.answer(props, { reason: 'Say why.' });
+    assert.equal(page.find('reason-error').textContent, 'Say why.');
+
+    reply = new Error('offline');
+    await page.choose('product', '1');
+    await page.wait();
+    assert.ok(make().disabled);
+    assert.ok(page.has('The total could not be loaded'));
+    reply = total('Line of again');
+    await page.click('Try again');
+    await page.wait();
+    assert.ok(page.has('Line of again'));
+    assert.ok(!make().disabled);
+
+    reply = { ok: false, status: 422, json: async () => ({ message: 'No.', errors: { product: ['They paid already.'] } }) };
+    await page.choose('product', '2');
+    await page.wait();
+    assert.equal(page.find('product-error').textContent, 'They paid already.');
+    assert.ok(make().disabled);
+    assert.ok(!page.has('The total could not be loaded'));
+});
+
 test('a plan is moved without losing the focus, and it is said where it is', async () => {
     const row = (id, name) => ({ id, name, description: null, currency: 'IDR', monthly: 1, yearly: null, trial: 0, active: true, used: true, customers: 0, includes: [] });
     const [a, b, c] = [row(1, 'A'), row(2, 'B'), row(3, 'C')];

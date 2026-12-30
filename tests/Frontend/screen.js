@@ -76,6 +76,9 @@ export async function show(Component, props) {
         has: (text) => document.body.textContent.includes(text),
         type: (id, value) => act(async () => given(find(id)).onChange({ target: { value } })),
         click: (label) => act(async () => { find(label).focus(); given(find(label)).onClick?.(); }),
+        choose: (id, value) => act(async () => given(find(id).parentNode).onValueChange(value)),
+        /** Until what a form asks while it is filled in is answered. */
+        wait: () => act(() => new Promise((done) => setTimeout(done, 300))),
         submit: () => act(async () => given(all().find((node) => node.nodeName === 'form')).onSubmit({ preventDefault() {} })),
         /** The server answers the last request: with other props, and with what is wrong. As Inertia does: first the page, then the rest. */
         answer: async (now, errors) => {

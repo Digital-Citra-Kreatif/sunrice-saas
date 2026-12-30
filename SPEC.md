@@ -1354,7 +1354,7 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Two people in one form.** A plan and the settings of Access, Plan rules and Billing are saved with the version that the form was filled in from. When a colleague saved first, the server refuses and nothing is saved. The form keeps what is typed, says what happened, and asks: load theirs, or save mine anyway. Saving anyway sends the version that the page has by then, so it is refused again when a third person saved after that. A form is only filled in again after its own save, or when somebody asks for theirs.
 
-**What is wrong is said at the field**, for all fields in one answer, a missing reason included. What is about no field is under the title, or above the buttons of a dialog. A button is not greyed for something that is missing: pressing it says what.
+**What is wrong is said at the field**, for all fields in one answer, a missing reason included. What is about no field is under the title, or above the buttons of a dialog. A button is not greyed for something that is missing: pressing it says what. One waits: an invoice is mailed to the customer at once, so it can't be made before its total is on the screen, for the plan and period that are chosen now. The form says that the total is being worked out, or why there is none.
 
 `saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.invoices.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 
