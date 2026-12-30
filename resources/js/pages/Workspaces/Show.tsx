@@ -106,7 +106,7 @@ function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switch
                         {!on && ' '}{!on && t('This stops only this one: they can make another while they have room. To stop a person, lock their account under Users.')}
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Reason value={form.data.reason} onChange={(reason) => form.setData('reason', reason)} error={form.errors.reason} />
                     <Problem message={form.errors.on} />
                     <DialogFooter>
@@ -137,9 +137,9 @@ function TransferDialog({ workspace, url, labels, onClose }: { workspace: Worksp
                     <DialogTitle>{t('Transfer :name', { name: workspace.name })}</DialogTitle>
                     <DialogDescription>{t('The new owner gets the workspace and everything in it, and their limits count from then on. :owner stays in it as a workspace admin.', { owner: workspace.owner.name })} {t('Open invitations for new workspace admins are withdrawn.')}</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="email" required label={t('Email address of the new owner')} error={errors.email} help={t('Someone with a verified account. They needn\'t be in the workspace yet.')}>
-                        <Input id="email" type="email" required value={form.data.email} aria-invalid={errors.email !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />
+                        {(control) => <Input {...control} type="email" value={form.data.email} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />}
                     </Field>
                     {lost.length > 0 && (
                         <Warning>{t('They have no room for everything. This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, count]) => `${labels[key] ?? t('Workspaces')}: ${count}`).join(', ') })}</Warning>
@@ -148,7 +148,7 @@ function TransferDialog({ workspace, url, labels, onClose }: { workspace: Worksp
                     <Problem message={errors.confirmed} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing || impact === null}>{t('Transfer')}</Button>
+                        <Button type="submit" disabled={form.processing}>{t('Transfer')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

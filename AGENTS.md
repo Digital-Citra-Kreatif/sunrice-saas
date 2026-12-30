@@ -69,6 +69,7 @@ composer test                  # Once, before you push: everything, on SQLite in
 composer lint                  # Pint (test mode); composer format fixes
 composer analyse               # Larastan, level max
 npm ci && npm run build        # the staff and customer pages, into dist/: commit both
+npm test                       # what these pages do in a browser, without one. A few seconds.
 ```
 
 Both use three processes, so that a machine with four cores can go on with something else.

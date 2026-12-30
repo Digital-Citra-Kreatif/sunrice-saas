@@ -153,19 +153,19 @@ function Invite({ url, admin, onClose, ...given }: { url: string; admin: boolean
                     <DialogTitle>{t('Invite someone')}</DialogTitle>
                     <DialogDescription>{t('They get an email with a link that works once, for 7 days, and only for this address.')}</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="email" required label={t('Email address')} error={form.errors.email}>
-                        <Input id="email" type="email" required maxLength={255} autoComplete="off" value={form.data.email} aria-invalid={form.errors.email !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />
+                        {(control) => <Input {...control} type="email" maxLength={255} autoComplete="off" value={form.data.email} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />}
                     </Field>
                     {admin && (
                         <Field id="role" label={t('Role')} error={form.errors.role} help={form.data.role === 'admin' ? t('Can also add, delete, and invite people.') : t('Can see and edit what is in the workspace.')}>
-                            <Select value={form.data.role} onValueChange={(value: string) => form.setData('role', value)}>
-                                <SelectTrigger id="role" className="saas:w-full"><SelectValue /></SelectTrigger>
+                            {(control) => <Select value={form.data.role} onValueChange={(value: string) => form.setData('role', value)}>
+                                <SelectTrigger {...control} className="saas:w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="member">{role('member')}</SelectItem>
                                     <SelectItem value="admin">{role('admin')}</SelectItem>
                                 </SelectContent>
-                            </Select>
+                            </Select>}
                         </Field>
                     )}
                     <DialogFooter>

@@ -7,30 +7,41 @@ import { count } from './state';
 /** How many of each thing a change takes away, by key. */
 export type Impact = Record<string, number>;
 
-/** `required` is for the eye, as in the panel's own forms: the field itself says it to who doesn't see it. */
-export function Field({ id, label, required, help, error, children }: { id: string; label: string; required?: boolean; help?: ReactNode; error?: string; children: ReactNode }) {
+/** What an input says of itself to who doesn't see its label, help and error. */
+export interface Control { id: string; 'aria-required'?: true; 'aria-invalid'?: true; 'aria-describedby'?: string }
+
+/** The help is in `{id}-help` and the error in `{id}-error`. */
+export function control(id: string, { required, help, error }: { required?: boolean; help?: ReactNode; error?: string }): Control {
+    const described = [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ');
+
+    return { id, ...(required && { 'aria-required': true }), ...(error && { 'aria-invalid': true }), ...(described && { 'aria-describedby': described }) };
+}
+
+/** Label, input, help, error. The input is a function that gets what ties it to the others: `{(control) => <Input {...control} />}`. */
+export function Field({ id, label, required, help, error, children }: { id: string; label: string; required?: boolean; help?: ReactNode; error?: string; children: ReactNode | ((control: Control) => ReactNode) }) {
     return (
         <div className="saas:grid saas:min-w-0 saas:grid-cols-1 saas:content-start saas:gap-2">
             <Label htmlFor={id}>{label}{required && <span className="saas:text-destructive" aria-hidden>*</span>}</Label>
-            {children}
-            {help && <p className="saas:text-sm saas:text-muted-foreground">{help}</p>}
-            <Problem message={error} />
+            {typeof children === 'function' ? children(control(id, { required, help, error })) : children}
+            {help && <p id={`${id}-help`} className="saas:text-sm saas:text-muted-foreground">{help}</p>}
+            <Problem id={`${id}-error`} message={error} />
         </div>
     );
 }
 
-export function Problem({ message }: { message?: string }) {
-    return message ? <p role="alert" className="saas:text-sm saas:text-destructive">{message}</p> : null;
+export function Problem({ id, message }: { id?: string; message?: string }) {
+    return message ? <p id={id} role="alert" className="saas:text-sm saas:text-destructive">{message}</p> : null;
 }
 
 /** A switch with its meaning. */
-export function Choice({ id, label, help, checked, onChange }: { id: string; label: string; help: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Choice({ id, label, help, error, checked, onChange }: { id: string; label: string; help: string; error?: string; checked: boolean; onChange: (checked: boolean) => void }) {
     return (
         <div className="saas:flex saas:items-start saas:gap-3">
-            <Switch id={id} checked={checked} onCheckedChange={onChange} />
+            <Switch {...control(id, { help, error })} checked={checked} onCheckedChange={onChange} />
             <div className="saas:grid saas:gap-0.5">
                 <Label htmlFor={id} className="saas:font-normal">{label}</Label>
-                <p className="saas:text-[13px] saas:text-muted-foreground">{help}</p>
+                <p id={`${id}-help`} className="saas:text-[13px] saas:text-muted-foreground">{help}</p>
+                <Problem id={`${id}-error`} message={error} />
             </div>
         </div>
     );
@@ -40,7 +51,7 @@ export function Choice({ id, label, help, checked, onChange }: { id: string; lab
 export function Reason({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
     return (
         <Field id="reason" label={t('Reason')} required error={error} help={t('Kept in the activity log with your name. The customer does not see it.')}>
-            <Textarea id="reason" aria-required rows={2} maxLength={250} value={value} aria-invalid={error !== undefined} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)} />
+            {(control) => <Textarea {...control} rows={2} maxLength={250} value={value} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value)} />}
         </Field>
     );
 }
@@ -121,6 +132,11 @@ export function Lost({ impact, labels, amounts }: { impact: Impact | null; label
 /** The number in a field, or null when there is none: never a guess. */
 export function whole(text: string): number | null {
     return /^\d+$/.test(text.trim()) ? Number(text) : null;
+}
+
+/** To send: the number, null when the field is empty, and what can't be read as a number as it is. The server says what is wrong with it. */
+export function typed(text: string): number | string | null {
+    return text.trim() === '' ? null : whole(text) ?? text;
 }
 
 /** "31 March 2027" from "2027-03-31", also in English: the paper of an invoice writes it so. */

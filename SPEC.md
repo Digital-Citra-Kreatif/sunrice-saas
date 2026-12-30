@@ -1352,6 +1352,10 @@ Added by `Saas::staff($panel)`, in multi-tenant mode only.
 
 **Billing** (Settings) has what has an effect now: billing on or off, bank transfer with its account, Midtrans with whether its key is there and in which mode, the seller, tax, and the number of an invoice. It says how many payments still wait. A change needs a reason and is in the activity log with the old and new values.
 
+**Two people in one form.** A plan and the settings of Access, Plan rules and Billing are saved with the version that the form was filled in from. When a colleague saved first, the server refuses and nothing is saved. The form keeps what is typed, says what happened, and asks: load theirs, or save mine anyway. Saving anyway sends the version that the page has by then, so it is refused again when a third person saved after that. A form is only filled in again after its own save, or when somebody asks for theirs.
+
+**What is wrong is said at the field**, for all fields in one answer, a missing reason included. What is about no field is under the title, or above the buttons of a dialog. A button is not greyed for something that is missing: pressing it says what.
+
 `saas.customers.*`, `saas.workspaces.*`, `saas.products.*`, `saas.invoices.*`, `saas.payments.*` and `saas.settings.*` are registered as privileged, so granting them sends Admin's security alert.
 
 ## 13. Compatibility

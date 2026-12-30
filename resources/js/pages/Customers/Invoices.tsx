@@ -72,20 +72,20 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
                     <DialogTitle>{t('Make an invoice')}</DialogTitle>
                     <DialogDescription>{t('For :customer, who gets it by mail and pays it on their own page. One that is still to be paid is no longer valid then. Did they transfer the money for that one already? Then ask them to send the proof there, and make no new one.', { customer: customer.name })}</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="product" label={t('Plan')} error={errors.product}>
-                        <Choose id="product" value={String(data.product)} options={sold.map((product) => [String(product.id), product.name])}
-                            onChange={(id) => form.setData((now) => ({ ...now, ...pick(sold.find((product) => product.id === Number(id)), now.interval) }))} />
+                        {(control) => <Choose {...control} value={String(data.product)} options={sold.map((product) => [String(product.id), product.name])}
+                            onChange={(id) => form.setData((now) => ({ ...now, ...pick(sold.find((product) => product.id === Number(id)), now.interval) }))} />}
                     </Field>
                     <Field id="interval" label={t('Period')} error={errors.interval}
                         help={renews ? t('This is their next period. It starts when the one they have ends.') : t('It starts when it is paid, in place of what they have. Days they paid and would not use come off.')}>
-                        <Choose id="interval" value={data.interval} onChange={(interval) => form.setData('interval', interval)} options={intervals(chosen).map((interval) => [interval, per(interval)])} />
+                        {(control) => <Choose {...control} value={data.interval} onChange={(interval) => form.setData('interval', interval)} options={intervals(chosen).map((interval) => [interval, per(interval)])} />}
                     </Field>
                     {draft?.lines && <div className="saas:rounded-md saas:border saas:border-border saas:p-4"><Sums invoice={draft as Parts & Invoice} /></div>}
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason ?? errors.to} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing || draft === null}>{t('Make the invoice')}</Button>
+                        <Button type="submit" disabled={form.processing}>{t('Make the invoice')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

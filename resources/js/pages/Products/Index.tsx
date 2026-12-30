@@ -32,10 +32,17 @@ export default function ProductsIndex({ products, may }: Props) {
     useBreadcrumbs([{ label: t('Plans') }]);
     const [deleting, setDeleting] = useState<Product | null>(null);
     const [busy, setBusy] = useState(false);
+    const [moved, setMoved] = useState('');
+    // The buttons stay on: one that is turned off loses the focus, and with it the place of who moves a plan with the keyboard.
     const move = (from: number, to: number) => {
+        const product = products[from];
+        if (busy || !product || to < 0 || to >= products.length) return;
         const ids = products.map((product) => product.id);
         ids.splice(to, 0, ...ids.splice(from, 1));
-        router.put(adminUrl('saas/products/order'), { ids }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+        router.put(adminUrl('saas/products/order'), { ids }, {
+            preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false),
+            onSuccess: () => setMoved(t(':name is now number :place of :count.', { name: product.name, place: to + 1, count: products.length })),
+        });
     };
     const add = <Button asChild><Link href={adminUrl('saas/products/create')}><Plus />{t('New plan')}</Link></Button>;
 
@@ -65,8 +72,8 @@ export default function ProductsIndex({ products, may }: Props) {
                                     {may.delete && !row.used && <Button variant="ghost" size="icon" className="saas:size-8" aria-label={t('Delete :name', { name: row.name })} onClick={() => setDeleting(row)}><Trash2 /></Button>}
                                     {may.update && products.length > 1 && (
                                         <>
-                                            <Button variant="ghost" size="icon" className="saas:size-8" disabled={busy || at === 0} aria-label={t('Move :name up', { name: row.name })} onClick={() => move(at, at - 1)}><ArrowUp /></Button>
-                                            <Button variant="ghost" size="icon" className="saas:size-8" disabled={busy || at === products.length - 1} aria-label={t('Move :name down', { name: row.name })} onClick={() => move(at, at + 1)}><ArrowDown /></Button>
+                                            <Button variant="ghost" size="icon" className="saas:size-8 saas:aria-disabled:opacity-50" aria-disabled={at === 0} aria-label={t('Move :name up', { name: row.name })} onClick={() => move(at, at - 1)}><ArrowUp /></Button>
+                                            <Button variant="ghost" size="icon" className="saas:size-8 saas:aria-disabled:opacity-50" aria-disabled={at === products.length - 1} aria-label={t('Move :name down', { name: row.name })} onClick={() => move(at, at + 1)}><ArrowDown /></Button>
                                         </>
                                     )}
                                 </div>
@@ -75,6 +82,7 @@ export default function ProductsIndex({ products, may }: Props) {
                     }] : []),
                 ]} />
             </Card>
+            <p aria-live="polite" className="saas:sr-only">{moved}</p>
             {deleting && (
                 <Confirm title={t('Delete :name?', { name: deleting.name })} action={t('Delete')} destructive onClose={() => setDeleting(null)}
                     send={(options) => router.delete(adminUrl(`saas/products/${deleting.id}`), options)}>

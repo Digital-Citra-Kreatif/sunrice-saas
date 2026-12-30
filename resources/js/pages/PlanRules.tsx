@@ -1,8 +1,9 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, PageHeader, SettingsLayout, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry } from '@imajiner/admin-sdk/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Input, PageHeader, SettingsLayout, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry } from '@imajiner/admin-sdk/ui';
 import { Head, useForm } from '@inertiajs/react';
 import type { ChangeEvent } from 'react';
-import { Choice, Field, Problem, Reason, Warning, whole } from '../form';
+import { Choice, Field, Reason, typed, Warning, whole, type Control } from '../form';
+import { Refused, renewable, Save, useSeen, type Renew } from '../saving';
 
 interface Props {
     /** What the settings were when this page was loaded: nobody saves over a change they haven't seen. */
@@ -18,38 +19,35 @@ interface Props {
     settingsNav: SettingsNavEntry[];
 }
 
-/** Starts afresh with what was saved: the version is another one then. */
-export default function PlanRules(props: Props) {
-    return <RulesForm key={props.version} {...props} />;
-}
+export default renewable(RulesForm);
 
-function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDays, people, settingsNav }: Props) {
+function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDays, people, settingsNav, renew }: Props & Renew) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Plan rules') }]);
     const form = useForm({ plans, trials, graceDays: String(graceDays), renewalDays: String(renewalDays), reminderDays: String(reminderDays), reason: '' });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
+    const seen = useSeen(version);
     const save = () => {
-        form.transform((now) => ({ ...now, version, graceDays: whole(now.graceDays), renewalDays: whole(now.renewalDays), reminderDays: whole(now.reminderDays) }) as unknown as typeof data);
-        form.put(adminUrl('settings/plans'), { preserveScroll: true });
+        form.transform((now) => ({ ...now, version: seen.version(), graceDays: typed(now.graceDays), renewalDays: typed(now.renewalDays), reminderDays: typed(now.reminderDays) }) as unknown as typeof data);
+        form.put(adminUrl('settings/plans'), { preserveScroll: true, onSuccess: renew });
     };
     useUnsavedChanges(form.isDirty, save);
-    const days = (id: 'graceDays' | 'renewalDays' | 'reminderDays', min: number, max: number) => ({
-        id, type: 'number', min, max, step: 1, inputMode: 'numeric' as const, required: true, className: 'saas:w-28', value: data[id], 'aria-invalid': errors[id] !== undefined,
-        onChange: (e: ChangeEvent<HTMLInputElement>) => form.setData(id, e.target.value),
-    });
+    const days = (id: 'graceDays' | 'renewalDays' | 'reminderDays', min: number, max: number) => (control: Control) => (
+        <Input {...control} type="number" min={min} max={max} step={1} inputMode="numeric" className="saas:w-28" value={data[id]} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData(id, e.target.value)} />
+    );
 
     return (
         <SettingsLayout items={settingsNav} current="plans">
             <Head title={t('Plan rules')} />
-            <form className="saas:flex saas:flex-col saas:gap-6" onSubmit={(event) => { event.preventDefault(); save(); }}>
-                <PageHeader title={t('Plan rules')} description={t('For all plans and everyone who has one. What you sell is under Plans.')} />
+            <form noValidate className="saas:flex saas:flex-col saas:gap-6" onSubmit={(event) => { event.preventDefault(); save(); }}>
+                <PageHeader title={t('Plan rules')} description={t('For all plans and everyone who has one. What you sell is under Plans.')} primary={<Save busy={form.processing} />} />
+                <Refused seen={seen} busy={form.processing} errors={errors} onMine={save} renew={renew} />
 
                 <Card>
                     <CardHeader><CardTitle>{t('What customers can do')}</CardTitle></CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Choice id="plans" label={t('Plans')} help={t('On: customers have a page where they see their plan, take a free one, choose something smaller, and cancel. Plans end on their day.')}
-                            checked={data.plans} onChange={(checked) => form.setData('plans', checked)} />
-                        <Problem message={errors.plans} />
+                            error={errors.plans} checked={data.plans} onChange={(checked) => form.setData('plans', checked)} />
                         {plans && !data.plans && (
                             <Warning>{people.all === 1 ? t('1 person has a plan now, and keeps what it gives.') : t(':count people have a plan now, and keep what it gives.', { count: people.all })} {t('Until you turn this on again no plan ends or renews, nobody can change one, staff included, and customers do not see the page.')}</Warning>
                         )}
@@ -70,8 +68,8 @@ function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDay
                         <CardDescription>{t('With billing on, a plan that has a price is renewed by an invoice. Who pays it early loses no days: the next period starts when this one ends.')}</CardDescription>
                     </CardHeader>
                     <CardContent className="saas:grid saas:grid-cols-1 saas:gap-5 saas:sm:grid-cols-2">
-                        <Field id="renewalDays" required label={t('Send the invoice, days before the end')} error={errors.renewalDays} help={t('Counts from the next run. Invoices that were sent stay.')}><Input {...days('renewalDays', 1, 60)} /></Field>
-                        <Field id="reminderDays" required label={t('Send a reminder, days before the end')} error={errors.reminderDays} help={t('Only to who has not paid. They also get a mail when the days of grace start, and one day before those are over.')}><Input {...days('reminderDays', 1, 60)} /></Field>
+                        <Field id="renewalDays" required label={t('Send the invoice, days before the end')} error={errors.renewalDays} help={t('Counts from the next run. Invoices that were sent stay.')}>{days('renewalDays', 1, 60)}</Field>
+                        <Field id="reminderDays" required label={t('Send a reminder, days before the end')} error={errors.reminderDays} help={t('Only to who has not paid. They also get a mail when the days of grace start, and one day before those are over.')}>{days('reminderDays', 1, 60)}</Field>
                     </CardContent>
                 </Card>
 
@@ -82,7 +80,7 @@ function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDay
                     </CardHeader>
                     <CardContent className="saas:grid saas:gap-5">
                         <Field id="graceDays" required label={t('Days of grace')} error={errors.graceDays} help={t('0: the plan ends at once. A number set on a customer\'s own page comes before this one.')}>
-                            <Input {...days('graceDays', 0, 365)} />
+                            {days('graceDays', 0, 365)}
                         </Field>
                         {whole(data.graceDays) !== graceDays && people.grace > 0 && (
                             <Warning>{people.grace === 1 ? t('1 person is in grace now. Their end date stays as it is.') : t(':count people are in grace now. Their end dates stay as they are.', { count: people.grace })} {t('This is for grace that begins later.')}</Warning>
@@ -91,11 +89,7 @@ function RulesForm({ version, plans, trials, graceDays, renewalDays, reminderDay
                 </Card>
 
                 <Card>
-                    <CardContent className="saas:grid saas:gap-4">
-                        <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
-                        <Problem message={errors.version} />
-                        <div><Button type="submit" disabled={form.processing}>{t('Save')}</Button></div>
-                    </CardContent>
+                    <CardContent><Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} /></CardContent>
                 </Card>
             </form>
         </SettingsLayout>

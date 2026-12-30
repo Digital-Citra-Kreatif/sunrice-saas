@@ -6,7 +6,7 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import { History } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Field, Lost, Problem, Reason, useImpact, Warning, whole } from '../../form';
+import { Field, Lost, Problem, Reason, typed, useImpact, Warning } from '../../form';
 import type { Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
 import { amount, counted, onOff, role, State, Whole } from '../../state';
@@ -147,7 +147,7 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
         reason: '',
     });
     const errors = form.errors as Record<string, string | undefined>;
-    const values = { key: form.data.key, to: form.data.to, value: whole(form.data.value), until: form.data.until };
+    const values = { key: form.data.key, to: form.data.to, value: typed(form.data.value), until: form.data.until };
     const impact = useImpact(`${url}/impact`, values, form.errors);
 
     const save = (event: FormEvent) => {
@@ -167,10 +167,10 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                             : t('For :customer. Now: :state.', { customer: customer.name, state: days ? days.days : onOff(feature?.on === true) })}
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="to" label={limit ? t('May have') : t('Set to')} help={days && t('It counts for grace that begins later. For grace that is running, change its end date.')} error={errors.to}>
-                        <Select value={form.data.to} onValueChange={(value: string) => form.setData('to', value)}>
-                            <SelectTrigger id="to" className="saas:w-full"><SelectValue /></SelectTrigger>
+                        {(control) => <Select value={form.data.to} onValueChange={(value: string) => form.setData('to', value)}>
+                            <SelectTrigger {...control} className="saas:w-full"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 {!feature ? <>
                                     <SelectItem value="number">{t('A number')}</SelectItem>
@@ -181,12 +181,11 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                                 </>}
                                 {item.own && <SelectItem value="default">{plan === null ? t('Same as everyone (:default)', { default: free }) : t('As in their plan, :plan (:default)', { plan, default: free })}</SelectItem>}
                             </SelectContent>
-                        </Select>
+                        </Select>}
                     </Field>
                     {form.data.to === 'number' && (
                         <Field id="value" required label={days ? t('How many days') : limit?.monthly ? t('How many per month') : t('How many')} error={errors.value}>
-                            <Input id="value" type="number" min={0} step={1} inputMode="numeric" required value={form.data.value} aria-invalid={errors.value !== undefined}
-                                onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('value', e.target.value)} />
+                            {(control) => <Input {...control} type="number" min={0} step={1} inputMode="numeric" value={form.data.value} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('value', e.target.value)} />}
                         </Field>
                     )}
                     {form.data.to !== 'default' && (
@@ -204,7 +203,7 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                     <Problem message={errors.confirmed} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing || impact === null}>{t('Save')}</Button>
+                        <Button type="submit" disabled={form.processing}>{t('Save')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
