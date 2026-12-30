@@ -7,7 +7,7 @@
 - **Settings → Email notifications** says in the panel's language what each mail is about and who gets it, such as "Customer" or "Payment reviewer". When several active notifications use the same event, it says that only the first that matches is sent. Saved notifications keep their names. This needs Sunrice Notifications 0.1.2 or later in the 0.1 series.
 - **A colleague saved first?** The form of a plan, and Access, Plan rules and Billing under Settings, keep what you typed and say so. You choose: load theirs, or save yours over it. Before, the form was filled in again with theirs.
 - **What is wrong is said at the field**, for all fields at once, also when the reason is missing. On a page the first one gets the focus, and screen readers read the message with the field. Buttons no longer stay grey without saying why.
-- An invoice for a customer can only be made while its total is on the screen. When the total can't be loaded, the form says why, or lets you try again.
+- An invoice for a customer can only be made while its total is on the screen. When the total can't be loaded, the form says why, or lets you try again. When the price changed meanwhile, no invoice is made: the form shows the new total first.
 - Moving a plan up or down keeps the focus on its arrow, and screen readers hear the new place.
 - Save is at the top of these pages, as in the rest of the panel. A star marks each field that has to be filled in, also those that a switch under Billing asks for.
 

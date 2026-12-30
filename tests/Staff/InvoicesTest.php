@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -131,6 +132,23 @@ it('shows every amount before it is made, as the invoice will say it', function 
     $this->actingAs(staff('Lea', 'saas.customers.view', 'saas.invoices.view'));
     $preview($this->large)->assertForbidden();
 })->with(['tax on top' => false, 'tax in the price' => true]);
+
+it('makes none for another total than was on the screen', function () {
+    $open = invoice($this->ana, 1_000);
+    $shown = fn (): array => Arr::only($this->postJson("/admin/saas/customers/{$this->ana->id}/invoices/preview", ['product' => $this->studio->id, 'interval' => 'month'])->json(), ['total', 'currency']);
+    $seen = $shown();
+    $this->studio->forceFill(['monthly_price' => 95_000])->save();
+    foreach ([$seen, [...$shown(), 'currency' => 'USD'], ['currency' => 'IDR']] as $wrong) {
+        ($this->make)(null, $wrong)->assertSessionHasErrors('total');
+    }
+    // As if nobody asked: the one that is still to be paid stays, and no number is gone.
+    expect(Invoice::query()->sole()->id)->toBe($open->id)->and($open->refresh()->status)->toBe(InvoiceStatus::Open)
+        ->and(Activity::query()->where('subject_type', 'invoice')->count())->toBe(0);
+    Notification::assertNothingSent();
+
+    ($this->make)(null, $shown())->assertSessionHasNoErrors();
+    expect(($this->last)())->total->toBe(95_000)->number->toBe('INV/2027/0002');
+});
 
 it('says what to do about money that arrived, while the customer can send a proof', function () {
     $proof = fn (Invoice $invoice): bool => $this->get("/admin/saas/invoices/{$invoice->id}")->inertiaProps('proof');

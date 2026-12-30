@@ -518,7 +518,7 @@ final class StaffChanges
      * it is of what they have, else for a plan that starts when it is paid.
      * All amounts are as if they had made it.
      *
-     * @param  array<mixed>  $input  product, interval, version, reason
+     * @param  array<mixed>  $input  product, interval, version, reason, and total with currency: what was on the screen, for who showed it
      */
     public function invoice(?Authenticatable $staff, Model $customer, array $input): Invoice
     {
@@ -535,6 +535,10 @@ final class StaffChanges
             }
             [$product, $interval, $renews] = $this->wantedInvoice($plan, $input);
             $invoice = Invoices::issue($id, $product->id, $interval, InvoiceDetails::of($id), $renews);
+            // Now that nobody can change it: what it did meanwhile goes back.
+            if (isset($input['currency']) && [$input['total'] ?? null, $input['currency']] !== [$invoice->total, $invoice->currency]) {
+                throw ValidationException::withMessages(['total' => __('The price has changed meanwhile. Check the new total, then make the invoice again.')]);
+            }
             Transfers::isOn() && Transfers::begin($invoice);
             $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
                 'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],

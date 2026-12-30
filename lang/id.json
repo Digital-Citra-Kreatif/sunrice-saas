@@ -997,5 +997,6 @@
     "Choose the file first.": "Pilih filenya dulu.",
     "Working out the total…": "Menghitung total…",
     "The total could not be loaded, so the invoice can't be made yet.": "Total gagal dimuat, jadi invoice belum bisa dibuat.",
-    "Try again": "Coba lagi"
+    "Try again": "Coba lagi",
+    "The price has changed meanwhile. Check the new total, then make the invoice again.": "Harganya baru saja berubah. Cek total yang baru, lalu buat invoice lagi."
 }

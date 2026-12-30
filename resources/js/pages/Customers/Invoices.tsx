@@ -63,7 +63,7 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
 
     const save = (event: FormEvent) => {
         event.preventDefault();
-        form.transform((now) => ({ ...now, version }));
+        form.transform((now) => ({ ...now, version, total: draft?.total, currency: draft?.currency }));
         form.post(url, { preserveScroll: true, onSuccess: onClose });
     };
 
@@ -83,6 +83,7 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
                         help={renews ? t('This is their next period. It starts when the one they have ends.') : t('It starts when it is paid, in place of what they have. Days they paid and would not use come off.')}>
                         {(control) => <Choose {...control} value={data.interval} onChange={(interval) => form.setData('interval', interval)} options={intervals(chosen).map((interval) => [interval, per(interval)])} />}
                     </Field>
+                    <Problem message={errors.total} />
                     {draft && <div className="saas:rounded-md saas:border saas:border-border saas:p-4"><Sums invoice={draft} /></div>}
                     {reply === null && <p className="saas:text-sm saas:text-muted-foreground">{t('Working out the total…')}</p>}
                     {reply && !draft && !reply.refused && (

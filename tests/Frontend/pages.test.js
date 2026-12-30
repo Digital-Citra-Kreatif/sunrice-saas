@@ -141,6 +141,24 @@ test('an invoice is only made while its total is on the screen, and what is miss
     await page.answer(props, { reason: 'Say why.' });
     assert.equal(page.find('reason-error').textContent, 'Say why.');
 
+    // The price changed while they looked: they see the new one before they make it.
+    const price = async (amount) => ({ ...await total(`Line for ${amount}`).json(), total: amount });
+    await page.type('reason', 'By phone');
+    await page.wait();
+    reply = { ok: true, status: 200, json: () => price(250) };
+    await page.submit();
+    assert.deepEqual([sent.at(-1).data.total, sent.at(-1).data.currency], [100, 'IDR']);
+    await page.answer(props, { total: 'The price has changed.' });
+    assert.ok(page.has('The price has changed.'));
+    assert.ok(make().disabled);
+    await page.wait();
+    assert.ok(page.has('Line for 250'));
+    assert.equal(page.given('reason').value, 'By phone');
+    assert.ok(!make().disabled);
+    await page.submit();
+    assert.equal(sent.at(-1).data.total, 250);
+    await page.answer(props, { reason: 'Say why.' });
+
     reply = new Error('offline');
     await page.choose('product', '1');
     await page.wait();
