@@ -2,7 +2,7 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { Field, Lost, Problem, Reason, useImpact, whole } from '../../form';
+import { Field, Lost, Problem, Reason, typed, useImpact } from '../../form';
 import { money } from '../../state';
 import { Choose } from '../Customers/Plan';
 import type { Payment } from './Index';
@@ -18,7 +18,7 @@ export function Refund({ payment, customer, plan, labels, amounts, onClose }: { 
     const form = useForm({ amount: String(payment.left), end: '', reason: '' });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
-    const values = { amount: whole(data.amount), ...(payment.has && data.end && { end: data.end === 'yes' }) };
+    const values = { amount: typed(data.amount), ...(payment.has && data.end && { end: data.end === 'yes' }) };
     const impact = useImpact(`${url}/impact`, { end: values.end === true }, form.errors);
 
     const save = (event: FormEvent) => {
@@ -34,18 +34,17 @@ export function Refund({ payment, customer, plan, labels, amounts, onClose }: { 
                     <DialogTitle>{t('Money back to :customer', { customer })}</DialogTitle>
                     <DialogDescription>{payment.method === 'midtrans' ? t('Give the money back in Midtrans first. Here you only note that it went back, and the customer gets a mail.') : t('Send the money in your bank first. Here you only note that it went back, and the customer gets a mail.')}</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="amount" required label={t('How much went back')} error={errors.amount}
                         help={entire ? t('All of it, as nobody approved this payment. They get nothing for it.') : t(':amount at most.', { amount: money(payment.left, payment.currency) })}>
-                        <Input id="amount" type="number" min={1} max={payment.left} step={1} inputMode="numeric" required readOnly={entire} value={data.amount} aria-invalid={errors.amount !== undefined}
-                            onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('amount', e.target.value)} />
+                        {(control) => <Input {...control} type="number" min={1} max={payment.left} step={1} inputMode="numeric" readOnly={entire} value={data.amount} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('amount', e.target.value)} />}
                     </Field>
                     {payment.has && (
-                        <Field id="end" label={t('What happens with the plan')} error={errors.end}
+                        <Field id="end" required label={t('What happens with the plan')} error={errors.end}
                             help={payment.has === 'next' ? t('This paid for the period after the one they have.') : payment.has === 'credit' ? t('They bought the plan they have now with credit from this payment.') : t('They have :plan now with this payment.', { plan })}>
-                            <Choose id="end" value={data.end} empty={t('Choose')} onChange={(end) => form.setData('end', end)} options={payment.has === 'next'
+                            {(control) => <Choose {...control} value={data.end} empty={t('Choose')} onChange={(end) => form.setData('end', end)} options={payment.has === 'next'
                                 ? [['no', t('They keep the next period')], ['yes', t('The next period doesn\'t come, and the plan is cancelled')]]
-                                : [['no', t('They keep the plan')], ['yes', t('The plan ends now')]]} />
+                                : [['no', t('They keep the plan')], ['yes', t('The plan ends now')]]} />}
                         </Field>
                     )}
                     {(payment.has === 'now' || payment.has === 'credit') && data.end === 'yes' && <Lost impact={impact} labels={labels} amounts={amounts} />}
@@ -53,7 +52,7 @@ export function Refund({ payment, customer, plan, labels, amounts, onClose }: { 
                     <Problem message={errors.confirmed ?? errors.refunded} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing || impact === null || (payment.has !== null && data.end === '')}>{t('Save')}</Button>
+                        <Button type="submit" disabled={form.processing}>{t('Save')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -100,9 +100,10 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
             {refunding && <Refund payment={payment} customer={customer.name} plan={payment.plan} labels={labels} amounts={amounts} onClose={() => setRefunding(false)} />}
             {choice && (
                 <Confirm title={choice === 'approve' ? t('Approve :amount?', { amount }) : t('Reject this payment?')} action={choice === 'approve' ? t('Yes, the money is there') : t('Reject')} destructive={choice === 'reject'} onClose={() => setChoice(null)}
-                    more={(
-                        <Field id="note" label={choice === 'approve' ? t('Note for the customer (optional)') : t('What is wrong')} help={t('The customer reads this in the mail and on the invoice.')}>
-                            <Textarea id="note" rows={3} maxLength={500} value={note} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setNote(e.target.value)} />
+                    fields={['note']}
+                    more={(errors) => (
+                        <Field id="note" required={choice === 'reject'} label={choice === 'approve' ? t('Note for the customer') : t('What is wrong')} help={t('The customer reads this in the mail and on the invoice.')} error={errors.note}>
+                            {(control) => <Textarea {...control} rows={3} maxLength={500} value={note} onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setNote(e.target.value)} />}
                         </Field>
                     )}
                     send={(options) => router.post(`${url}/${choice}`, { note }, options)}>

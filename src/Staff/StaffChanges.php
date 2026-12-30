@@ -82,8 +82,7 @@ final class StaffChanges
     {
         StaffPermission::forOverride($input['key'] ?? null)->require($staff);
         $this->requireOther($staff, $customer->getKey(), __('You can\'t change what you may have yourself. Ask a colleague.'));
-        [$key, $value, $until] = $this->wanted($customer, $input);
-        $reason = $this->reason($input);
+        [$reason, [$key, $value, $until]] = $this->withReason($input, fn (): array => $this->wanted($customer, $input));
 
         DB::transaction(function () use ($staff, $customer, $input, $key, $value, $until, $reason): void {
             $id = $customer->getKey();
@@ -134,9 +133,8 @@ final class StaffChanges
         StaffPermission::forPlan($what)->require($staff);
         $id = $customer->getKey();
         $this->requireOther($staff, $id, __('You can\'t change what you may have yourself. Ask a colleague.'));
-        $reason = $this->reason($input);
 
-        DB::transaction(function () use ($staff, $customer, $id, $what, $input, $reason): void {
+        DB::transaction(function () use ($staff, $customer, $id, $what, $input): void {
             $this->lock([$id, Access::id($staff)])->contains($id) || throw (new ModelNotFoundException)->setModel($customer::class);
             $now = Subscription::of($id);
             // The same choice means something else when the plan isn't what they saw.
@@ -144,7 +142,7 @@ final class StaffChanges
                 throw ValidationException::withMessages(['confirmed' => __('This has changed meanwhile. Look at it again, then save.')]);
             }
             app(PlanSettings::class)->plans || throw ValidationException::withMessages(['to' => __('Plans are off, so nobody gets or changes one. Turn them on under Settings → Plan rules.')]);
-            [, $change] = $this->wantedPlan($id, $what, $now, $input);
+            [$reason, [, $change]] = $this->withReason($input, fn (): array => $this->wantedPlan($id, $what, $now, $input));
             $had = (new Allowance($id))->amounts();
             $open = Invoices::purchase($id);
             $change(function (Subscription $was, Subscription $plan) use ($customer, $id, $input, $reason, $had, $open): void {
@@ -312,8 +310,7 @@ final class StaffChanges
      */
     public function transfer(?Authenticatable $staff, Workspace $workspace, array $input): void
     {
-        $to = $this->heir($staff, $workspace, $input);
-        $reason = $this->reason($input);
+        [$reason, $to] = $this->withReason($input, fn (): Model&Authenticatable => $this->heir($staff, $workspace, $input));
 
         DB::transaction(function () use ($workspace, $to, $input, $reason): void {
             $locked = $this->lockWorkspace($workspace, $to->getKey());
@@ -460,8 +457,7 @@ final class StaffChanges
         $customer = $seen->invoice->user_id;
         $this->requireOther($staff, $customer, __('You can\'t refund your own payment. Ask a colleague.'));
         /** @var array{amount: int, refunded: int} $valid */
-        $valid = Form::validate($input, ['amount' => ['required', 'integer:strict', 'min:1'], 'refunded' => ['required', 'integer:strict']], [], ['amount' => __('amount')]);
-        $reason = $this->reason($input);
+        [$reason, $valid] = $this->withReason($input, fn (): array => Form::validate($input, ['amount' => ['required', 'integer:strict', 'min:1'], 'refunded' => ['required', 'integer:strict']], [], ['amount' => __('amount')]));
 
         DB::transaction(function () use ($staff, $seen, $customer, $valid, $input, $reason): void {
             $people = $this->lock([$customer, Access::id($staff)]);
@@ -522,7 +518,7 @@ final class StaffChanges
      * it is of what they have, else for a plan that starts when it is paid.
      * All amounts are as if they had made it.
      *
-     * @param  array<mixed>  $input  product, interval, version, reason
+     * @param  array<mixed>  $input  product, interval, version, reason, and total with currency: what was on the screen, for who showed it
      */
     public function invoice(?Authenticatable $staff, Model $customer, array $input): Invoice
     {
@@ -539,6 +535,10 @@ final class StaffChanges
             }
             [$product, $interval, $renews] = $this->wantedInvoice($plan, $input);
             $invoice = Invoices::issue($id, $product->id, $interval, InvoiceDetails::of($id), $renews);
+            // Now that nobody can change it: what it did meanwhile goes back.
+            if (isset($input['currency']) && [$input['total'] ?? null, $input['currency']] !== [$invoice->total, $invoice->currency]) {
+                throw ValidationException::withMessages(['total' => __('The price has changed meanwhile. Check the new total, then make the invoice again.')]);
+            }
             Transfers::isOn() && Transfers::begin($invoice);
             $this->log->record('made', 'invoice', $invoice->id, $invoice->number, $reason, [
                 'plan' => ['none', "{$product->name} (#{$product->id}), by the {$interval->value}"], 'total' => ['none', "{$invoice->currency} {$invoice->total}"],
@@ -597,10 +597,8 @@ final class StaffChanges
     {
         StaffPermission::MarkPaid->require($staff);
         $this->requireOther($staff, $seen->user_id, __('You can\'t decide about your own payment. Ask a colleague.'));
-        $reason = $this->reason($input);
-        if (($input['amount'] ?? null) !== $seen->total || ($input['currency'] ?? null) !== $seen->currency) {
-            throw ValidationException::withMessages(['amount' => __('The transfer must match the invoice total and currency.')]);
-        }
+        [$reason] = $this->withReason($input, fn (): bool => (($input['amount'] ?? null) === $seen->total && ($input['currency'] ?? null) === $seen->currency)
+            || throw ValidationException::withMessages(['amount' => __('The transfer must match the invoice total and currency.')]));
 
         DB::transaction(function () use ($staff, $seen, $reason): void {
             $this->lock([$seen->user_id, Access::id($staff)])->contains($seen->user_id) || throw (new ModelNotFoundException)->setModel($seen::class);
@@ -660,19 +658,17 @@ final class StaffChanges
      */
     private function saveSettings(string $class, string $page, string $title, array $input, Closure $change): mixed
     {
-        $reason = $this->reason($input);
-
         // One at a time, and nobody waits: whoever comes second has not seen what the first one saves.
         $saving = Cache::lock("saas.{$page}", 60);
-        $saving->get() || throw self::unseen();
+        $saving->get() || throw ValidationException::withMessages(['version' => __('A colleague is saving this right now. Try again in a moment.')]);
         try {
             $now = new $class;
             $version = AccessForm::version($now);
             // Admin reads the settings once for a request: one that began before the last save still has the old ones.
             if (($input['version'] ?? null) !== $version || Cache::get("saas.{$page}.saved", $version) !== $version) {
-                throw self::unseen();
+                throw ValidationException::withMessages(['version' => __('A colleague saved this while you were working on it. What you typed is still here, and not saved.')]);
             }
-            [$new, $changes, $answer] = $change($now);
+            [$reason, [$new, $changes, $answer]] = $this->withReason($input, fn (): array => $change($now));
             if ($changes === []) {
                 throw ValidationException::withMessages(['reason' => __('Nothing was changed.')]);
             }
@@ -687,11 +683,6 @@ final class StaffChanges
         } finally {
             $saving->release();
         }
-    }
-
-    private static function unseen(): ValidationException
-    {
-        return ValidationException::withMessages(['version' => __('Someone else changed this meanwhile. Load the page again.')]);
     }
 
     /**
@@ -771,6 +762,31 @@ final class StaffChanges
         ], ['reason' => __('reason')]);
 
         return trim($valid['reason']);
+    }
+
+    /**
+     * The reason, and the rest of what somebody filled in. A form hears about both at once, each under its own field.
+     *
+     * @template T
+     *
+     * @param  array<mixed>  $input
+     * @param  Closure(): T  $rest
+     * @return array{string, T}
+     */
+    private function withReason(array $input, Closure $rest): array
+    {
+        try {
+            $reason = $this->reason($input);
+        } catch (ValidationException $missing) {
+            try {
+                $rest();
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages([...$missing->errors(), ...$e->errors()]);
+            }
+            throw $missing;
+        }
+
+        return [$reason, $rest()];
     }
 
     /** Nobody decides what they may have themselves, also not while they use the panel as someone else. */

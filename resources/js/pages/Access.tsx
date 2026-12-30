@@ -1,11 +1,12 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
     SettingsLayout, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry,
 } from '@imajiner/admin-sdk/ui';
 import { Head, useForm } from '@inertiajs/react';
 import type { ChangeEvent } from 'react';
-import { Choice, Problem, Reason, useImpact, Warning, whole } from '../form';
+import { Choice, control, Problem, Reason, typed, useImpact, Warning } from '../form';
+import { Refused, renewable, Save, useSeen, type Renew } from '../saving';
 
 interface Limit { key: string; label: string; value: number | null; open: boolean | null; monthly?: boolean }
 
@@ -42,27 +43,25 @@ const switches = () => [
     { key: 'transfer', label: t('Transfer a workspace'), help: t('Off: owners cannot offer a workspace to a member, and open offers stop working.') },
 ];
 
-/** Starts afresh with what was saved: the version is another one then. */
-export default function Access(props: Props) {
-    return <AccessForm key={props.version} {...props} />;
-}
+export default renewable(AccessForm);
 
-function AccessForm(props: Props) {
-    const { version, limits, features, settingsNav } = props;
+function AccessForm(props: Props & Renew) {
+    const { version, limits, features, settingsNav, renew } = props;
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: t('Access') }]);
     const form = useForm<Answers>(answers(props));
     const errors = form.errors as Record<string, string | undefined>;
     const values = {
-        version,
-        limits: Object.fromEntries(Object.entries(form.data.limits).map(([key, { to, value }]) => [key, { to, value: whole(value) }])),
+        limits: Object.fromEntries(Object.entries(form.data.limits).map(([key, { to, value }]) => [key, { to, value: typed(value) }])),
         open: form.data.open,
         features: form.data.features,
         customers: form.data.customers,
     };
     const impact = useImpact(adminUrl('saas/access/impact'), values, form.errors);
+    const seen = useSeen(version);
+    // Before the numbers of people are there it can be saved too: the server refuses what takes away more than was shown.
     const save = () => {
-        form.transform((data) => ({ ...values, reason: data.reason, confirmed: impact }));
-        form.put(adminUrl('settings/access'), { preserveScroll: true });
+        form.transform((data) => ({ ...values, version: seen.version(), reason: data.reason, confirmed: impact }));
+        form.put(adminUrl('settings/access'), { preserveScroll: true, onSuccess: renew });
     };
     useUnsavedChanges(form.isDirty, save);
     const setLimit = (key: string, change: Partial<Answers['limits'][string]>) => form.setData('limits', { ...form.data.limits, [key]: { to: 'number', value: '', ...form.data.limits[key], ...change } });
@@ -74,19 +73,19 @@ function AccessForm(props: Props) {
                 <Label htmlFor={`limit-${key}`}>{label}</Label>
                 <div className="saas:flex saas:flex-wrap saas:gap-2">
                     <Select value={form.data.limits[key]?.to} onValueChange={(to: string) => setLimit(key, { to })}>
-                        <SelectTrigger id={`limit-${key}`} className="saas:w-40"><SelectValue /></SelectTrigger>
+                        <SelectTrigger {...control(`limit-${key}`, { error: errors[`limits.${key}.to`] })} className="saas:w-40"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="number">{t('A number')}</SelectItem>
                             <SelectItem value="unlimited">{t('Unlimited')}</SelectItem>
                         </SelectContent>
                     </Select>
                     {form.data.limits[key]?.to === 'number' && (
-                        <Input type="number" min={0} step={1} inputMode="numeric" required className="saas:w-28" aria-label={t('How many :things', { things: label })} value={form.data.limits[key]?.value ?? ''}
-                            aria-invalid={errors[`limits.${key}.value`] !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => setLimit(key, { value: e.target.value })} />
+                        <Input {...control(`limit-${key}`, { required: true, error: errors[`limits.${key}.value`] })} id={undefined} type="number" min={0} step={1} inputMode="numeric" className="saas:w-28" aria-label={t('How many :things', { things: label })}
+                            value={form.data.limits[key]?.value ?? ''} onChange={(e: ChangeEvent<HTMLInputElement>) => setLimit(key, { value: e.target.value })} />
                     )}
                     {monthly && form.data.limits[key]?.to === 'number' && <span className="saas:self-center saas:text-sm saas:text-muted-foreground">{t('per month')}</span>}
                 </div>
-                <Problem message={errors[`limits.${key}.to`] ?? errors[`limits.${key}.value`]} />
+                <Problem id={`limit-${key}-error`} message={errors[`limits.${key}.to`] ?? errors[`limits.${key}.value`]} />
             </div>
             {people(key) > 0 && <Warning>{monthly ? (people(key) === 1 ? t('1 person has less per month from now on.') : t(':count people have less per month from now on.', { count: people(key) })) : people(key) === 1 ? t('1 person has more in use. The newest go out of use for them, and nothing is deleted.') : t(':count people have more in use. The newest go out of use for them, and nothing is deleted.', { count: people(key) })}</Warning>}
             {open !== null && (
@@ -99,8 +98,9 @@ function AccessForm(props: Props) {
     return (
         <SettingsLayout items={settingsNav} current="access">
             <Head title={t('Access')} />
-            <form className="saas:flex saas:flex-col saas:gap-6" onSubmit={(event) => { event.preventDefault(); save(); }}>
-                <PageHeader title={t('Access')} description={t('What every customer may have. A limit set on a customer\'s own page comes before the one here.')} />
+            <form noValidate className="saas:flex saas:flex-col saas:gap-6" onSubmit={(event) => { event.preventDefault(); save(); }}>
+                <PageHeader title={t('Access')} description={t('What every customer may have. A limit set on a customer\'s own page comes before the one here.')} primary={<Save busy={form.processing} />} />
+                <Refused seen={seen} busy={form.processing} errors={errors} onMine={save} renew={renew} />
 
                 <Card>
                     <CardHeader>
@@ -147,14 +147,14 @@ function AccessForm(props: Props) {
                                     <div className="saas:grid saas:gap-2">
                                         <Label htmlFor={`feature-${key}`}>{label}</Label>
                                         <Select value={form.data.features[key]} onValueChange={(state: string) => form.setData('features', { ...form.data.features, [key]: state })}>
-                                            <SelectTrigger id={`feature-${key}`} className="saas:w-full saas:sm:w-72"><SelectValue /></SelectTrigger>
+                                            <SelectTrigger {...control(`feature-${key}`, { error: errors[`features.${key}`] })} className="saas:w-full saas:sm:w-72"><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="everyone">{t('Everyone has it')}</SelectItem>
                                                 <SelectItem value="own">{t('Only customers who were given it')}</SelectItem>
                                                 <SelectItem value="off">{t('Off for everyone')}</SelectItem>
                                             </SelectContent>
                                         </Select>
-                                        <Problem message={errors[`features.${key}`]} />
+                                        <Problem id={`feature-${key}-error`} message={errors[`features.${key}`]} />
                                     </div>
                                     {people(key) > 0 && <Warning>{people(key) === 1 ? t('1 person loses it.') : t(':count people lose it.', { count: people(key) })}</Warning>}
                                 </div>
@@ -164,11 +164,7 @@ function AccessForm(props: Props) {
                 )}
 
                 <Card>
-                    <CardContent className="saas:grid saas:gap-4">
-                        <Reason value={form.data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
-                        <Problem message={errors.confirmed ?? errors.version} />
-                        <div><Button type="submit" disabled={form.processing || impact === null}>{t('Save')}</Button></div>
-                    </CardContent>
+                    <CardContent><Reason value={form.data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} /></CardContent>
                 </Card>
             </form>
         </SettingsLayout>

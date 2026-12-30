@@ -3,7 +3,7 @@ import { Button, Input, Card, CardContent, CardFooter, CardHeader, CardTitle, Pa
 import { Head, router } from '@inertiajs/react';
 import { useState, type ChangeEvent } from 'react';
 import { Confirm } from '../../confirm';
-import { day, Field, Reason } from '../../form';
+import { day, Field, Reason, typed } from '../../form';
 import { Attempts, Facts, forWhat, InvoiceState, PrintButton, Sums, Whose, type Attempt, type Customer, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 
@@ -60,21 +60,21 @@ export default function InvoicesShow({ invoice, customer, payments, proof, may }
 
             {action === 'paid' && (
                 <Confirm title={t('Mark :number as paid?', { number: invoice.number })} action={t('Mark as paid')} onClose={() => setAction(undefined)}
-                    ready={!!reason.trim() && /^\d+$/.test(amount)}
-                    more={<>
-                        <Field id="amount" label={t('Amount received (:currency)', { currency: invoice.currency })} required>
-                            <Input id="amount" inputMode="numeric" value={amount} onChange={(e: ChangeEvent<HTMLInputElement>) => setAmount(e.target.value)} />
+                    fields={['amount', 'reason']}
+                    more={(errors) => <>
+                        <Field id="amount" label={t('Amount received (:currency)', { currency: invoice.currency })} required error={errors.amount}>
+                            {(control) => <Input {...control} inputMode="numeric" value={amount} onChange={(e: ChangeEvent<HTMLInputElement>) => setAmount(e.target.value)} />}
                         </Field>
-                        <Reason value={reason} onChange={setReason} />
+                        <Reason value={reason} onChange={setReason} error={errors.reason} />
                     </>}
-                    send={(options) => router.post(`${url}/paid`, { amount: Number(amount), currency: invoice.currency, reason }, options)}>
+                    send={(options) => router.post(`${url}/paid`, { amount: typed(amount), currency: invoice.currency, reason }, options)}>
                     {t('Check your bank statement for a transfer of :amount.', { amount: money(invoice.total, invoice.currency) })}{' '}
                     {invoice.renews ? t('This pays for the next period.') : t('The plan starts immediately and replaces any current plan.')}
                 </Confirm>
             )}
             {action === 'void' && (
                 <Confirm title={t('Make :number void?', { number: invoice.number })} action={t('Make it void')} destructive onClose={() => setAction(undefined)}
-                    more={<Reason value={reason} onChange={setReason} />} send={(options) => router.post(`${url}/void`, { reason }, options)}>
+                    fields={['reason']} more={(errors) => <Reason value={reason} onChange={setReason} error={errors.reason} />} send={(options) => router.post(`${url}/void`, { reason }, options)}>
                     {t('It keeps its number, and nobody can pay it any more. This can\'t be undone.')}{' '}
                     {invoice.renews && t('It is for the next period: while the plan goes on, a new invoice is made for that within minutes, with the price of now.')}
                 </Confirm>

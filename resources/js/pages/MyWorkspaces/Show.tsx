@@ -128,9 +128,9 @@ function Rename({ name, url, onClose }: { name: string; url: string; onClose: ()
                     <DialogTitle>{t('Rename the workspace')}</DialogTitle>
                     <DialogDescription>{t('Everyone in it sees the new name. Links to it keep working.')}</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     <Field id="name" required label={t('Name')} error={form.errors.name}>
-                        <Input id="name" required maxLength={255} value={form.data.name} aria-invalid={form.errors.name !== undefined} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('name', e.target.value)} />
+                        {(control) => <Input {...control} maxLength={255} value={form.data.name} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('name', e.target.value)} />}
                     </Field>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>

@@ -3,23 +3,26 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { useState, type ReactNode } from 'react';
 import { Problem } from './form';
 
+export type Errors = Record<string, string | undefined>;
 export interface Sending { preserveScroll: boolean; onSuccess: () => void; onError: (errors: Record<string, string>) => void; onFinish: () => void }
 
-/** Asks first, and says in the same place why it was refused. */
-export function Confirm({ title, action, destructive = false, ready = true, back = t('Cancel'), more, onClose, send, children }: {
+/** Asks first, and says in the same place why it was refused: under the field it is about, else above the buttons. */
+export function Confirm({ title, action, destructive = false, ready = true, back = t('Cancel'), more, fields = [], onClose, send, children }: {
     title: string; action: string; destructive?: boolean; onClose: () => void; send: (options: Sending) => void; children: ReactNode;
     /** Whether all there is to say before is there. */
     ready?: boolean;
     /** What the button says that does nothing. */
     back?: string;
-    /** Under the text. */
-    more?: ReactNode;
+    /** Under the text. With fields it is a function, which gets what is wrong with them. */
+    more?: ReactNode | ((errors: Errors) => ReactNode);
+    /** The errors that `more` shows itself. */
+    fields?: string[];
 }) {
     const [busy, setBusy] = useState(false);
-    const [problem, setProblem] = useState<string>();
+    const [errors, setErrors] = useState<Errors>({});
     const go = () => {
         setBusy(true);
-        send({ preserveScroll: true, onSuccess: onClose, onError: (errors) => setProblem(Object.values(errors)[0]), onFinish: () => setBusy(false) });
+        send({ preserveScroll: true, onSuccess: onClose, onError: setErrors, onFinish: () => setBusy(false) });
     };
 
     return (
@@ -29,8 +32,8 @@ export function Confirm({ title, action, destructive = false, ready = true, back
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{children}</DialogDescription>
                 </DialogHeader>
-                {more}
-                <Problem message={problem} />
+                {typeof more === 'function' ? more(errors) : more}
+                <Problem message={Object.entries(errors).find(([key]) => !fields.includes(key))?.[1]} />
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={onClose}>{back}</Button>
                     <Button type="button" variant={destructive ? 'destructive' : 'default'} disabled={busy || !ready} onClick={go}>{action}</Button>

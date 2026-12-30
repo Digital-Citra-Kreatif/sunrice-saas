@@ -99,6 +99,23 @@ it('saves over nothing that was not seen, and nothing twice', function () {
     expect($studio->refresh()->name)->toBe('Studio');
 });
 
+it('gives who comes second what the first one saved, to save over it only after they saw that', function () {
+    $this->studio = product(['sites' => 5]);
+    $url = "{$this->url}/{$this->studio->id}";
+    $version = fn (): string => $this->get($url)->inertiaProps('product')['version'];
+    $mine = fn (string $seen) => $this->from($url)->put($url, productForm(['version' => $seen, 'name' => 'Mine']))->assertRedirect();
+    $seen = $version();
+    ($this->save)($this->studio, ['name' => 'Theirs']);
+
+    $mine($seen)->assertSessionHasErrors('version');
+    $newer = $version();
+    ($this->save)($this->studio, ['name' => 'Of a third']);
+    $mine($newer)->assertSessionHasErrors('version');
+    expect($this->studio->refresh()->name)->toBe('Of a third');
+    $mine($version())->assertSessionHasNoErrors();
+    expect($this->studio->refresh()->name)->toBe('Mine');
+});
+
 it('stops selling one: who has it keeps it, and staff can give it to nobody else', function () {
     $plan = plan(user('Olga'), ['sites' => 5]);
     $studio = Product::query()->sole();

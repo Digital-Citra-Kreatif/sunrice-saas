@@ -120,7 +120,7 @@ final class Products
         return DB::transaction(function () use ($product, $input, $valid): Product {
             $now = $product === null ? null : Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             if ($now !== null && ($input['version'] ?? null) !== self::version($now)) {
-                throw ValidationException::withMessages(['version' => __('Someone else changed this meanwhile. Load the page again.')]);
+                throw ValidationException::withMessages(['version' => __('A colleague saved this while you were working on it. What you typed is still here, and not saved.')]);
             }
             $includes = array_diff_key($now->includes ?? [], array_flip(Allowance::keys()));
             foreach ($valid['includes'] as $key => $of) {
@@ -161,7 +161,7 @@ final class Products
             $products = Product::query()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $ids = is_array($input['ids'] ?? null) ? array_values(array_filter($input['ids'], is_int(...))) : [];
             if (count($ids) !== $products->count() || array_diff($products->keys()->all(), $ids) !== []) {
-                throw ValidationException::withMessages(['ids' => __('Someone else changed this meanwhile. Load the page again.')]);
+                throw ValidationException::withMessages(['ids' => __('A colleague added or deleted a plan. The list is up to date now, so move it again.')]);
             }
             $from = $products->sortBy([['sort', 'asc'], ['id', 'asc']])->map(fn (Product $product): string => $product->name)->implode(', ');
             $to = [];

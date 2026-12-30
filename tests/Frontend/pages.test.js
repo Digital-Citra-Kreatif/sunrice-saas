@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { after, afterEach, test } from 'node:test';
+import { close, load, scrolledTo, sent, show } from './screen.js';
+
+let page;
+afterEach(async () => { await page?.leave(); page = undefined; sent.length = scrolledTo.length = 0; });
+after(close);
+
+const NOTICE = 'What you typed is still here';
+const rules = { version: 'one', plans: true, trials: true, graceDays: 7, renewalDays: 7, reminderDays: 3, people: { all: 0, trialing: 0, grace: 0, over: 0 }, settingsNav: [] };
+const access = { version: 'one', limits: [{ key: 'sites', label: 'Sites', value: 3, open: true }], features: [], customers: { create: true }, settingsNav: [] };
+const billing = {
+    version: 'one', midtrans: { hasKey: false, sandbox: true, problem: null }, plans: true, open: 0, waiting: 0, held: 0, settingsNav: [],
+    values: { billing: true, daysToPay: 7, proofEmail: '', sellerName: 'Old', sellerAddress: 'Here', sellerTaxNumber: '', sellerEmail: 'a@example.com', midtrans: false, bankTransfer: true, bankName: 'Bank', bankNumber: '1', bankHolder: 'Us', bankInstructions: '', taxRate: '0', taxIncluded: false, numberFormat: '{number}', numberDigits: 4, numberYearly: false },
+};
+const plan = { id: 1, customers: 0, renewing: { monthly: 0, yearly: 0 }, list: true, product: { version: 'one', name: 'Studio', description: '', monthly: 100, yearly: null, trial: 0, currency: 'IDR', active: true, includes: [{ key: 'sites', label: 'Sites', feature: false, to: 'number', value: 5, everyone: 1 }] } };
+
+/** Each form that says from which version it was filled in: one of its fields, what somebody types there, and how a colleague changes it. */
+const forms = {
+    PlanRules: { props: rules, field: 'graceDays', theirs: { ...rules, version: 'two', graceDays: 30 }, own: '7', other: '30' },
+    Access: { props: access, field: 'How many Sites', theirs: { ...access, version: 'two', limits: [{ ...access.limits[0], value: 30 }] }, own: '3', other: '30' },
+    Billing: { props: billing, field: 'daysToPay', theirs: { ...billing, version: 'two', values: { ...billing.values, daysToPay: 30 } }, own: '7', other: '30' },
+    'Products/Edit': { props: plan, field: 'trial', theirs: { ...plan, product: { ...plan.product, version: 'two', trial: 30 } }, own: '0', other: '30' },
+};
+
+for (const [name, { props, field, theirs, own, other }] of Object.entries(forms)) {
+    const open = async () => { page = await show((await load(`/resources/js/pages/${name}.tsx`)).default, props); };
+    const refused = async () => {
+        await open();
+        assert.equal(page.given(field).value, own);
+        await page.type(field, '12');
+        await page.submit();
+        assert.equal(sent.at(-1).data.version, 'one');
+        await page.answer(theirs, { version: 'Changed.' });
+    };
+
+    test(`${name}: who saves second keeps what they typed, and can save it anyway`, async () => {
+        await refused();
+        assert.equal(page.given(field).value, '12');
+        assert.ok(page.has(NOTICE));
+        assert.equal(scrolledTo.length, 1);
+
+        await page.submit(); // Only who chooses to saves over it.
+        assert.equal(sent.at(-1).data.version, 'one');
+        await page.answer(theirs, { version: 'Changed.' });
+        await page.click('Save mine anyway');
+        assert.equal(sent.length, 2); // It asks first.
+        await page.click('Save mine anyway');
+        assert.equal(sent.at(-1).data.version, 'two');
+        // A third person was faster still.
+        await page.answer(name === 'Products/Edit' ? { ...theirs, product: { ...theirs.product, version: 'three' } } : { ...theirs, version: 'three' }, { version: 'Changed.' });
+        assert.equal(page.given(field).value, '12');
+        assert.ok(page.has(NOTICE));
+    });
+
+    test(`${name}: they can load what the colleague saved`, async () => {
+        await refused();
+        await page.click('Load theirs');
+        assert.equal(page.given(field).value, other);
+        assert.ok(!page.has(NOTICE));
+    });
+
+    test(`${name}: starts afresh after a save of its own`, async () => {
+        await open();
+        await page.type(field, '30');
+        await page.submit();
+        assert.equal(page.given('Save').disabled, true);
+        await page.answer(theirs);
+        assert.equal(page.given(field).value, other);
+        assert.ok(!page.has(NOTICE));
+        assert.equal(page.given('Save').disabled, false);
+    });
+}
+
+test('the first field that is wrong gets the focus, and says so', async () => {
+    page = await show((await load('/resources/js/pages/PlanRules.tsx')).default, rules);
+    await page.type('graceDays', '1.5');
+    await page.submit();
+    assert.equal(sent.at(-1).data.graceDays, '1.5'); // As it was typed: the server says what is wrong with it.
+    await page.answer(rules, { graceDays: 'A whole number.', reason: 'Say why.' });
+    assert.equal(page.focused(), 'graceDays');
+    assert.deepEqual([page.given('graceDays')['aria-invalid'], page.given('graceDays')['aria-describedby']], ['true', 'graceDays-help graceDays-error']);
+    assert.equal(page.find('graceDays-error').textContent, 'A whole number.');
+    assert.equal(page.given('reason')['aria-describedby'], 'reason-help reason-error');
+});
+
+test('a price that needs a yes: what is wrong is on the page, not in the question', async () => {
+    page = await show((await load('/resources/js/pages/Products/Edit.tsx')).default, { ...plan, renewing: { monthly: 2, yearly: 0 } });
+    await page.type('monthly', '200');
+    await page.submit();
+    assert.equal(sent.length, 0);
+    await page.click('Save');
+    await page.answer(plan, { name: 'Needed.' });
+    assert.ok(!page.has('Save the new price?'));
+    assert.equal(page.find('name-error').textContent, 'Needed.');
+    assert.equal(page.given('monthly').value, '200');
+});
+
+test('a dialog says what is wrong under the field it is about, and its button is never grey without a reason', async () => {
+    const invoice = { id: 1, number: 'INV-1', state: 'open', status: 'open', issued: '2027-01-01', due: '2027-01-08', total: 100, currency: 'IDR', plan: 'Studio', interval: 'month', lines: [], credit: 0, tax: 0, credited: 0, paid: null, voided: null, end: null, renews: false };
+    const props = { invoice, customer: { id: 1, name: 'Olga', email: 'o@example.com' }, payments: [], proof: false, may: { paid: true, void: true } };
+    page = await show((await load('/resources/js/pages/Invoices/Show.tsx')).default, props);
+    await page.click('Mark as paid');
+    assert.ok(!page.given('Mark as paid').disabled);
+    await page.click('Mark as paid');
+    assert.equal(sent.at(-1).data.amount, null);
+    await page.answer(props, { amount: 'It must match.', reason: 'Say why.' });
+    assert.equal(page.find('amount-error').textContent, 'It must match.');
+    assert.equal(page.find('reason-error').textContent, 'Say why.');
+    assert.equal(page.given('amount')['aria-describedby'], 'amount-error');
+});
+
+test('an invoice is only made while its total is on the screen, and what is missing is still said', async (t) => {
+    const product = (id, name) => ({ id, name, active: true, intervals: ['month', 'year'], prices: [100, 1000], currency: 'IDR', includes: [] });
+    const props = { invoices: [], customer: { id: 1, name: 'Olga', email: 'o@example.com' }, plan: null, version: 'one', products: [product(1, 'Starter'), product(2, 'Studio')], mayMake: true };
+    const total = (name) => ({ ok: true, status: 200, json: async () => ({ lines: [{ name, interval: 'month', amount: 100 }], subtotal: 100, tax: 0, total: 100, currency: 'IDR', percent: null }) });
+    let reply = total('Line of Starter');
+    t.mock.method(globalThis, 'fetch', async () => { if (reply instanceof Error) throw reply; return reply; });
+    const make = () => page.given('Make the invoice');
+    page = await show((await load('/resources/js/pages/Customers/Invoices.tsx')).Invoices, props);
+    await page.click('Make an invoice');
+    assert.ok(make().disabled);
+    assert.ok(page.has('Working out the total…'));
+    await page.wait();
+    assert.ok(page.has('Line of Starter'));
+    assert.ok(!make().disabled);
+
+    // The total of before is not that of the plan or the period they choose now.
+    for (const [field, value] of [['product', '2'], ['interval', 'year']]) {
+        reply = total(`Line of ${value}`);
+        await page.choose(field, value);
+        assert.ok(make().disabled);
+        assert.ok(!page.has('Line of'));
+        await page.wait();
+        assert.ok(page.has(`Line of ${value}`));
+        assert.ok(!make().disabled);
+    }
+
+    await page.submit();
+    await page.answer(props, { reason: 'Say why.' });
+    assert.equal(page.find('reason-error').textContent, 'Say why.');
+
+    // The price changed while they looked: they see the new one before they make it.
+    const price = async (amount) => ({ ...await total(`Line for ${amount}`).json(), total: amount });
+    await page.type('reason', 'By phone');
+    await page.wait();
+    reply = { ok: true, status: 200, json: () => price(250) };
+    await page.submit();
+    assert.deepEqual([sent.at(-1).data.total, sent.at(-1).data.currency], [100, 'IDR']);
+    await page.answer(props, { total: 'The price has changed.' });
+    assert.ok(page.has('The price has changed.'));
+    assert.ok(make().disabled);
+    await page.wait();
+    assert.ok(page.has('Line for 250'));
+    assert.equal(page.given('reason').value, 'By phone');
+    assert.ok(!make().disabled);
+    await page.submit();
+    assert.equal(sent.at(-1).data.total, 250);
+    await page.answer(props, { reason: 'Say why.' });
+
+    reply = new Error('offline');
+    await page.choose('product', '1');
+    await page.wait();
+    assert.ok(make().disabled);
+    assert.ok(page.has('The total could not be loaded'));
+    reply = total('Line of again');
+    await page.click('Try again');
+    await page.wait();
+    assert.ok(page.has('Line of again'));
+    assert.ok(!make().disabled);
+
+    reply = { ok: false, status: 422, json: async () => ({ message: 'No.', errors: { product: ['They paid already.'] } }) };
+    await page.choose('product', '2');
+    await page.wait();
+    assert.equal(page.find('product-error').textContent, 'They paid already.');
+    assert.ok(make().disabled);
+    assert.ok(!page.has('The total could not be loaded'));
+});
+
+test('a plan is moved without losing the focus, and it is said where it is', async () => {
+    const row = (id, name) => ({ id, name, description: null, currency: 'IDR', monthly: 1, yearly: null, trial: 0, active: true, used: true, customers: 0, includes: [] });
+    const [a, b, c] = [row(1, 'A'), row(2, 'B'), row(3, 'C')];
+    const props = { products: [a, b, c], may: { create: false, update: true, delete: false } };
+    page = await show((await load('/resources/js/pages/Products/Index.tsx')).default, props);
+    await page.click('Move C up');
+    assert.deepEqual(sent.at(-1).data.ids, [1, 3, 2]);
+    assert.ok(!page.given('Move C up').disabled);
+    await page.click('Move C up'); // Too soon: the order of before is not there yet.
+    assert.equal(sent.length, 1);
+    await page.answer({ ...props, products: [a, c, b] });
+    assert.equal(page.focused(), 'Move C up');
+    assert.ok(page.has('C is now number 2 of 3.'));
+
+    await page.click('Move C up');
+    await page.answer({ ...props, products: [c, a, b] });
+    assert.equal(page.given('Move C up')['aria-disabled'], 'true');
+    assert.ok(!page.given('Move C up').disabled);
+    await page.click('Move C up');
+    assert.equal(sent.length, 2);
+
+    await page.click('Move C down');
+    await page.answer({ ...props, products: [c, a, b] }, { ids: 'Move it again.' });
+    assert.equal(page.focused(), 'Move C down');
+    assert.ok(!page.has('C is now number 2 of 3.'));
+});
+
+test('no form leaves its errors to the browser', () => {
+    const files = readdirSync('resources/js', { recursive: true }).filter((file) => file.endsWith('.tsx'));
+    const forms = files.flatMap((file) => (readFileSync(`resources/js/${file}`, 'utf8').match(/<form[^\n]*/g) ?? []).map((form) => `${file}: ${form}`));
+    assert.ok(forms.length > 10);
+    assert.deepEqual(forms.filter((form) => !form.includes('noValidate')), []);
+});

@@ -72,6 +72,12 @@ it('saves what was seen, once, and writes down what it was', function () {
     expect((new PlanSettings)->graceDays)->toBe(6);
 });
 
+it('says at once what is wrong with the form and that the reason is missing', function () {
+    ($this->save)(['graceDays' => null, 'reason' => ' '])->assertSessionHasErrors(['graceDays', 'reason']);
+    ($this->save)(['graceDays' => 9, 'reason' => ''])->assertSessionHasErrors(['reason'])->assertSessionDoesntHaveErrors(['graceDays', 'version']);
+    expect((new PlanSettings)->graceDays)->toBe(7);
+});
+
 it('takes no answer that is missing or odd', function (array $form, string $field) {
     ($this->save)($form)->assertSessionHasErrors($field);
     expect(new PlanSettings)->plans->toBeTrue()->graceDays->toBe(7);

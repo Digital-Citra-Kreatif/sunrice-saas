@@ -5,7 +5,7 @@ import {
 } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
-import { day, Field, Lost, Problem, Reason, useImpact, Warning } from '../../form';
+import { day, Field, Lost, Problem, Reason, useImpact, Warning, type Control } from '../../form';
 import { included, PlanState, planStatus, type Included } from '../../state';
 
 /** What staff decided for this customer. A null value is unlimited, a null until has no end. */
@@ -151,25 +151,27 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
                         {plan ? t('For :customer. Now: :state.', { customer: customer.name, state: `${plan.name} (${planStatus(plan.status)})` }) : t('For :customer, who has no plan now.', { customer: customer.name })}
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={save} className="saas:grid saas:gap-4">
+                <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
                     {what === 'plan' && (
                         <>
                             <Field id="product" label={t('Plan')} error={errors.product} help={chosen && t('Includes: :things. The rest is the same as for everyone.', { things: included(chosen.includes) })}>
-                                <Choose id="product" value={String(data.product)} onChange={(id) => choose(Number(id))} options={sold.map((product) => [String(product.id), product.name])} />
+                                {(control) => <Choose {...control} value={String(data.product)} onChange={(id) => choose(Number(id))} options={sold.map((product) => [String(product.id), product.name])} />}
                             </Field>
                             <Field id="interval" label={t('Period')} error={errors.interval} help={data.forever ? t('It stays until staff change it.') : t('It starts now, in place of what they have.')}>
-                                {!data.forever && <Choose id="interval" value={data.interval} onChange={(interval) => form.setData('interval', interval)} options={(chosen?.intervals ?? []).map((interval) => [interval, per(interval)])} />}
-                                <NoEnd checked={data.forever} onChange={(forever) => form.setData('forever', forever)} />
+                                {(control) => <>
+                                    {!data.forever && <Choose {...control} value={data.interval} onChange={(interval) => form.setData('interval', interval)} options={(chosen?.intervals ?? []).map((interval) => [interval, per(interval)])} />}
+                                    <NoEnd checked={data.forever} onChange={(forever) => form.setData('forever', forever)} />
+                                </>}
                             </Field>
                         </>
                     )}
                     {what === 'status' && (
-                        <Field id="to" label={t('Set to')} error={errors.to}
+                        <Field id="to" required label={t('Set to')} error={errors.to}
                             help={ends ? t('They have what everyone has from now on.') : data.to !== '' && next && t('A new period begins, with what :plan includes now: :things.', { plan: next.name, things: included(next.includes) })}>
-                            <Choose id="to" value={data.to} empty={t('Choose')} onChange={(to) => form.setData('to', to)} options={[
+                            {(control) => <Choose {...control} value={data.to} empty={t('Choose')} onChange={(to) => form.setData('to', to)} options={[
                                 ...(plan?.status === 'active' ? [] : [['active', planStatus('active')] as [string, string]]),
                                 ...(plan?.status === 'ended' ? [] : [['ended', planStatus('ended')] as [string, string]]),
-                            ]} />
+                            ]} />}
                         </Field>
                     )}
                     {what === 'dates' && (
@@ -186,7 +188,7 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
                     <Problem message={errors.confirmed ?? (what === 'status' ? undefined : errors.to)} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" variant={ends ? 'destructive' : 'default'} disabled={form.processing || impact === null}>{ends ? t('End the plan') : t('Save')}</Button>
+                        <Button type="submit" variant={ends ? 'destructive' : 'default'} disabled={form.processing}>{ends ? t('End the plan') : t('Save')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
@@ -201,10 +203,10 @@ function unpaid({ number, plan, waits }: Open, noEnd: boolean): string {
     return noEnd ? t('Invoice :number for :plan is still unpaid. It becomes void when you save.', { number, plan }) : t('Invoice :number for :plan is still unpaid. Once it is paid, :plan takes the place of this plan.', { number, plan });
 }
 
-export function Choose({ id, value, options, empty, onChange }: { id: string; value: string; empty?: string; options: [string, string][]; onChange: (value: string) => void }) {
+export function Choose({ value, options, empty, onChange, ...control }: Control & { value: string; empty?: string; options: [string, string][]; onChange: (value: string) => void }) {
     return (
         <Select value={value} onValueChange={onChange}>
-            <SelectTrigger id={id} className="saas:w-full"><SelectValue placeholder={empty} /></SelectTrigger>
+            <SelectTrigger {...control} className="saas:w-full"><SelectValue placeholder={empty} /></SelectTrigger>
             <SelectContent>{options.map(([option, label]) => <SelectItem key={option} value={option}>{label}</SelectItem>)}</SelectContent>
         </Select>
     );

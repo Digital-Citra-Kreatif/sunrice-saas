@@ -2,7 +2,7 @@ import { t } from '@imajiner/admin-sdk';
 import { Badge, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Input, PageHeader, Textarea, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, router } from '@inertiajs/react';
 import { useState, type ChangeEvent } from 'react';
-import { Confirm } from '../confirm';
+import { Confirm, type Errors } from '../confirm';
 import { DueCard, Until, WITHOUT, type Due, type Mine } from '../due';
 import { day, Field, less, useImpact, Warning, type Impact } from '../form';
 import { amount, count, money, onOff, type Included } from '../state';
@@ -201,10 +201,11 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
 
     return (
         <Confirm title={said.title} action={said.action} back={t('Back')} destructive={what === 'cancel'} ready={impact !== null} onClose={onClose}
-            more={(
+            fields={what === 'buy' ? RECIPIENT : []}
+            more={(errors) => (
                 <>
                     {impact !== null && Object.keys(impact).length > 0 && <Lost lost={impact} labels={labels} features={features} amounts={amounts} when={what === 'buy' ? 'paid' : what === 'next' || what === 'cancel' ? 'end' : 'now'} />}
-                    {what === 'buy' && <Recipient to={to} onChange={setTo} />}
+                    {what === 'buy' && <Recipient to={to} errors={errors} onChange={setTo} />}
                 </>
             )}
             send={(options) => router.post(`${url}/${what}`, { ...values, version, confirmed: impact, ...(what === 'buy' && { ...to, replace: open ?? null }) }, { ...options, onError: (errors) => { setRefused(errors); options.onError(errors); } })}>
@@ -236,7 +237,7 @@ function Details({ url, billTo, readOnly }: { url: string; billTo: BillTo; readO
             </CardContent>
             {!readOnly && <CardFooter><Button variant="outline" onClick={() => setTo(billTo)}>{t('Edit')}</Button></CardFooter>}
             {to && (
-                <Confirm title={t('Invoice details')} action={t('Save')} onClose={() => setTo(null)} more={<Recipient to={to} onChange={setTo} />} send={(options) => router.put(`${url}/details`, { ...to }, options)}>
+                <Confirm title={t('Invoice details')} action={t('Save')} onClose={() => setTo(null)} fields={RECIPIENT} more={(errors) => <Recipient to={to} errors={errors} onChange={setTo} />} send={(options) => router.put(`${url}/details`, { ...to }, options)}>
                     {t('For your next invoices. An invoice you already have stays as it is.')}
                 </Confirm>
             )}
@@ -244,15 +245,17 @@ function Details({ url, billTo, readOnly }: { url: string; billTo: BillTo; readO
     );
 }
 
+const RECIPIENT = ['name', 'address', 'taxNumber'];
+
 /** Whom the invoice is made out to. Only the name is always there. */
-function Recipient({ to, onChange }: { to: BillTo; onChange: (to: BillTo) => void }) {
-    const text = (id: keyof BillTo) => ({ id, value: to[id], onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...to, [id]: e.target.value }) });
+function Recipient({ to, errors, onChange }: { to: BillTo; errors: Errors; onChange: (to: BillTo) => void }) {
+    const text = (id: keyof BillTo) => ({ value: to[id], onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...to, [id]: e.target.value }) });
 
     return (
         <div className="saas:grid saas:gap-4">
-            <Field id="name" label={t('Name on the invoice')}><Input maxLength={100} autoComplete="organization" {...text('name')} /></Field>
-            <Field id="address" label={t('Address (optional)')}><Textarea rows={2} maxLength={500} autoComplete="street-address" {...text('address')} /></Field>
-            <Field id="taxNumber" label={t('Tax number (optional)')}><Input maxLength={50} autoComplete="off" {...text('taxNumber')} /></Field>
+            <Field id="name" label={t('Name on the invoice')} error={errors.name}>{(control) => <Input {...control} maxLength={100} autoComplete="organization" {...text('name')} />}</Field>
+            <Field id="address" label={t('Address')} error={errors.address}>{(control) => <Textarea {...control} rows={2} maxLength={500} autoComplete="street-address" {...text('address')} />}</Field>
+            <Field id="taxNumber" label={t('Tax number')} error={errors.taxNumber}>{(control) => <Input {...control} maxLength={50} autoComplete="off" {...text('taxNumber')} />}</Field>
         </div>
     );
 }

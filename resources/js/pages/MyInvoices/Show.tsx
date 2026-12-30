@@ -3,7 +3,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Label, PageHeader, us
 import { Head, useForm } from '@inertiajs/react';
 import { Check, Copy, FileText, Upload } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
-import { day, Problem, Warning } from '../../form';
+import { control, day, Problem, Warning } from '../../form';
 import { forWhat, InvoiceState, PrintButton, Sums, type Account, type Attempt, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 
@@ -155,9 +155,12 @@ function Proof({ url, maxKilobytes }: { url: string; maxKilobytes: number }) {
     const [over, setOver] = useState(false);
     const megabytes = (bytes: number) => Math.max(0.1, Math.round(bytes / 104857.6) / 10);
     const size = megabytes(maxKilobytes * 1024);
-    const problem = file === null ? undefined
+    const [tried, setTried] = useState(false);
+    const unfit = file === null ? undefined
         : file.type !== '' && !TYPES.includes(file.type) ? t('Choose a JPG, PNG, WebP or PDF.')
             : file.size > maxKilobytes * 1024 ? t('This file is too large. It can have :size MB at most.', { size }) : undefined;
+
+    const problem = unfit ?? form.errors.proof ?? (tried && file === null ? t('Choose the file first.') : undefined);
 
     useEffect(() => {
         const shown = file?.type.startsWith('image/') ? URL.createObjectURL(file) : null;
@@ -173,11 +176,11 @@ function Proof({ url, maxKilobytes }: { url: string; maxKilobytes: number }) {
     const drag = (event: DragEvent, on: boolean) => { event.preventDefault(); setOver(on); };
 
     return (
-        <form className="saas:grid saas:content-start saas:gap-3" onSubmit={(event) => { event.preventDefault(); form.post(url, { preserveScroll: true, forceFormData: true }); }}>
-            <Label htmlFor="proof">{t('Proof of transfer')}</Label>
+        <form noValidate className="saas:grid saas:content-start saas:gap-3" onSubmit={(event) => { event.preventDefault(); setTried(true); if (file && !unfit) form.post(url, { preserveScroll: true, forceFormData: true }); }}>
+            <Label htmlFor="proof">{t('Proof of transfer')}<span className="saas:text-destructive" aria-hidden>*</span></Label>
             <label onDragOver={(event) => drag(event, true)} onDragLeave={(event) => drag(event, false)} onDrop={(event) => { drag(event, false); choose(event.dataTransfer.files[0]); }}
                 className={`saas:flex saas:min-h-24 saas:cursor-pointer saas:items-center saas:gap-4 saas:rounded-md saas:border saas:border-dashed saas:p-4 saas:text-sm saas:hover:bg-muted/50 saas:has-focus-visible:outline-2 saas:has-focus-visible:outline-offset-2 saas:has-focus-visible:outline-foreground ${over ? 'saas:border-foreground saas:bg-muted' : 'saas:border-muted-foreground/50'}`}>
-                <input id="proof" type="file" accept={TYPES.join(',')} aria-describedby="proof-help" className="saas:sr-only" onChange={(event: ChangeEvent<HTMLInputElement>) => choose(event.target.files?.[0])} />
+                <input {...control('proof', { required: true, help: true, error: problem })} type="file" accept={TYPES.join(',')} className="saas:sr-only" onChange={(event: ChangeEvent<HTMLInputElement>) => choose(event.target.files?.[0])} />
                 {picture ? <img src={picture} alt="" className="saas:size-16 saas:shrink-0 saas:rounded-sm saas:object-cover" />
                     : file ? <FileText aria-hidden="true" className="saas:size-8 saas:shrink-0 saas:text-muted-foreground" /> : <Upload aria-hidden="true" className="saas:size-5 saas:shrink-0 saas:text-muted-foreground" />}
                 <span className="saas:grid saas:min-w-0 saas:gap-0.5">
@@ -185,8 +188,8 @@ function Proof({ url, maxKilobytes }: { url: string; maxKilobytes: number }) {
                     <span id="proof-help" className="saas:text-muted-foreground">{file ? <>{t(':size MB', { size: megabytes(file.size) })} · <span className="saas:underline saas:underline-offset-4">{t('Choose another file')}</span></> : t('JPG, PNG, WebP or PDF, :size MB at most.', { size })}</span>
                 </span>
             </label>
-            <Problem message={problem ?? form.errors.proof} />
-            <Button type="submit" variant={file ? 'default' : 'outline'} className="saas:w-full saas:sm:w-fit" disabled={form.processing || file === null || problem !== undefined}>{t('Send the proof')}</Button>
+            <Problem id="proof-error" message={problem} />
+            <Button type="submit" variant={file ? 'default' : 'outline'} className="saas:w-full saas:sm:w-fit" disabled={form.processing}>{t('Send the proof')}</Button>
         </form>
     );
 }
