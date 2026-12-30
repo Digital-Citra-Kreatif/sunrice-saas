@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.9 (2026-12-30)
 
 **After you update**, run `php artisan sunrice:assets`. There is nothing to migrate.
 
