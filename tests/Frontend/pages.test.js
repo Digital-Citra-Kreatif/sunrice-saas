@@ -117,9 +117,9 @@ test('an invoice is only made while its total is on the screen, and what is miss
     const total = (name) => ({ ok: true, status: 200, json: async () => ({ lines: [{ name, interval: 'month', amount: 100 }], subtotal: 100, tax: 0, total: 100, currency: 'IDR', percent: null }) });
     let reply = total('Line of Starter');
     t.mock.method(globalThis, 'fetch', async () => { if (reply instanceof Error) throw reply; return reply; });
-    const make = () => page.given('Make the invoice');
+    const make = () => page.given('Create invoice');
     page = await show((await load('/resources/js/pages/Customers/Invoices.tsx')).Invoices, props);
-    await page.click('Make an invoice');
+    await page.click('New invoice');
     assert.ok(make().disabled);
     assert.ok(page.has('Working out the total…'));
     await page.wait();
@@ -178,31 +178,121 @@ test('an invoice is only made while its total is on the screen, and what is miss
     assert.ok(!page.has('The total could not be loaded'));
 });
 
-test('a plan is moved without losing the focus, and it is said where it is', async () => {
-    const row = (id, name) => ({ id, name, description: null, currency: 'IDR', monthly: 1, yearly: null, trial: 0, active: true, used: true, customers: 0, includes: [] });
-    const [a, b, c] = [row(1, 'A'), row(2, 'B'), row(3, 'C')];
-    const props = { products: [a, b, c], may: { create: false, update: true, delete: false } };
+test('a plan is moved from its menu without losing the place, and it is said where it is', async () => {
+    const row = (id, name, used = true) => ({ id, name, description: null, currency: 'IDR', monthly: 1, yearly: null, trial: 0, active: true, used, customers: 1200, includes: [] });
+    const [a, b, c] = [row(1, 'A'), row(2, 'B', false), row(3, 'C')];
+    const props = { products: [a, b, c], may: { create: false, update: true, delete: true } };
     page = await show((await load('/resources/js/pages/Products/Index.tsx')).default, props);
-    await page.click('Move C up');
+    assert.deepEqual(page.menu('B').map((one) => one.textContent), ['Edit', 'Move up', 'Move down', '', 'Delete']);
+    assert.deepEqual(page.menu('C').map((one) => one.textContent), ['Edit', 'Move up', 'Move down']); // Somebody has it.
+    await page.pick('C', 'Move up');
     assert.deepEqual(sent.at(-1).data.ids, [1, 3, 2]);
-    assert.ok(!page.given('Move C up').disabled);
-    await page.click('Move C up'); // Too soon: the order of before is not there yet.
+    await page.pick('C', 'Move up'); // Too soon: the order of before is not there yet.
     assert.equal(sent.length, 1);
     await page.answer({ ...props, products: [a, c, b] });
-    assert.equal(page.focused(), 'Move C up');
+    assert.equal(page.focused(), 'Actions for C');
     assert.ok(page.has('C is now number 2 of 3.'));
 
-    await page.click('Move C up');
-    await page.answer({ ...props, products: [c, a, b] });
-    assert.equal(page.given('Move C up')['aria-disabled'], 'true');
-    assert.ok(!page.given('Move C up').disabled);
-    await page.click('Move C up');
-    assert.equal(sent.length, 2);
-
-    await page.click('Move C down');
+    await page.pick('C', 'Move up');
     await page.answer({ ...props, products: [c, a, b] }, { ids: 'Move it again.' });
-    assert.equal(page.focused(), 'Move C down');
-    assert.ok(!page.has('C is now number 2 of 3.'));
+    assert.ok(!page.has('C is now number 1 of 3.'));
+    const off = (name, label) => page.isOff(page.menu(name).find((one) => one.textContent === label));
+    assert.deepEqual([off('C', 'Move up'), off('C', 'Move down'), off('B', 'Move down'), off('B', 'Move up')], [true, false, true, false]);
+});
+
+const LISTS = {
+    Customers: { query: { search: 'zzz', show: 'own' }, holds: false, entities: [], customers: null },
+    Workspaces: { query: { search: 'zzz', state: 'off' }, entities: [], workspaces: null },
+    Invoices: { query: { search: 'zzz', status: 'paid' }, invoices: null, may: { customers: true } },
+    Payments: { query: { search: 'zzz', status: 'paid' }, payments: null },
+};
+for (const [name, props] of Object.entries(LISTS)) {
+    test(`${name}: when nothing matches, the search and the filter are cleared in one go`, async () => {
+        const none = { rows: [], total: 0, page: 1, pages: 1, previous: null, next: null };
+        page = await show((await load(`/resources/js/pages/${name}/Index.tsx`)).default, Object.fromEntries(Object.entries(props).map(([key, value]) => [key, value ?? none])));
+        await page.click('Clear filters');
+        assert.deepEqual([sent.at(-1).url, sent.at(-1).data], [`/admin/saas/${name.toLowerCase()}`, {}]);
+    });
+}
+
+test('rupiah is written one way in every language, and no amount is another one', async () => {
+    const { money } = await load('/resources/js/state.tsx');
+    for (const lang of ['', 'en', 'id', 'nl']) {
+        document.documentElement.lang = lang;
+        assert.equal(money(1001100, 'IDR').replaceAll('\u00a0', ' '), 'Rp 1.001.100');
+    }
+    document.documentElement.lang = 'en';
+    assert.equal(money(1001100, 'USD'), '$1,001,100');
+    document.documentElement.lang = '';
+});
+
+test('a date is written by the panel', async () => {
+    assert.equal((await load('/resources/js/form.tsx')).day('2027-03-31'), "the panel's 2027-03-31");
+});
+
+const customer = { id: 1, name: 'Olga', email: 'o@example.com' };
+const own = { plan: null, open: null, version: 'one', products: [], grace: { days: 7, everyone: 7, own: null }, limits: [{ key: 'sites', label: 'Sites', limit: 3, free: 3, total: 1, inUse: 1, own: null, plan: null }], features: [], invoices: null, suggested: '2027-03-31', workspaces: null, self: false, plansOff: false, may: { override: true } };
+
+test('in a dialog the first field that is wrong gets the focus, and the date says its error', async () => {
+    const props = { customer, ...own };
+    page = await show((await load('/resources/js/pages/Customers/Show.tsx')).default, props);
+    await page.click('Change: Sites');
+    assert.equal(page.find('until').attributes['aria-describedby'], 'until-help');
+    await page.submit();
+    await page.answer(props, { until: 'Choose a later day.', reason: 'Say why.' });
+    assert.equal(page.focused(), 'until');
+    assert.equal(page.find('until').attributes['aria-describedby'], 'until-help until-error');
+    assert.equal(page.find('until-error').textContent, 'Choose a later day.');
+});
+
+test('a question that is refused gives the focus to what is wrong in it', async () => {
+    const props = { invoice: { id: 1, number: 'INV-1', state: 'review', status: 'open', issued: '2027-01-01', due: '2027-01-08', total: 100, currency: 'IDR', plan: 'Studio', interval: 'month', lines: [], credit: 0, tax: 0, credited: 0, paid: null, voided: null, end: null, renews: false }, customer, payments: [], proof: false, may: { void: true } };
+    page = await show((await load('/resources/js/pages/Invoices/Show.tsx')).default, props);
+    assert.ok(page.has('To review')); // It waits for staff.
+    assert.ok(page.has('Back to invoices'));
+    await page.click('Void invoice');
+    assert.ok(page.has('Are you sure?Make INV-1 void? It keeps'));
+    assert.equal(page.given('Void invoice').variant, 'default');
+    await page.click('Void invoice');
+    await page.answer(props, { reason: 'Say why.' });
+    assert.equal(page.focused(), 'reason');
+});
+
+test('what an invoice waits for is work for staff, and only news for the customer', async () => {
+    const { InvoiceState } = await load('/resources/js/invoices.tsx');
+    const badge = () => document.body.querySelector('x-badge');
+    page = await show(InvoiceState, { state: 'review' });
+    assert.deepEqual([badge().textContent, badge().attributes.variant], ['In review', 'secondary']);
+    await page.render({ state: 'review', staff: true });
+    assert.deepEqual([badge().textContent, badge().attributes.variant], ['To review', 'warning']);
+});
+
+test('the bar of a limit says how full it is, in words and in colour', async () => {
+    const Usage = (await load('/resources/js/pages/Usage.tsx')).default;
+    const of = (total, limit) => ({ usage: [{ key: 'sites', label: 'Sites', limit, total, inUse: total, waiting: { rows: [], total: 0 } }], amounts: [], plans: null });
+    page = await show(Usage, of(3, 5));
+    const bar = () => { const meter = document.body.querySelector('[role="meter"]'); return meter && [meter.attributes['aria-valuenow'], meter.attributes['aria-valuemax'], meter.attributes['aria-valuetext'], /bg-(\S+)/.exec(meter.childNodes[0].className ?? meter.childNodes[0].attributes.class)[1]]; };
+    assert.deepEqual(bar(), ['3', '5', '3 of 5', 'primary']);
+    await page.render(of(4, 5));
+    assert.deepEqual(bar(), ['4', '5', '4 of 5', 'amber-500']);
+    await page.render(of(5, 5));
+    assert.deepEqual(bar(), ['5', '5', '5 of 5', 'destructive']);
+    await page.render(of(7, 5));
+    assert.deepEqual(bar(), ['5', '5', '7 of 5', 'destructive']);
+    await page.render(of(7, null));
+    assert.equal(bar(), null);
+});
+
+test('what Midtrans says is in words, also what there are none for yet', async () => {
+    const Show = (await load('/resources/js/pages/Payments/Show.tsx')).default;
+    const props = (status, type) => ({
+        payment: { id: 1, invoice: 'INV-1', method: 'midtrans', status: 'paid', amount: 100, currency: 'IDR', refunded: 0, left: 0, plan: 'Studio', interval: 'month', customer: 'Olga', account: null, message: '', proof: null, midtrans: { order: 'o-1', came: true, back: 0, status, type } },
+        invoice: { id: 1, number: 'INV-1', state: 'paid', status: 'paid', end: null }, shorter: 0, customer, has: null, labels: {}, amounts: [], may: {},
+    });
+    page = await show(Show, props('settlement', 'cstore'));
+    assert.ok(page.has('Received') && page.has('Convenience store') && !page.has('settlement'));
+    await page.render(props('on_hold', 'pay_later'));
+    assert.ok(page.has('on hold') && page.has('pay later'));
 });
 
 test('no form leaves its errors to the browser', () => {

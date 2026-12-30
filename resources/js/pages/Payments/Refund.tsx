@@ -2,7 +2,7 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { Field, Lost, Problem, Reason, typed, useImpact } from '../../form';
+import { Field, Lost, Problem, Reason, typed, useFirstWrong, useImpact } from '../../form';
 import { money } from '../../state';
 import { Choose } from '../Customers/Plan';
 import type { Payment } from './Index';
@@ -17,6 +17,7 @@ export function Refund({ payment, customer, plan, labels, amounts, onClose }: { 
     const entire = payment.status === 'review';
     const form = useForm({ amount: String(payment.left), end: '', reason: '' });
     const { data } = form;
+    useFirstWrong(form.errors);
     const errors = form.errors as Record<string, string | undefined>;
     const values = { amount: typed(data.amount), ...(payment.has && data.end && { end: data.end === 'yes' }) };
     const impact = useImpact(`${url}/impact`, { end: values.end === true }, form.errors);
@@ -52,7 +53,7 @@ export function Refund({ payment, customer, plan, labels, amounts, onClose }: { 
                     <Problem message={errors.confirmed ?? errors.refunded} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing}>{t('Save')}</Button>
+                        <Button type="submit" disabled={form.processing}>{t('Record refund')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

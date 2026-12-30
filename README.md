@@ -261,6 +261,18 @@ Nothing is deleted from the database. The tables that begin with `saas_` stay, a
 
 In multi-tenant, staff have Customers, Invoices, Payments, Plans, Workspaces, and under Settings the pages Access, Plan rules and Billing.
 
+Some notices on their dashboard ask for you, the developer:
+
+| What the dashboard says | What to do |
+|---|---|
+| Customers can't get in yet | `php artisan saas:on` |
+| Something belongs to no workspace | `php artisan saas:on`, which gives it an owner |
+| Plans and limits from before don't end yet | `php artisan saas:on`, which moves their dates |
+| Something ended more than an hour ago and still counts | See that Laravel's scheduler runs. If it does, run `php artisan saas:tick` and read the error log: it fails for somebody |
+| Sunrice Account is too old | `composer update sunrice/saas sunrice/account` |
+| Midtrans isn't fully installed yet | `php artisan migrate` |
+| Midtrans doesn't work, or is set to its sandbox | See the keys and the mode under "Paying through Midtrans" |
+
 - Super admins see the screens. Give other roles the permissions under "SaaS" in Roles. No role gets them by itself.
 - Everyone may have one workspace and one of each entity, until you change that in Settings → Access, or for one customer.
 - Under Plans you make what you sell: prices, limits and features. A change reaches the customers who have a plan with their next period. Customers buy one with billing on, and staff can give it on the page of the customer, for a month, a year or without an end.

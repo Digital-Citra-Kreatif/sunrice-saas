@@ -32,7 +32,7 @@ export default function MyWorkspacesIndex({ workspaces, creating }: { workspaces
                         <DialogTitle>{t('New workspace')}</DialogTitle>
                         <DialogDescription>{t('Name it after your company or your project. You can change the name later.')}</DialogDescription>
                     </DialogHeader>
-                    <NewWorkspace />
+                    <NewWorkspace onCancel={() => setOpen(false)} />
                 </DialogContent>
             </Dialog>
         </div>

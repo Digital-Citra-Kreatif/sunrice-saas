@@ -108,11 +108,11 @@ final class Paper
         ];
     }
 
-    /** As the pages write it, in the language of who reads it. PHP can be without intl. */
-    public static function money(int $amount, string $currency): string
+    /** For a mail and the paper, in the language of who reads it. PHP can be without intl. */
+    public static function money(int $amount, string $currency, ?string $locale = null): string
     {
         if (class_exists(NumberFormatter::class)) {
-            $format = new NumberFormatter(app()->getLocale(), NumberFormatter::CURRENCY);
+            $format = new NumberFormatter($locale ?? app()->getLocale(), NumberFormatter::CURRENCY);
             $format->setAttribute(NumberFormatter::FRACTION_DIGITS, 0);
             $said = $format->formatCurrency($amount, $currency);
             if (is_string($said)) {
@@ -121,6 +121,12 @@ final class Paper
         }
 
         return $currency.' '.number_format($amount, 0, '', ' ');
+    }
+
+    /** As the pages write it: rupiah is grouped as Indonesia does, in every language (resources/js/state.tsx). */
+    public static function onScreen(int $amount, string $currency): string
+    {
+        return self::money($amount, $currency, $currency === 'IDR' ? 'id' : null);
     }
 
     private static function percent(int $rate): string

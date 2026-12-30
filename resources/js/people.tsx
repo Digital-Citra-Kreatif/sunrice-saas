@@ -1,14 +1,15 @@
 import { t } from '@imajiner/admin-sdk';
 import {
     Badge, Button, Card, CardDescription, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@imajiner/admin-sdk/ui';
 import { router, useForm } from '@inertiajs/react';
-import { Ellipsis, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Confirm } from './confirm';
-import { day, Field } from './form';
+import { day, Field, useFirstWrong } from './form';
 import { List, type Listing } from './list';
+import { RowMenu } from './row-menu';
 import { role } from './state';
 
 export interface Person { name: string; email: string | null; role: string; you: boolean }
@@ -50,7 +51,7 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
                     { label: t('Role'), cell: (who) => <span className="saas:inline-flex saas:flex-wrap saas:items-center saas:justify-end saas:gap-2">{role(who.role)}{who.offered && <Badge variant="secondary">{t('Workspace offered')}</Badge>}</span> },
                     ...(managed ? [{
                         label: t('Actions'), action: true, cell: (who: Member) => actions(who).length > 0 && (
-                            <Menu of={who.name} items={actions(who).map(({ label, what }) => ({ label, destructive: what === 'remove', onSelect: () => setAsking({ what, who }) }))} />
+                            <RowMenu of={who.name} items={actions(who).map(({ label, what }) => ({ label, onSelect: () => setAsking({ what, who }) }))} />
                         ),
                     }] : []),
                 ]} />
@@ -66,12 +67,12 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
                         { label: t('Email address'), cell: (row) => <span className="saas:font-medium">{row.email}</span> },
                         { label: t('Role'), cell: (row) => role(row.role) },
                         { label: t('Invited by'), cell: (row) => row.by },
-                        { label: t('Works until'), cell: (row) => row.expired ? <Badge variant="warning">{t('Expired')}</Badge> : day(row.until) },
+                        { label: t('Works until'), cell: (row) => row.expired ? <Badge variant="secondary">{t('Expired')}</Badge> : day(row.until) },
                         {
                             label: t('Actions'), action: true, cell: (row) => (
-                                row.remove && <Menu of={row.email} items={[
+                                row.remove && <RowMenu of={row.email} items={[
                                     ...(may.invite ? [{ label: t('Send again'), onSelect: () => setAsking({ what: 'invite', email: row.email, role: row.role }) }] : []),
-                                    { label: t('Withdraw'), destructive: true, onSelect: () => setAsking({ what: 'revoke', invitation: row }) },
+                                    { label: t('Withdraw'), onSelect: () => setAsking({ what: 'revoke', invitation: row }) },
                                 ]} />
                             ),
                         },
@@ -81,34 +82,34 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
 
             {asking?.what === 'invite' && <Invite url={url} admin={may.inviteAdmin} email={asking.email ?? ''} role={asking.role ?? 'member'} onClose={close} />}
             {asking?.what === 'revoke' && (
-                <Confirm title={t('Withdraw the invitation?')} action={t('Withdraw')} onClose={close} send={(options) => router.delete(`${url}/people/${asking.invitation.id}`, options)}>
+                <Confirm question={t('Withdraw the invitation?')} action={t('Withdraw')} onClose={close} send={(options) => router.delete(`${url}/people/${asking.invitation.id}`, options)}>
                     {t('The link that :email got stops working.', { email: asking.invitation.email })}
                 </Confirm>
             )}
             {asking?.what === 'remove' && (
-                <Confirm title={t('Remove :name?', { name: asking.who.name })} action={t('Remove from the workspace')} destructive onClose={close} send={(options) => router.delete(`${url}/people/${asking.who.id}`, options)}>
+                <Confirm question={t('Remove :name?', { name: asking.who.name })} action={t('Remove from the workspace')} onClose={close} send={(options) => router.delete(`${url}/people/${asking.who.id}`, options)}>
                     {t('They can no longer open :workspace, from now on. What they made stays. They get an email about it.', { workspace })}
                     {withdrawn(asking.who.invited)}
                 </Confirm>
             )}
             {asking?.what === 'promote' && (
-                <Confirm title={t('Make :name a workspace admin?', { name: asking.who.name })} action={t('Make workspace admin')} onClose={close} send={(options) => router.put(`${url}/people/${asking.who.id}`, { role: 'admin' }, options)}>
+                <Confirm question={t('Make :name a workspace admin?', { name: asking.who.name })} action={t('Make workspace admin')} onClose={close} send={(options) => router.put(`${url}/people/${asking.who.id}`, { role: 'admin' }, options)}>
                     {t('They can then add and delete things, and invite and remove members.')}
                 </Confirm>
             )}
             {asking?.what === 'demote' && (
-                <Confirm title={t('Make :name a member?', { name: asking.who.name })} action={t('Make member')} onClose={close} send={(options) => router.put(`${url}/people/${asking.who.id}`, { role: 'member' }, options)}>
+                <Confirm question={t('Make :name a member?', { name: asking.who.name })} action={t('Make member')} onClose={close} send={(options) => router.put(`${url}/people/${asking.who.id}`, { role: 'member' }, options)}>
                     {t('They can still see and edit, and no longer add, delete or invite.')}
                     {withdrawn(asking.who.invited)}
                 </Confirm>
             )}
             {asking?.what === 'offer' && (
-                <Confirm title={t('Offer :workspace to :name?', { workspace, name: asking.who.name })} action={t('Send the offer')} onClose={close} send={(options) => router.post(`${url}/offer`, { member: asking.who.id }, options)}>
+                <Confirm question={t('Offer :workspace to :name?', { workspace, name: asking.who.name })} action={t('Send the offer')} onClose={close} send={(options) => router.post(`${url}/offer`, { member: asking.who.id }, options)}>
                     {t('They get an email. When they take it over, the workspace and everything in it are theirs and count for their account. You stay in it as a workspace admin. Until then nothing changes, and you can withdraw the offer.')}
                 </Confirm>
             )}
             {asking?.what === 'withdraw' && (
-                <Confirm title={t('Withdraw the offer?')} action={t('Withdraw')} onClose={close} send={(options) => router.delete(`${url}/offer`, options)}>
+                <Confirm question={t('Withdraw the offer?')} action={t('Withdraw')} onClose={close} send={(options) => router.delete(`${url}/offer`, options)}>
                     {t('You stay the owner. :name can no longer take the workspace over.', { name: asking.who.name })}
                 </Confirm>
             )}
@@ -118,17 +119,6 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
 
 /** Invitations end with the right of who sent them. */
 const withdrawn = (emails: string[]) => emails.length > 0 && ` ${t('Open invitations they sent are withdrawn: :emails.', { emails: emails.join(', ') })}`;
-
-function Menu({ of, items }: { of: string; items: { label: string; destructive?: boolean; onSelect: () => void }[] }) {
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="saas:size-8" aria-label={t('Actions for :name', { name: of })}><Ellipsis /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                {items.map(({ label, destructive, onSelect }) => <DropdownMenuItem key={label} variant={destructive ? 'destructive' : 'default'} onSelect={onSelect}>{label}</DropdownMenuItem>)}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
 
 function Who({ name, email, you }: Person) {
     return (
@@ -141,6 +131,7 @@ function Who({ name, email, you }: Person) {
 
 function Invite({ url, admin, onClose, ...given }: { url: string; admin: boolean; email: string; role: string; onClose: () => void }) {
     const form = useForm({ email: given.email, role: given.role });
+    useFirstWrong(form.errors);
     const save = (event: FormEvent) => {
         event.preventDefault();
         form.post(`${url}/invitations`, { preserveScroll: true, onSuccess: onClose });

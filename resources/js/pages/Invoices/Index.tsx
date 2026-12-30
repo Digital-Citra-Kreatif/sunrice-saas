@@ -1,5 +1,5 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Card, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Card, NothingMatches, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { columns, Whose, type Customer, type Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
@@ -22,7 +22,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={t('Invoices')} />
-            <PageHeader title={t('Invoices')} description={t('What customers have to pay, and what they paid. An invoice stays as it was issued.')} />
+            <PageHeader title={t('Invoices')} />
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
                 <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
@@ -36,7 +36,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
                 </Select>
             </div>
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
-                <List list={invoices} empty={query.search || query.status ? t('No invoice matches this.') : t('No invoices yet.')} columns={[
+                <List list={invoices} empty={query.search || query.status ? <NothingMatches onClear={() => visit({ search: '', status: null })} /> : t('No invoices yet.')} columns={[
                     {
                         label: t('Number'), cell: (row) => (
                             <>
@@ -45,7 +45,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
                             </>
                         ),
                     },
-                    ...columns<Row>((row) => adminUrl(`saas/invoices/${row.id}/print`)),
+                    ...columns<Row>((row) => adminUrl(`saas/invoices/${row.id}`), true),
                 ]} />
             </Card>
         </div>

@@ -52,10 +52,10 @@ it('says whether the keys are there and which mode, and never the keys', functio
     'none' => [true, null, [false, true, false]], 'of the other mode' => [false, FakeMidtrans::KEY, [true, false, false]], 'one that only looks odd' => [true, 'Mid-server-not-a-real-key', [true, true, true]],
 ]);
 
-it('says in the language of staff that "migrate" has yet to run', function () {
+it('says in the language of staff that its tables are not there yet', function () {
     app()->instance(Readiness::MIDTRANS, false);
     app()->setLocale('id');
-    expect(Midtrans::why())->toBe('Jalankan "php artisan migrate" dulu.');
+    expect(Midtrans::why())->toBe('Midtrans belum terpasang sepenuhnya.');
 });
 
 it('is a way to pay by itself, and the last one that works can\'t be turned off', function () {
@@ -118,7 +118,7 @@ it('says when all of it went back already', function (string $status, bool $went
 
 it('warns on the dashboard when a server for customers takes test money', function () {
     $texts = fn (): array => array_column($this->get('/admin')->assertOk()->original->getData()['page']['props']['notices'] ?? [], 'text');
-    $text = 'Midtrans is set to its sandbox, so customers get a plan without paying real money.';
+    $text = 'Midtrans is set to its sandbox, so customers get a plan without paying real money. Ask your developer to switch it to production.';
     expect($texts())->not->toContain($text);
     app()->detectEnvironment(fn (): string => 'production');
     expect($texts())->toContain($text);

@@ -317,3 +317,11 @@ it('goes on with billing turned off', function () {
     ($this->refund)($payment, ['end' => true, 'confirmed' => []])->assertSessionHasNoErrors();
     expect(($this->plan)()->status)->toBe(SubscriptionStatus::Ended);
 });
+
+it('writes rupiah as the pages do in every language, and leaves a mail its own', function (string $locale) {
+    app()->setLocale($locale);
+    $plain = fn (string $said): string => str_replace("\u{a0}", ' ', $said);
+    expect($plain(Paper::onScreen(1_001_100, 'IDR')))->toBe('Rp 1.001.100')
+        ->and(Paper::onScreen(1_001_100, 'USD'))->toBe(Paper::money(1_001_100, 'USD'))
+        ->and($plain(Paper::money(1_001_100, 'IDR')))->toBe($locale === 'id' ? 'Rp 1.001.100' : 'IDR 1,001,100');
+})->with(['en', 'id']);

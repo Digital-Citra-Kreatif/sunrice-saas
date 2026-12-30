@@ -3,7 +3,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Label, PageHeader, us
 import { Head, useForm } from '@inertiajs/react';
 import { Check, Copy, FileText, Upload } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
-import { control, day, Problem, Warning } from '../../form';
+import { control, day, Problem, useFirstWrong, Warning } from '../../form';
 import { forWhat, InvoiceState, PrintButton, Sums, type Account, type Attempt, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 
@@ -41,7 +41,7 @@ export default function MyInvoicesShow({ invoice, shorter, list, payment, histor
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={invoice.number} />
-            <PageHeader title={invoice.number} description={forWhat(invoice)} actions={<PrintButton href={`${url}/print`} number={invoice.number} />} />
+            <PageHeader title={invoice.number} description={forWhat(invoice)} back={{ href: list, label: t('Back to invoices') }} actions={<PrintButton href={`${url}/print`} number={invoice.number} />} />
             {impersonating && <Warning>{t('You are using the panel as someone else, so you can only look.')}</Warning>}
 
             <div className="saas:grid saas:items-start saas:gap-6 saas:xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -161,6 +161,7 @@ function Proof({ url, maxKilobytes }: { url: string; maxKilobytes: number }) {
             : file.size > maxKilobytes * 1024 ? t('This file is too large. It can have :size MB at most.', { size }) : undefined;
 
     const problem = unfit ?? form.errors.proof ?? (tried && file === null ? t('Choose the file first.') : undefined);
+    useFirstWrong(problem);
 
     useEffect(() => {
         const shown = file?.type.startsWith('image/') ? URL.createObjectURL(file) : null;

@@ -124,7 +124,7 @@ The override comes before the entities move, and each thousand of them is one tr
 |---|---|
 | Customer panel | A 503 page: "We are still setting this up." No data |
 | Its MCP endpoint | Every tool answers the same words, and does nothing |
-| Staff panel | Works. A notice says to run `saas:on`. SaaS screens stay hidden while their tables are missing |
+| Staff panel | Works. A notice says that the developer has to finish the setup. SaaS screens stay hidden while their tables are missing |
 | Public site | Works. An entity without a workspace counts as active, in this state and after. Only `active()` needs the app's own column, in either mode, so the app migrates before it uses it |
 | Staff creating an entity | Still possible without a workspace. Once ready, a workspace is required |
 
@@ -148,7 +148,7 @@ While the mode is on, `saas:off` changes no row at all, and the dry run says the
 - *The pause* is a date with each running plan and each limit of staff's that has an end: `paused_at`. From then on nothing ends it, in either mode, until its dates are moved. It is set after the switch and not before, so nobody gets days while they could still use the app.
 - *From which day?* The switch and the command can be hours apart. `saas:off` takes the last run of `saas:tick`, which does nothing in single tenant, and now if it doesn't know that. It prints the day. When that is wrong, `--since=2027-01-31` says which it was. The command can be run again with an earlier day, never with a later one. What was changed after that day counts from its change.
 - *The move* is a number of whole days: from the day of the pause to the day of `saas:on`, by the calendar where the business is. Every end keeps its time of the day, also when the clock changes in between. Each person is one transaction with a line in the activity log. Who fails is reported, stays paused and keeps what they have. Running it again does the rest. Measured on MariaDB with 5,000 people who have a plan and a limit until a day: 8 seconds to pause, two minutes to move. Customers use the app meanwhile.
-- *Between the switch and `saas:on`* what is paused still doesn't end. Pages show the dates as they would be moved today. When staff or the customer change something, its dates are moved first. Staff see a notice to run `saas:on`.
+- *Between the switch and `saas:on`* what is paused still doesn't end. Pages show the dates as they would be moved today. When staff or the customer change something, its dates are moved first. Staff see a notice to ask their developer.
 
 | Has a date | Moves |
 |---|---|
@@ -686,7 +686,7 @@ So the three always add up, and a total is never something else than what was as
 
 **How long grace is.** It is counted from the moment the tick runs, until the end of that day so many days later. So it is never shorter than the setting, and less than a day longer. That end is stored when grace begins: whoever changes the setting, for everyone or for one person, changes the grace that starts after it, never the one that is running. To give somebody in grace more time, staff change its date. With 0 days there is no grace, and the plan ends.
 
-**When it doesn't run**, nobody loses anything. The dashboard says so to staff who may see customers, once something was over for an hour and still counts. That is looked up in the data, so no marker can be wrong. It also shows when the tick keeps failing for one person.
+**When it doesn't run**, nobody loses anything. The dashboard says so to staff who may see customers, and to ask their developer, once something was over for an hour and still counts. That is looked up in the data, so no marker can be wrong. It also shows when the tick keeps failing for one person.
 
 The package schedules it itself, in multi-tenant only. In single tenant it does nothing, also when it is run by hand.
 

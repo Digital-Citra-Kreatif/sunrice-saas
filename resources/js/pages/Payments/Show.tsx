@@ -48,7 +48,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={payment.invoice} />
-            <PageHeader title={t('Payment of :number', { number: payment.invoice })} description={forWhat(payment)} actions={may.invoices && <PrintButton href={adminUrl(`saas/invoices/${invoice.id}/print`)} number={invoice.number} />} />
+            <PageHeader title={t('Payment of :number', { number: payment.invoice })} description={forWhat(payment)} back={{ href: adminUrl('saas/payments'), label: t('Back to payments') }} actions={may.invoices && <PrintButton href={adminUrl(`saas/invoices/${invoice.id}/print`)} number={invoice.number} />} />
 
             <div className="saas:grid saas:items-start saas:gap-6 saas:lg:grid-cols-2">
                 <Card>
@@ -65,7 +65,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                             ...(payment.account ? [[t('To the account'), `${payment.account.bank} ${payment.account.number}, ${payment.account.holder}`] as [string, string]] : []),
                             [t('Customer'), <>{may.customers ? <Link href={adminUrl(`saas/customers/${customer.id}`)} className="saas:underline-offset-4 saas:hover:underline">{customer.name}</Link> : customer.name} ({customer.email})</>],
                             [t('Name on the invoice'), payment.customer],
-                            [t('Invoice'), <span className="saas:inline-flex saas:items-center saas:gap-2">{may.invoices ? <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link> : invoice.number}<InvoiceState state={invoice.state} /></span>],
+                            [t('Invoice'), <span className="saas:inline-flex saas:items-center saas:gap-2">{may.invoices ? <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link> : invoice.number}<InvoiceState staff state={invoice.state} /></span>],
                             ...(invoice.end ? [[t('Paid until'), day(invoice.end)] as [string, string]] : []),
                         ]} />
                         {payment.message && <Field id="said" label={t('What we told the customer')}><p id="said" className="saas:text-sm saas:whitespace-pre-line saas:[overflow-wrap:anywhere]">{payment.message}</p></Field>}
@@ -82,7 +82,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
                         <CardFooter className="saas:flex-wrap saas:gap-2">
                             {approves && <Button onClick={() => setChoice('approve')}>{t('Approve')}</Button>}
                             {rejects && <Button variant="outline" onClick={() => setChoice('reject')}>{t('Reject')}</Button>}
-                            {refunds && <Button variant="outline" onClick={() => setRefunding(true)}>{t('Money went back')}</Button>}
+                            {refunds && <Button variant="outline" onClick={() => setRefunding(true)}>{t('Record refund')}</Button>}
                         </CardFooter>
                     )}
                 </Card>
@@ -99,7 +99,7 @@ export default function PaymentsShow({ payment, invoice, shorter, customer, has,
 
             {refunding && <Refund payment={payment} customer={customer.name} plan={payment.plan} labels={labels} amounts={amounts} onClose={() => setRefunding(false)} />}
             {choice && (
-                <Confirm title={choice === 'approve' ? t('Approve :amount?', { amount }) : t('Reject this payment?')} action={choice === 'approve' ? t('Yes, the money is there') : t('Reject')} destructive={choice === 'reject'} onClose={() => setChoice(null)}
+                <Confirm question={choice === 'approve' ? t('Approve :amount?', { amount }) : t('Reject this payment?')} action={choice === 'approve' ? t('Approve payment') : t('Reject')} onClose={() => setChoice(null)}
                     fields={['note']}
                     more={(errors) => (
                         <Field id="note" required={choice === 'reject'} label={choice === 'approve' ? t('Note for the customer') : t('What is wrong')} help={t('The customer reads this in the mail and on the invoice.')} error={errors.note}>
@@ -127,14 +127,51 @@ function AtMidtrans({ payment, online, waits }: { payment: Refundable; online: G
                 {online.stuck && <Warning>{t('Midtrans can\'t say what became of this payment. Look for the order there. If nothing was paid, reject it here.')}</Warning>}
                 {waits && !online.came && !online.stuck && <Warning>{t('Midtrans has doubts about this card. Accept or refuse it in Midtrans, and this follows by itself.')}</Warning>}
                 {online.came && other && <Warning>{t('Another amount came than the invoice asks: :amount.', { amount: other })}</Warning>}
-                {gone && <Warning>{online.back === null ? t('Midtrans says that a part of this money went back. Look there how much, and note it here with "Money went back".') : t('Midtrans says that :amount of this money went back. Note it here with "Money went back".', { amount: money(online.back, payment.currency) })}{online.unrecorded && <> {t('Until then they get no credit for it.')}</>}</Warning>}
+                {gone && <Warning>{online.back === null ? t('Midtrans says that a part of this money went back. Look there how much, and note it here with "Record refund".') : t('Midtrans says that :amount of this money went back. Note it here with "Record refund".', { amount: money(online.back, payment.currency) })}{online.unrecorded && <> {t('Until then they get no credit for it.')}</>}</Warning>}
                 <Facts facts={[
-                    [t('Status at Midtrans'), online.status ?? t('No way to pay chosen yet')],
-                    ...(online.type ? [[t('Way to pay'), online.type.replaceAll('_', ' ')] as [string, string]] : []),
+                    [t('Status at Midtrans'), online.status ? statusAtMidtrans(online.status) : t('No way to pay chosen yet')],
+                    ...(online.type ? [[t('Way to pay'), typeAtMidtrans(online.type)] as [string, string]] : []),
                     [t('Order at Midtrans'), online.order],
                     ...(online.transaction ? [[t('Transaction'), online.transaction] as [string, string]] : []),
                 ]} />
             </CardContent>
         </Card>
     );
+}
+
+/** What Midtrans may say later, before there are words for it here. */
+const asItIs = (word: string) => word.replaceAll('_', ' ');
+
+function statusAtMidtrans(status: string): string {
+    switch (status) {
+        case 'capture': return t('Card charged');
+        case 'settlement': return t('Received');
+        case 'authorize': return t('Card approved, not charged yet');
+        case 'pending': return t('Waiting for the customer to pay');
+        case 'deny': return t('Refused');
+        case 'cancel': return t('Cancelled');
+        case 'expire': return t('Not paid in time');
+        case 'failure': return t('Failed');
+        case 'refund': return t('Refunded');
+        case 'partial_refund': return t('Partly refunded');
+        case 'chargeback': return t('Taken back by the card holder');
+        case 'partial_chargeback': return t('Partly taken back by the card holder');
+        default: return asItIs(status);
+    }
+}
+
+function typeAtMidtrans(type: string): string {
+    switch (type) {
+        case 'credit_card': return t('Card');
+        case 'bank_transfer': return t('Virtual account');
+        case 'echannel': return t('Mandiri bill payment');
+        case 'permata': return t('Permata virtual account');
+        case 'cstore': return t('Convenience store');
+        case 'gopay': return 'GoPay';
+        case 'shopeepay': return 'ShopeePay';
+        case 'qris': return 'QRIS';
+        case 'akulaku': return 'Akulaku';
+        case 'kredivo': return 'Kredivo';
+        default: return asItIs(type);
+    }
 }

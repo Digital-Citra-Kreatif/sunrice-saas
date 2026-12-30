@@ -139,8 +139,8 @@ final class SaasPlugin extends BasePlugin
     private static function late(): ?array
     {
         return Readiness::missing() !== [] ? null : match (true) {
-            Tick::isLate() => ['text' => __('Something ended more than an hour ago and still counts. Either the scheduler of the server doesn\'t run, or "php artisan saas:tick" fails for somebody: the error log says why.')],
-            Pause::isWaiting() => ['text' => __('This app was single tenant for a while. Until you run "php artisan saas:on", the plans and limits from before don\'t end.')],
+            Tick::isLate() => ['text' => __('A plan, trial or limit ended more than an hour ago and still counts. Customers keep it until this is fixed. Ask your developer to look at it.')],
+            Pause::isWaiting() => ['text' => __('Plans and limits from before don\'t end yet: the customer area was off for a while, and isn\'t fully back on. Ask your developer to finish turning it on.')],
             default => null,
         };
     }
@@ -187,7 +187,7 @@ final class SaasPlugin extends BasePlugin
             default => null,
         };
 
-        return $text === null ? null : ['tone' => 'warning', 'text' => implode(' ', array_filter([$text, $why], is_string(...))), 'url' => 'settings/billing', 'label' => __('Open Billing')];
+        return $text === null ? null : ['tone' => 'warning', 'text' => implode(' ', array_filter([$text, $why, $why === null ? null : __('Ask your developer to fix this.')], is_string(...))), 'url' => 'settings/billing', 'label' => __('Open Billing')];
     }
 
     /** @return array{text: string, tone: string, url: string, label: string}|null */
@@ -203,7 +203,7 @@ final class SaasPlugin extends BasePlugin
     private static function sandbox(): ?array
     {
         return app()->isProduction() && Midtrans::isOn() && MidtransApi::isSandbox() ? [
-            'tone' => 'warning', 'text' => __('Midtrans is set to its sandbox, so customers get a plan without paying real money.'),
+            'tone' => 'warning', 'text' => __('Midtrans is set to its sandbox, so customers get a plan without paying real money. Ask your developer to switch it to production.'),
             'url' => 'settings/billing', 'label' => __('Open Billing'),
         ] : null;
     }
@@ -222,14 +222,14 @@ final class SaasPlugin extends BasePlugin
     /** @return array{text: string, tone: string}|null */
     private static function account(): ?array
     {
-        return Readiness::hasOldAccount() ? ['tone' => 'danger', 'text' => __('This version of Sunrice Account is too old for a customer area: it needs :version or newer. Run "composer update sunrice/saas sunrice/account".', ['version' => Readiness::NEEDS_ACCOUNT])] : null;
+        return Readiness::hasOldAccount() ? ['tone' => 'danger', 'text' => __('The customer area needs Sunrice Account :version or newer. Ask your developer to update it.', ['version' => Readiness::NEEDS_ACCOUNT])] : null;
     }
 
     /** @return array{text: string, tone: string}|null */
     private static function notice(): ?array
     {
         if (! Readiness::isReady()) {
-            return ['tone' => 'danger', 'text' => __('Customers cannot get in yet: multi-tenant is on, and it is not set up. Run "php artisan saas:on".')];
+            return ['tone' => 'danger', 'text' => __('Customers can\'t get in yet, because the customer area isn\'t set up. Ask your developer to finish the setup.')];
         }
         $orphans = Readiness::orphans();
         if ($orphans === []) {
@@ -237,6 +237,6 @@ final class SaasPlugin extends BasePlugin
         }
         $counts = implode(', ', array_map(fn (string $key): string => __(Saas::entities()[$key]->label).': '.$orphans[$key], array_keys($orphans)));
 
-        return ['tone' => 'warning', 'text' => __('Without a workspace, so no customer can see them: :counts. Run "php artisan saas:on" to give them an owner.', ['counts' => $counts])];
+        return ['tone' => 'warning', 'text' => __('These belong to no workspace, so no customer can see them: :counts. Ask your developer to give them an owner.', ['counts' => $counts])];
     }
 }

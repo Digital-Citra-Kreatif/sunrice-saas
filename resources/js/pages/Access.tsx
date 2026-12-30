@@ -38,7 +38,7 @@ const answers = ({ limits, features, customers }: Props): Answers => ({
 });
 
 const switches = () => [
-    { key: 'create', label: t('Make workspaces'), help: t('Off: customers work in the workspaces they have now.') },
+    { key: 'create', label: t('Create workspaces'), help: t('Off: customers work in the workspaces they have now.') },
     { key: 'invite', label: t('Invite people'), help: t('Off: open invitations stop working. Who is in a workspace stays in it.') },
     { key: 'transfer', label: t('Transfer a workspace'), help: t('Off: owners cannot offer a workspace to a member, and open offers stop working.') },
 ];

@@ -1,11 +1,11 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter,
+    Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
-import { day, Field, Lost, Problem, Reason, useImpact, Warning, type Control } from '../../form';
+import { Day, day, Field, Lost, Problem, Reason, useFirstWrong, useImpact, Warning, type Control } from '../../form';
 import { included, PlanState, planStatus, type Included } from '../../state';
 
 /** What staff decided for this customer. A null value is unlimited, a null until has no end. */
@@ -26,7 +26,7 @@ export function Row({ label, value, action, children }: { label: string; value: 
             <div className="saas:min-w-0 saas:space-y-1 saas:text-sm">
                 <h3 className="saas:font-medium">{label}</h3>
                 <div className="saas:[overflow-wrap:anywhere]">{value}</div>
-                {children && <div className="saas:text-[13px] saas:text-muted-foreground saas:[overflow-wrap:anywhere]">{children}</div>}
+                {children && <div className="saas:text-[0.8125rem] saas:text-muted-foreground saas:[overflow-wrap:anywhere]">{children}</div>}
             </div>
             {action}
         </div>
@@ -63,7 +63,7 @@ export function PlanCard({ plan, off, products, grace, may, self, onChange, onGr
             </CardHeader>
             <CardContent className="saas:divide-y saas:divide-border/60">
                 {off && <p className="saas:pb-4 saas:text-sm saas:text-muted-foreground">{t('Plans are off. What somebody has stays as it is, and nothing about it can be changed. Turn them on under Settings → Plan rules.')}</p>}
-                <Row label={t('Plan')} value={plan ? <>{plan.name}<span className="saas:text-muted-foreground"> · {per(plan.interval)}</span></> : t('None')}
+                <Row label={t('Plan')} value={plan ? <>{plan.name}<span className="saas:text-muted-foreground"> · {per(plan.interval)}</span></> : '—'}
                     action={<ChangeButton shown={can('plan') && !none} name={t('Plan')} label={has(plan) ? undefined : t('Give a plan')} onClick={() => onChange('plan')} />}>
                     {none ? t('There is no plan to give yet. Make one on the Plans page.') : !running && t('They have what everyone has.')}
                 </Row>
@@ -123,6 +123,7 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
         reason: '',
     });
     const { data } = form;
+    useFirstWrong(form.errors);
     const errors = form.errors as Record<string, string | undefined>;
     const values = what === 'plan' ? { product: data.product, interval: data.interval, forever: data.forever } : what === 'status' ? { to: data.to } : { until: data.until };
     const impact = useImpact(what === 'status' && data.to === '' ? null : `${url}/impact`, values, form.errors);
@@ -176,8 +177,10 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
                     )}
                     {what === 'dates' && (
                         <Field id="until" label={t('Last day')} error={errors.until}>
-                            {data.until !== null && <DatePicker id="until" value={data.until} invalid={errors.until !== undefined} onChange={(until) => form.setData('until', until ?? suggested)} />}
-                            {plan?.status === 'active' && <NoEnd checked={data.until === null} onChange={(checked) => form.setData('until', checked ? null : plan.end ?? suggested)} />}
+                            {(control) => <>
+                                {data.until !== null && <Day {...control} value={data.until} onChange={(until) => form.setData('until', until ?? suggested)} />}
+                                {plan?.status === 'active' && <NoEnd checked={data.until === null} onChange={(checked) => form.setData('until', checked ? null : plan.end ?? suggested)} />}
+                            </>}
                         </Field>
                     )}
                     {plan?.paid && (what === 'plan' || ends) && <Warning>{t('They have paid until :day. The days that are left are lost, and give no credit. To give them more time, change the end date instead.', { day: day(plan.paid) })}</Warning>}
@@ -188,7 +191,7 @@ export function PlanDialog({ what, customer, plan, open, version, products, sugg
                     <Problem message={errors.confirmed ?? (what === 'status' ? undefined : errors.to)} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" variant={ends ? 'destructive' : 'default'} disabled={form.processing}>{ends ? t('End the plan') : t('Save')}</Button>
+                        <Button type="submit" disabled={form.processing}>{ends ? t('End the plan') : t('Save')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
@@ -212,7 +215,7 @@ export function Choose({ value, options, empty, onChange, ...control }: Control 
     );
 }
 
-function NoEnd({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+export function NoEnd({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
     return (
         <div className="saas:flex saas:items-center saas:gap-2">
             <Checkbox id="no-end" checked={checked} onCheckedChange={onChange} />
