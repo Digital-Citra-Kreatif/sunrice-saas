@@ -145,7 +145,7 @@ const asItIs = (word: string) => word.replaceAll('_', ' ');
 function statusAtMidtrans(status: string): string {
     switch (status) {
         case 'capture': return t('Card charged');
-        case 'settlement': return t('Received');
+        case 'settlement': return t('Money received');
         case 'authorize': return t('Card approved, not charged yet');
         case 'pending': return t('Waiting for the customer to pay');
         case 'deny': return t('Refused');

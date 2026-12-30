@@ -290,7 +290,7 @@ test('what Midtrans says is in words, also what there are none for yet', async (
         invoice: { id: 1, number: 'INV-1', state: 'paid', status: 'paid', end: null }, shorter: 0, customer, has: null, labels: {}, amounts: [], may: {},
     });
     page = await show(Show, props('settlement', 'cstore'));
-    assert.ok(page.has('Received') && page.has('Convenience store') && !page.has('settlement'));
+    assert.ok(page.has('Money received') && page.has('Convenience store') && !page.has('settlement'));
     await page.render(props('on_hold', 'pay_later'));
     assert.ok(page.has('on hold') && page.has('pay later'));
 });
