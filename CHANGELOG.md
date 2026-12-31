@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.11 (2026-12-31)
 
 Requires Sunrice Admin 0.8.33 or later in the 0.8 series. Run `php artisan sunrice:assets` after updating. There is nothing to migrate.
 
