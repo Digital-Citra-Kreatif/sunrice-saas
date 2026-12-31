@@ -82,7 +82,7 @@ final class Midtrans
     {
         return MidtransApi::problem() ?? match (true) {
             MidtransApi::isRefused() => (string) __('Midtrans doesn\'t know this server key. It can be of the other mode, or no longer in use.'),
-            ! Readiness::hasMidtrans() => (string) __('Run "php artisan migrate" first.'),
+            ! Readiness::hasMidtrans() => (string) __('Midtrans isn\'t fully installed yet.'),
             config('sunrice-saas.currency') !== self::CURRENCY => (string) __('Midtrans is only for prices in rupiah.'),
             default => null,
         };

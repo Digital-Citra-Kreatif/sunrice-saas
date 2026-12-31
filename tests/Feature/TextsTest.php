@@ -136,3 +136,9 @@ it('says what is wrong in a form in Indonesian too, and leaves the words of the 
     app('translator')->addLines(['validation.required' => 'Harus ada: :attribute'], 'id');
     expect(Form::messages()['required'])->toBe('Harus ada: :attribute');
 });
+
+it('names no command on the dashboard of staff, who can\'t run one', function () {
+    preg_match_all('/__\('.TEXT.'/', (string) file_get_contents(__DIR__.'/../../src/SaasPlugin.php'), $notices);
+    expect(count($notices[1]))->toBeGreaterThan(10)
+        ->and(array_values(array_filter($notices[1], fn (string $text): bool => (bool) preg_match('/artisan|composer|saas:|scheduler|log\b/', $text))))->toBe([]);
+});

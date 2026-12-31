@@ -15,6 +15,7 @@ class Node {
         node.parentNode?.removeChild(node);
         node.parentNode = this;
         this.childNodes.splice(before === null ? this.childNodes.length : this.childNodes.indexOf(before), 0, node);
+        this.watchers?.forEach((tell) => tell());
         return node;
     }
     removeChild(node) { this.childNodes.splice(this.childNodes.indexOf(node), 1); node.parentNode = null; return node; }
@@ -27,6 +28,14 @@ class Node {
     removeEventListener() {}
     scrollIntoView() { scrolledTo.push(this); }
     focus() { document.activeElement = this; }
+    /** The few that are asked for: by its name, by an attribute, or both of them. */
+    querySelector(wanted) {
+        const [last, ...outer] = wanted.split(' ').reverse();
+        const [, name, key, value] = /^([\w-]*)(?:\[([\w-]+)="(\w+)"\])?$/.exec(last);
+        const fits = (node) => node.nodeType === 1 && (name === '' || node.nodeName === name) && (key === undefined || node.attributes[key] === value);
+        const inside = (node) => outer.length === 0 || (node !== null && (node.nodeName === outer[0] || inside(node.parentNode)));
+        return this.all.find((node) => fits(node) && inside(node.parentNode)) ?? null;
+    }
     get all() { return this.childNodes.flatMap((node) => [node, ...node.all]); }
 }
 
@@ -34,10 +43,15 @@ export const scrolledTo = [];
 const document = Object.assign(new Node('#document', 9), {
     createElement: (name) => new Node(name), createElementNS: (_, name) => new Node(name), createTextNode: (text) => Object.assign(new Node('#text', 3), { nodeValue: text }),
     documentElement: new Node('html'), body: new Node('body'), activeElement: null, cookie: '', defaultView: globalThis,
-    // The only one that is asked for: the first field that is wrong.
-    querySelector: () => document.body.all.find((node) => node.attributes['aria-invalid'] === 'true') ?? null,
+    querySelector: (wanted) => document.body.querySelector(wanted),
 });
+class MutationObserver {
+    constructor(tell) { this.tell = tell; }
+    observe(node) { this.node = node; (node.watchers ??= new Set()).add(this.tell); }
+    disconnect() { this.node.watchers.delete(this.tell); }
+}
 Object.assign(globalThis, {
+    MutationObserver,
     document, window: globalThis, Node, HTMLElement: Node, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true, addEventListener() {}, removeEventListener() {},
     getSelection: () => null, fetch: async () => ({ ok: true, json: async () => ({}) }),
 });
@@ -69,13 +83,24 @@ export async function show(Component, props) {
         return node;
     };
 
-    return {
+    const page = {
         render, find, given: (wanted) => given(find(wanted)),
         // Its name, not the node: a test that fails would print all of React with it.
         focused: () => document.activeElement?.attributes.id ?? document.activeElement?.attributes['aria-label'],
         has: (text) => document.body.textContent.includes(text),
         type: (id, value) => act(async () => given(find(id)).onChange({ target: { value } })),
         click: (label) => act(async () => { find(label).focus(); given(find(label)).onClick?.(); }),
+        /** What the menu of a row, or of the page, has. */
+        menu: (of) => {
+            let node = find(`Actions for ${of}`);
+            while (node.nodeName !== 'x-menu') node = node.parentNode;
+            return node.all.filter((one) => ['x-menu-item', 'x-link', 'a', 'x-menu-separator'].includes(one.nodeName));
+        },
+        pick: (of, label) => act(async () => {
+            find(`Actions for ${of}`).focus(); // The menu gives it back when it closes.
+            given(page.menu(of).find((one) => one.textContent === label)).onSelect();
+        }),
+        isOff: (node) => given(node).disabled === true,
         choose: (id, value) => act(async () => given(find(id).parentNode).onValueChange(value)),
         /** Until what a form asks while it is filled in is answered. */
         wait: () => act(() => new Promise((done) => setTimeout(done, 300))),
@@ -88,4 +113,6 @@ export async function show(Component, props) {
         },
         leave: () => act(async () => root.unmount()),
     };
+
+    return page;
 }

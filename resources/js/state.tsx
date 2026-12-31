@@ -2,7 +2,7 @@ import { t } from '@imajiner/admin-sdk';
 import { Badge } from '@imajiner/admin-sdk/ui';
 
 export function State({ active, state }: { active: boolean; state: string }) {
-    return <Badge variant={active ? 'success' : 'warning'} className="saas:max-w-full saas:whitespace-normal">{state}</Badge>;
+    return <Badge variant={active ? 'success' : 'secondary'} className="saas:max-w-full saas:whitespace-normal">{state}</Badge>;
 }
 
 export function planStatus(status: string): string {
@@ -31,7 +31,8 @@ export function included(includes: Included[]): string {
     return includes.length === 0 ? t('The same as everyone') : includes.map(({ label, feature, value, monthly }) => `${label}: ${feature ? onOff(value === 1) : amount(value, monthly)}`).join(', ');
 }
 
-export const money = (price: number, currency: string) => new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(price);
+/** "Rp 1.001.100" in every language: rupiah is grouped as Indonesia does. Another currency follows the panel. PHP: Paper::onScreen(). */
+export const money = (price: number, currency: string) => new Intl.NumberFormat(currency === 'IDR' ? 'id' : document.documentElement.lang || undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(price);
 /** "5.000" in Indonesian, as money and the assistant write it. */
 export const count = (number: number) => new Intl.NumberFormat(document.documentElement.lang || undefined).format(number);
 export const amount = (limit: number | null, monthly = false) => (limit === null ? t('Unlimited') : monthly ? t(':count per month', { count: count(limit) }) : count(limit));

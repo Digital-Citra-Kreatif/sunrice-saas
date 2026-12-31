@@ -139,7 +139,7 @@ function ProductForm({ id, product, customers, renewing, list, renew }: Props & 
             </Card>
 
             {asking && (
-                <Confirm title={t('Save the new price?')} action={t('Save')} onClose={() => setAsking(false)} send={send}>
+                <Confirm question={t('Save the new price?')} action={t('Save')} onClose={() => setAsking(false)} send={send}>
                     {asks.map((field) => (
                         <span key={field} className="saas:mb-3 saas:block saas:last:mb-0">
                             <span className="saas:block saas:font-medium saas:text-foreground">{per(field === 'monthly' ? 'month' : 'year')}: {said(product[field])} → {said(typed(data[field]))}</span>

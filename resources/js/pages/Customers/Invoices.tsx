@@ -2,7 +2,7 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@imajiner/admin-sdk/ui';
 import { Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
-import { day, Field, Problem, Reason, useReply } from '../../form';
+import { day, Field, Problem, Reason, useFirstWrong, useReply } from '../../form';
 import { forWhat, InvoiceState, Sums, type Invoice, type Parts } from '../../invoices';
 import { money } from '../../state';
 import { Choose, per, type Plan, type Product } from './Plan';
@@ -29,7 +29,7 @@ export function Invoices({ mayMake, ...props }: Props) {
                                         <Link href={adminUrl(`saas/invoices/${invoice.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{invoice.number}</Link>
                                         <div className="saas:text-muted-foreground">{forWhat(invoice)} · {money(invoice.total, invoice.currency)} · {day(invoice.issued)}</div>
                                     </div>
-                                    <InvoiceState state={invoice.state} />
+                                    <InvoiceState staff state={invoice.state} />
                                 </li>
                             ))}
                         </ul>
@@ -38,7 +38,7 @@ export function Invoices({ mayMake, ...props }: Props) {
             )}
             {(mayMake && sold.length > 0 || (invoices?.length ?? 0) > 0) && (
                 <CardFooter className="saas:flex-wrap saas:gap-2">
-                    {mayMake && sold.length > 0 && <Button variant="outline" onClick={() => setMaking(true)}>{t('Make an invoice')}</Button>}
+                    {mayMake && sold.length > 0 && <Button variant="outline" onClick={() => setMaking(true)}>{t('New invoice')}</Button>}
                     {invoices && invoices.length > 0 && <Button variant="ghost" asChild><Link href={`${adminUrl('saas/invoices')}?search=${encodeURIComponent(customer.email)}`}>{t('See all of them')}</Link></Button>}
                 </CardFooter>
             )}
@@ -53,6 +53,7 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
     const pick = (product?: Product, wish?: string) => ({ product: product?.id ?? 0, interval: intervals(product).find((interval) => interval === wish) ?? intervals(product)[0] ?? '' });
     const form = useForm({ ...pick(first, plan?.nextInterval), reason: '' });
     const { data } = form;
+    useFirstWrong(form.errors);
     const errors = form.errors as Record<string, string | undefined>;
     const chosen = sold.find((product) => product.id === data.product);
     const url = adminUrl(`saas/customers/${customer.id}/invoices`);
@@ -71,7 +72,7 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
         <Dialog open onOpenChange={(open: boolean) => open || onClose()}>
             <DialogContent className="saas:max-h-[calc(100dvh-2rem)] saas:overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>{t('Make an invoice')}</DialogTitle>
+                    <DialogTitle>{t('New invoice')}</DialogTitle>
                     <DialogDescription>{t('For :customer, who gets it by mail and pays it on their own page. One that is still to be paid is no longer valid then. Did they transfer the money for that one already? Then ask them to send the proof there, and make no new one.', { customer: customer.name })}</DialogDescription>
                 </DialogHeader>
                 <form noValidate onSubmit={save} className="saas:grid saas:gap-4">
@@ -96,7 +97,7 @@ function Make({ customer, plan, version, sold, onClose }: Omit<Props, 'mayMake'>
                     <Reason value={data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason ?? errors.to} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" disabled={form.processing || draft === null}>{t('Make the invoice')}</Button>
+                        <Button type="submit" disabled={form.processing || draft === null}>{t('Create invoice')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

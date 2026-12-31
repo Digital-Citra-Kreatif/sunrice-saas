@@ -1,8 +1,9 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@imajiner/admin-sdk/ui';
+import { Button, Card, CardContent, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Problem } from '../form';
+import { Whole } from '../state';
 
 interface Props {
     title: string;
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export default function Invitation({ title, text, invitation }: Props) {
+    useBreadcrumbs([{ label: t('Invitation') }]);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string>();
     const accept = () => {
@@ -20,16 +22,14 @@ export default function Invitation({ title, text, invitation }: Props) {
     };
 
     return (
-        <div className="saas:mx-auto saas:w-full saas:max-w-lg saas:py-4 saas:md:py-12">
+        <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={title} />
-            <Card>
-                <CardHeader>
-                    <CardTitle className="saas:text-xl saas:[overflow-wrap:anywhere]">{title}</CardTitle>
-                    <CardDescription>
+            <PageHeader title={<Whole>{title}</Whole>} />
+            <Card className="saas:max-w-2xl">
+                <CardContent className="saas:grid saas:gap-5">
+                    <p className="saas:text-sm">
                         {invitation ? `${t(':name would like to work with you there.', { name: invitation.by })} ${invitation.role === 'admin' ? t('As a workspace admin you can add and delete things, and invite people.') : t('As a member you can see and edit what is in it.')}` : text}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="saas:grid saas:gap-3">
+                    </p>
                     <Problem message={problem} />
                     <div>{invitation ? <Button disabled={busy} onClick={accept}>{t('Accept the invitation')}</Button> : <Button variant="outline" asChild><Link href={adminUrl('')}>{t('To the dashboard')}</Link></Button>}</div>
                 </CardContent>

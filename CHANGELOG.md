@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+**After you update**, run `php artisan sunrice:assets`. There is nothing to migrate. This needs Sunrice Admin 0.8.31 or later.
+
+- **Dates and money** read as in the rest of the panel: "31 Mar 2027", and "Rp 1.001.100" also when the panel is in English. Mails and the paper of an invoice stay as they were. Large numbers are grouped, and numbers and amounts are on the right in every list. An empty cell is "—".
+- **Notices on the dashboard** say what is wrong and that the developer can fix it, without a command. The README lists what to do for each.
+- **Questions** are titled "Are you sure?" and begin with what they are about. The button says what happens: "Approve payment", "Record refund", "Void invoice", "Keep plan". Red is for deleting only.
+- **Lists:** each row has one menu for what can be done with it, also to move a plan up or down. When a search or filter finds nothing, "Clear filters" is right there.
+- **Colours:** what is off or waits for somebody else is grey. Amber is for what needs attention: staff see an invoice whose payment waits for them as "To review". The bar under Usage turns amber from 80% and red when it is full, and screen readers read it.
+- The status and the way to pay at Midtrans are in words, in both languages.
+- An invoice and a payment have a link back to their list, and an invitation has the page header of every other page.
+- **What is wrong in a dialog gets the focus** there too, and screen readers read the error of a date with its field.
+
 ## 0.4.9 (2026-12-30)
 
 **After you update**, run `php artisan sunrice:assets`. There is nothing to migrate.

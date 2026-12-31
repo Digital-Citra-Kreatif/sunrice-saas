@@ -359,9 +359,9 @@ describe('on again, and saas:on still to come', function () {
         $this->version = fn (): string => Subscription::version(Subscription::query()->firstWhere('user_id', $this->olga->id));
     });
 
-    it('shows everybody the dates as they will be, and staff what to run', function () {
+    it('shows everybody the dates as they will be, and staff whom to ask', function () {
         $rows = ($this->rows)();
-        expect(notice($this->staff))->toContain('php artisan saas:on');
+        expect(notice($this->staff))->toContain('Ask your developer to finish turning it on.');
         $this->actingAs($this->staff)->get($this->url)->assertInertia(fn (Page $page) => $page->where('plan.end', '2027-05-21')
             ->where('limits', fn (Collection $limits): bool => $limits->firstWhere('key', 'sites')['own']['until'] === '2027-04-30')->etc());
         expect(json_encode(app(OwnPlan::class)->page($this->olga)))->toContain('2027-05-21')->and(($this->rows)())->toBe($rows);

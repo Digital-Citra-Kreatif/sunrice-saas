@@ -55,7 +55,7 @@ export function Refused({ seen, busy, errors, onMine, renew }: Renew & { seen: R
                 <Button type="button" variant="destructive" size="sm" onClick={() => setAsking(true)}>{t('Save mine anyway')}</Button>
             </span>
             {asking && (
-                <Confirm title={t('Are you sure?')} action={t('Save mine anyway')} destructive onClose={() => setAsking(false)}
+                <Confirm action={t('Save mine anyway')} destructive onClose={() => setAsking(false)}
                     send={() => { setAsking(false); seen.accept(); onMine(); }}>
                     {t('Save your version over theirs? Their changes are replaced.')}
                 </Confirm>

@@ -102,7 +102,7 @@ function Welcome({ name, creating, children }: { name: string; creating: Creatin
             {creating.may ? (
                 <Card>
                     <CardHeader>
-                        <CardTitle>{t('Make your first workspace')}</CardTitle>
+                        <CardTitle>{t('Create your first workspace')}</CardTitle>
                         <CardDescription>{t('Name it after your company or your project. You can change the name later.')}</CardDescription>
                     </CardHeader>
                     <CardContent><NewWorkspace /></CardContent>

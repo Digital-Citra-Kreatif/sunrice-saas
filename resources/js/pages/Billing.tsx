@@ -96,7 +96,7 @@ function BillingForm({ version, values, midtrans, plans, open, waiting, held, se
                             <Choice id="midtrans" label="Midtrans" help={t('Customers pay on a page of Midtrans, with QRIS, an e-wallet, a virtual account or a card, and their plan starts by itself.')}
                                 error={errors.midtrans} checked={data.midtrans} onChange={(checked) => form.setData('midtrans', checked)} />
                             <p className="saas:text-sm">{!midtrans.hasKey ? t('There is no key of Midtrans on the server yet. Your developer puts it there: it is never kept here.') : midtrans.sandbox ? t('The key is on the server, and Midtrans is set to its sandbox.') : t('The key is on the server, and Midtrans is set to production.')}</p>
-                            {midtrans.hasKey && midtrans.problem && <Warning>{midtrans.problem}</Warning>}
+                            {midtrans.hasKey && midtrans.problem && <Warning>{midtrans.problem} {t('Ask your developer to fix this.')}</Warning>}
                             {midtrans.hasKey && midtrans.sandbox && data.midtrans && <Warning>{t('The sandbox is for trying out: customers get a plan without paying real money.')}</Warning>}
                             {values.midtrans && !data.midtrans && <Warning>{t('Who has a page of Midtrans open can still pay on it, and that counts.')}</Warning>}
                         </div>

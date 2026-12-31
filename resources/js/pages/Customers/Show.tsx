@@ -1,17 +1,17 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter,
-    DialogHeader, DialogTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs,
+    Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogFooter,
+    DialogHeader, DialogTitle, Input, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { History } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Field, Lost, Problem, Reason, typed, useImpact, Warning } from '../../form';
+import { Day, Field, Lost, Problem, Reason, typed, useFirstWrong, useImpact, Warning } from '../../form';
 import type { Invoice } from '../../invoices';
 import { List, type Listing } from '../../list';
-import { amount, counted, onOff, role, State, Whole } from '../../state';
+import { amount, count, counted, onOff, role, State, Whole } from '../../state';
 import { Invoices } from './Invoices';
-import { ChangeButton, Decision, PlanCard, PlanDialog, Row, type Open, type Own, type Plan, type Product, type What } from './Plan';
+import { ChangeButton, Decision, NoEnd, PlanCard, PlanDialog, Row, type Open, type Own, type Plan, type Product, type What } from './Plan';
 
 /** `monthly`: an amount a month, and then `total` is what they used this month. */
 interface Limit { key: string; label: string; limit: number | null; free: number | null; total: number; inUse: number; own: Own | null; plan: string | null; monthly?: boolean }
@@ -87,7 +87,7 @@ export default function CustomersShow({ customer, plan, open, version, products,
                     <CardContent className="saas:divide-y saas:divide-border/60">
                         {amounts.map((limit) => (
                             <Row key={limit.key} label={limit.label} action={change(limit)}
-                                value={<>{t('May have: :limit', { limit: amount(limit.limit, true) })}<span className="saas:text-muted-foreground"> · {t('Used this month: :count', { count: limit.total })}</span></>}>
+                                value={<>{t('May have: :limit', { limit: amount(limit.limit, true) })}<span className="saas:text-muted-foreground"> · {t('Used this month: :count', { count: count(limit.total) })}</span></>}>
                                 {limit.own ? <Decision own={limit.own} said={amount(limit.own.value, true)} /> : asWhom(limit.plan)}
                             </Row>
                         ))}
@@ -147,6 +147,7 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
         reason: '',
     });
     const errors = form.errors as Record<string, string | undefined>;
+    useFirstWrong(form.errors);
     const values = { key: form.data.key, to: form.data.to, value: typed(form.data.value), until: form.data.until };
     const impact = useImpact(`${url}/impact`, values, form.errors);
 
@@ -162,7 +163,7 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                 <DialogHeader>
                     <DialogTitle>{t('Change :name', { name: item.label })}</DialogTitle>
                     <DialogDescription>
-                        {limit?.monthly ? t('For :customer. May have now: :limit. Used this month: :count.', { customer: customer.name, limit: amount(limit.limit, true), count: limit.total })
+                        {limit?.monthly ? t('For :customer. May have now: :limit. Used this month: :count.', { customer: customer.name, limit: amount(limit.limit, true), count: count(limit.total) })
                             : limit ? t('For :customer. May have now: :limit. Has: :count.', { customer: customer.name, limit: amount(limit.limit), count: counted(limit) })
                             : t('For :customer. Now: :state.', { customer: customer.name, state: days ? days.days : onOff(feature?.on === true) })}
                     </DialogDescription>
@@ -191,11 +192,10 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                     {form.data.to !== 'default' && (
                         <Field id="until" label={t('Last day')} error={errors.until}
                             help={form.data.until === null ? t('It stays until staff change it.') : plan === null ? t('After that it is the same as everyone again: :default.', { default: free }) : t('After that their plan counts again, :plan: :default.', { plan, default: free })}>
-                            {form.data.until !== null && <DatePicker id="until" value={form.data.until} invalid={errors.until !== undefined} onChange={(until) => form.setData('until', until ?? suggested)} />}
-                            <div className="saas:flex saas:items-center saas:gap-2">
-                                <Checkbox id="no-end" checked={form.data.until === null} onCheckedChange={(checked: boolean) => form.setData('until', checked ? null : suggested)} />
-                                <Label htmlFor="no-end" className="saas:font-normal">{t('No end date')}</Label>
-                            </div>
+                            {(control) => <>
+                                {form.data.until !== null && <Day {...control} value={form.data.until} onChange={(until) => form.setData('until', until ?? suggested)} />}
+                                <NoEnd checked={form.data.until === null} onChange={(checked) => form.setData('until', checked ? null : suggested)} />
+                            </>}
                         </Field>
                     )}
                     {limit && <Lost impact={impact} labels={labels} amounts={amounts} />}

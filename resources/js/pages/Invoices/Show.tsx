@@ -28,14 +28,14 @@ export default function InvoicesShow({ invoice, customer, payments, proof, may }
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={invoice.number} />
-            <PageHeader title={invoice.number} description={forWhat(invoice)} actions={<PrintButton href={`${url}/print`} number={invoice.number} />} />
+            <PageHeader title={invoice.number} description={forWhat(invoice)} back={{ href: adminUrl('saas/invoices'), label: t('Back to invoices') }} actions={<PrintButton href={`${url}/print`} number={invoice.number} />} />
 
             <div className="saas:grid saas:items-start saas:gap-6 saas:lg:grid-cols-2">
                 <Card>
                     <CardHeader><CardTitle>{t('Invoice')}</CardTitle></CardHeader>
                     <CardContent className="saas:grid saas:gap-6">
                         <Facts facts={[
-                            [t('Status'), <InvoiceState state={invoice.state} />],
+                            [t('Status'), <InvoiceState staff state={invoice.state} />],
                             [t('Customer'), <Whose customer={customer} link={may.customers} />],
                             [t('Invoice date'), day(invoice.issued)],
                             [t('Due date'), day(invoice.due)],
@@ -46,7 +46,7 @@ export default function InvoicesShow({ invoice, customer, payments, proof, may }
                         ]} />
                         <div className="saas:border-t saas:border-border saas:pt-6"><Sums invoice={invoice} /></div>
                     </CardContent>
-                    {may.void && <CardFooter><Button variant="outline" onClick={() => { setReason(''); setAction('void'); }}>{t('Make it void')}</Button></CardFooter>}
+                    {may.void && <CardFooter><Button variant="outline" onClick={() => { setReason(''); setAction('void'); }}>{t('Void invoice')}</Button></CardFooter>}
                 </Card>
 
                 <Card>
@@ -59,7 +59,7 @@ export default function InvoicesShow({ invoice, customer, payments, proof, may }
             </div>
 
             {action === 'paid' && (
-                <Confirm title={t('Mark :number as paid?', { number: invoice.number })} action={t('Mark as paid')} onClose={() => setAction(undefined)}
+                <Confirm question={t('Mark :number as paid?', { number: invoice.number })} action={t('Mark as paid')} onClose={() => setAction(undefined)}
                     fields={['amount', 'reason']}
                     more={(errors) => <>
                         <Field id="amount" label={t('Amount received (:currency)', { currency: invoice.currency })} required error={errors.amount}>
@@ -73,7 +73,7 @@ export default function InvoicesShow({ invoice, customer, payments, proof, may }
                 </Confirm>
             )}
             {action === 'void' && (
-                <Confirm title={t('Make :number void?', { number: invoice.number })} action={t('Make it void')} destructive onClose={() => setAction(undefined)}
+                <Confirm question={t('Make :number void?', { number: invoice.number })} action={t('Void invoice')} onClose={() => setAction(undefined)}
                     fields={['reason']} more={(errors) => <Reason value={reason} onChange={setReason} error={errors.reason} />} send={(options) => router.post(`${url}/void`, { reason }, options)}>
                     {t('It keeps its number, and nobody can pay it any more. This can\'t be undone.')}{' '}
                     {invoice.renews && t('It is for the next period: while the plan goes on, a new invoice is made for that within minutes, with the price of now.')}

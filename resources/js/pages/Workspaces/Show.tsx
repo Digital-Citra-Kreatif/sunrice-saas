@@ -5,9 +5,10 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowRightLeft, History, Power } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Field, Problem, Reason, useImpact, Warning } from '../../form';
+import { Field, Problem, Reason, useFirstWrong, useImpact, Warning } from '../../form';
 import { List, type Listing } from '../../list';
-import { role, State, Whole } from '../../state';
+import { RowMenu } from '../../row-menu';
+import { count, role, State, Whole } from '../../state';
 import type { Workspace } from './Index';
 
 interface Item { id: number | string; title: string; state: string; active: boolean; staff: boolean }
@@ -37,7 +38,7 @@ export default function WorkspacesShow({ workspace, people, entities, may, self 
             <PageHeader title={<Whole>{workspace.name}</Whole>} back={{ href: adminUrl('saas/workspaces'), label: t('Back to workspaces') }}
                 menu={[
                     ...(maySwitch ? [{
-                        label: workspace.staff ? t('Switch on again') : t('Switch off'), icon: <Power />, destructive: !workspace.staff,
+                        label: workspace.staff ? t('Switch on again') : t('Switch off'), icon: <Power />,
                         onSelect: () => setSwitching({ url: `${url}/switch`, name: workspace.name, on: workspace.staff, whole: true }),
                     }] : []),
                     ...(may.transfer ? [{ label: t('Transfer to someone else'), icon: <ArrowRightLeft />, onSelect: () => setTransferring(true) }] : []),
@@ -63,10 +64,10 @@ export default function WorkspacesShow({ workspace, people, entities, may, self 
                         { label: t('State'), cell: (row) => <State {...row} /> },
                         ...(maySwitch ? [{
                             label: t('Actions'), action: true, cell: (row: Item) => (
-                                <Button variant="outline" size="sm" aria-label={`${row.staff ? t('Switch on again') : t('Switch off')}: ${row.title}`}
-                                    onClick={() => setSwitching({ url: `${url}/${entity.key}/${row.id}/switch`, name: row.title, on: row.staff, whole: false })}>
-                                    {row.staff ? t('Switch on again') : t('Switch off')}
-                                </Button>
+                                <RowMenu of={row.title} items={[{
+                                    label: row.staff ? t('Switch on again') : t('Switch off'),
+                                    onSelect: () => setSwitching({ url: `${url}/${entity.key}/${row.id}/switch`, name: row.title, on: row.staff, whole: false }),
+                                }]} />
                             ),
                         }] : []),
                     ]} />
@@ -89,6 +90,7 @@ export default function WorkspacesShow({ workspace, people, entities, may, self 
 
 function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switching: Switching; onClose: () => void }) {
     const form = useForm({ on, reason: '' });
+    useFirstWrong(form.errors);
     const save = (event: FormEvent) => {
         event.preventDefault();
         form.post(url, { preserveScroll: true, onSuccess: onClose });
@@ -98,8 +100,9 @@ function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switch
         <Dialog open onOpenChange={(open: boolean) => open || onClose()}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{on ? t('Switch :name on again?', { name }) : t('Switch :name off?', { name })}</DialogTitle>
+                    <DialogTitle>{t('Are you sure?')}</DialogTitle>
                     <DialogDescription>
+                        {on ? t('Switch :name on again?', { name }) : t('Switch :name off?', { name })}{' '}
                         {on ? t('It is in use again as soon as the owner has room for it.')
                             : whole ? t('The workspace and everything in it go out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.')
                                 : t('It goes out of use. People can still open and export it, and nothing is deleted. Only staff can switch it on again.')}
@@ -111,7 +114,7 @@ function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switch
                     <Problem message={form.errors.on} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                        <Button type="submit" variant={on ? 'default' : 'destructive'} disabled={form.processing}>{on ? t('Switch on again') : t('Switch off')}</Button>
+                        <Button type="submit" disabled={form.processing}>{on ? t('Switch on again') : t('Switch off')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
@@ -121,6 +124,7 @@ function SwitchDialog({ switching: { url, name, on, whole }, onClose }: { switch
 
 function TransferDialog({ workspace, url, labels, onClose }: { workspace: Workspace; url: string; labels: Record<string, string>; onClose: () => void }) {
     const form = useForm({ email: '', reason: '' });
+    useFirstWrong(form.errors);
     const errors = form.errors as Record<string, string | undefined>;
     const impact = useImpact(`${url}/impact`, { email: form.data.email }, form.errors);
     const lost = Object.entries(impact ?? {});
@@ -142,7 +146,7 @@ function TransferDialog({ workspace, url, labels, onClose }: { workspace: Worksp
                         {(control) => <Input {...control} type="email" value={form.data.email} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('email', e.target.value)} />}
                     </Field>
                     {lost.length > 0 && (
-                        <Warning>{t('They have no room for everything. This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, count]) => `${labels[key] ?? t('Workspaces')}: ${count}`).join(', ') })}</Warning>
+                        <Warning>{t('They have no room for everything. This goes out of use: :things. Nothing is deleted, and it comes back when there is room.', { things: lost.map(([key, many]) => `${labels[key] ?? t('Workspaces')}: ${count(many)}`).join(', ') })}</Warning>
                     )}
                     <Reason value={form.data.reason} onChange={(reason) => form.setData('reason', reason)} error={errors.reason} />
                     <Problem message={errors.confirmed} />

@@ -3,6 +3,7 @@ import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow }
 import { Link } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { count } from './state';
 
 /** One page of a list (PHP: Http\Listing). */
 export interface Listing<T> {
@@ -60,7 +61,7 @@ export function List<T extends { id: number | string }>({ list, columns, empty }
             </Table>
             {list.pages > 1 && (
                 <div className="saas:flex saas:items-center saas:justify-between saas:gap-4 saas:border-t saas:border-border saas:px-6 saas:py-3 saas:text-sm saas:text-muted-foreground">
-                    <span>{t(':count in total', { count: list.total })}</span>
+                    <span>{t(':count in total', { count: count(list.total) })}</span>
                     <div className="saas:flex saas:items-center saas:gap-2">
                         <span>{t('Page :page of :pages', { page: list.page, pages: list.pages })}</span>
                         <Turn href={list.previous} label={t('Previous page')}><ChevronLeft /></Turn>

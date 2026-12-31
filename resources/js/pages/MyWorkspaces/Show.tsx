@@ -6,7 +6,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { LogOut, Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Confirm } from '../../confirm';
-import { day, Field, Problem, Warning } from '../../form';
+import { day, Field, Problem, useFirstWrong, Warning } from '../../form';
 import type { Listing } from '../../list';
 import { People, type Invitation, type MayWithPeople, type Member, type Person } from '../../people';
 import { counted, role, State } from '../../state';
@@ -90,23 +90,23 @@ export default function MyWorkspacesShow({ workspace, role: own, owner, people, 
 
             {asking === 'rename' && <Rename name={workspace.name} url={url} onClose={close} />}
             {asking === 'off' && (
-                <Confirm title={t('Switch :name off?', { name: workspace.name })} action={t('Switch off')} onClose={close} send={(options) => router.post(`${url}/switch`, { on: false }, options)}>
+                <Confirm question={t('Switch :name off?', { name: workspace.name })} action={t('Switch off')} onClose={close} send={(options) => router.post(`${url}/switch`, { on: false }, options)}>
                     {t('The workspace and everything in it go out of use. Nothing is deleted, and you can switch it on again while there is room for it.')}
                 </Confirm>
             )}
             {asking === 'leave' && (
-                <Confirm title={t('Leave :name?', { name: workspace.name })} action={t('Leave')} destructive onClose={close} send={(options) => router.post(`${url}/leave`, {}, options)}>
+                <Confirm question={t('Leave :name?', { name: workspace.name })} action={t('Leave')} onClose={close} send={(options) => router.post(`${url}/leave`, {}, options)}>
                     {t('You can no longer open it, and what you made stays there. To come back, somebody has to invite you again.')}
                     {invited.length > 0 && ` ${t('Open invitations you sent are withdrawn: :emails.', { emails: invited.join(', ') })}`}
                 </Confirm>
             )}
             {asking === 'take-over' && (
-                <Confirm title={t('Take over :name?', { name: workspace.name })} action={t('Take it over')} onClose={close} send={(options) => router.post(`${url}/take-over`, {}, options)}>
+                <Confirm question={t('Take over :name?', { name: workspace.name })} action={t('Take it over')} onClose={close} send={(options) => router.post(`${url}/take-over`, {}, options)}>
                     {t('You become the owner, and :name stays in it as a workspace admin. Open invitations for new workspace admins are withdrawn.', { name: owner.name })}
                 </Confirm>
             )}
             {asking === 'delete' && (
-                <Confirm title={t('Delete :name?', { name: workspace.name })} action={t('Delete')} destructive onClose={close} send={(options) => router.delete(url, options)}>
+                <Confirm question={t('Delete :name?', { name: workspace.name })} action={t('Delete')} destructive onClose={close} send={(options) => router.delete(url, options)}>
                     {t('Only an empty workspace can be deleted. The people in it lose their access to it. This cannot be undone.')}
                 </Confirm>
             )}
@@ -116,6 +116,7 @@ export default function MyWorkspacesShow({ workspace, role: own, owner, people, 
 
 function Rename({ name, url, onClose }: { name: string; url: string; onClose: () => void }) {
     const form = useForm({ name });
+    useFirstWrong(form.errors);
     const save = (event: FormEvent) => {
         event.preventDefault();
         form.put(url, { preserveScroll: true, onSuccess: onClose });

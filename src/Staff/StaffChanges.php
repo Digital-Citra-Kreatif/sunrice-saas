@@ -469,7 +469,7 @@ final class StaffChanges
                 throw ValidationException::withMessages(['amount' => __('Someone else changed this meanwhile. Load the page again.')]);
             }
             if ($valid['amount'] > $left) {
-                throw ValidationException::withMessages(['amount' => __('No more than :amount can go back.', ['amount' => Paper::money($left, $payment->currency)])]);
+                throw ValidationException::withMessages(['amount' => __('No more than :amount can go back.', ['amount' => Paper::onScreen($left, $payment->currency)])]);
             }
             $was = $payment->status;
             if ($was === PaymentStatus::Review && $valid['amount'] !== $left) {

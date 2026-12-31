@@ -1,7 +1,7 @@
 import { t } from '@imajiner/admin-sdk';
-import { Label, Switch, Textarea } from '@imajiner/admin-sdk/ui';
+import { DatePicker, formatDate, Label, Switch, Textarea } from '@imajiner/admin-sdk/ui';
 import { TriangleAlert } from 'lucide-react';
-import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { count } from './state';
 
 /** How many of each thing a change takes away, by key. */
@@ -23,7 +23,7 @@ export function Field({ id, label, required, help, error, children }: { id: stri
         <div className="saas:grid saas:min-w-0 saas:grid-cols-1 saas:content-start saas:gap-2">
             <Label htmlFor={id}>{label}{required && <span className="saas:text-destructive" aria-hidden>*</span>}</Label>
             {typeof children === 'function' ? children(control(id, { required, help, error })) : children}
-            {help && <p id={`${id}-help`} className="saas:text-sm saas:text-muted-foreground">{help}</p>}
+            {help && <p id={`${id}-help`} className="saas:text-[0.8125rem] saas:text-muted-foreground">{help}</p>}
             <Problem id={`${id}-error`} message={error} />
         </div>
     );
@@ -33,6 +33,31 @@ export function Problem({ id, message }: { id?: string; message?: string }) {
     return message ? <p id={id} role="alert" className="saas:text-sm saas:text-destructive">{message}</p> : null;
 }
 
+/** What was refused may be out of sight of the button: the first field that is wrong gets the focus, in the dialog when one is open. */
+export function useFirstWrong(errors: unknown) {
+    useEffect(() => (document.querySelector('[role="dialog"]') ?? document).querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
+}
+
+/** The panel's date picker, tied to its help and error like every other field. It has no prop for that, and the panel loads it once it is asked for. */
+export function Day({ id, value, onChange, ...said }: Control & { value: string; onChange: (value: string | null) => void }) {
+    const box = useRef<HTMLDivElement>(null);
+    const described = said['aria-describedby'];
+    useEffect(() => {
+        if (!box.current) return undefined;
+        const tie = () => {
+            const button = box.current?.querySelector('button');
+            if (described) button?.setAttribute('aria-describedby', described);
+            else button?.removeAttribute('aria-describedby');
+        };
+        tie();
+        const loaded = new MutationObserver(tie);
+        loaded.observe(box.current, { childList: true });
+        return () => loaded.disconnect();
+    }, [described]);
+
+    return <div ref={box}><DatePicker id={id} value={value} invalid={said['aria-invalid']} onChange={onChange} /></div>;
+}
+
 /** A switch with its meaning. */
 export function Choice({ id, label, help, error, checked, onChange }: { id: string; label: string; help: string; error?: string; checked: boolean; onChange: (checked: boolean) => void }) {
     return (
@@ -40,7 +65,7 @@ export function Choice({ id, label, help, error, checked, onChange }: { id: stri
             <Switch {...control(id, { help, error })} checked={checked} onCheckedChange={onChange} />
             <div className="saas:grid saas:gap-0.5">
                 <Label htmlFor={id} className="saas:font-normal">{label}</Label>
-                <p id={`${id}-help`} className="saas:text-[13px] saas:text-muted-foreground">{help}</p>
+                <p id={`${id}-help`} className="saas:text-[0.8125rem] saas:text-muted-foreground">{help}</p>
                 <Problem id={`${id}-error`} message={error} />
             </div>
         </div>
@@ -58,7 +83,7 @@ export function Reason({ value, onChange, error }: { value: string; onChange: (v
 
 export function Warning({ children }: { children: ReactNode }) {
     return (
-        <div role="status" className="saas:flex saas:items-start saas:gap-2 saas:rounded-md saas:bg-amber-500/10 saas:p-3 saas:text-sm saas:text-amber-800 saas:dark:text-amber-300">
+        <div role="status" className="saas:flex saas:items-start saas:gap-2 saas:rounded-lg saas:border saas:border-amber-500/40 saas:bg-amber-500/10 saas:p-3 saas:text-sm saas:text-amber-900 saas:dark:text-amber-200">
             <TriangleAlert aria-hidden="true" className="saas:mt-0.5 saas:size-4 saas:shrink-0" />
             <div>{children}</div>
         </div>
@@ -145,11 +170,5 @@ export function typed(text: string): number | string | null {
     return text.trim() === '' ? null : whole(text) ?? text;
 }
 
-/** "31 March 2027" from "2027-03-31", also in English: the paper of an invoice writes it so. */
-export function day(date: string): string {
-    const [year = 0, month = 1, dayOfMonth = 1] = date.split('-').map(Number);
-
-    const { lang } = document.documentElement;
-
-    return new Date(year, month - 1, dayOfMonth).toLocaleDateString(lang === 'en' ? 'en-GB' : lang || undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-}
+/** "31 Mar 2027", as in the rest of the panel. A mail and the paper of an invoice write the month in full. */
+export const day = (date: string) => formatDate(date);

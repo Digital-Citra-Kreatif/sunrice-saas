@@ -1,5 +1,5 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Card, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Card, NothingMatches, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { day } from '../../form';
 import { forWhat, PaymentState, wayToPay, Whose, type Customer } from '../../invoices';
@@ -24,7 +24,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={t('Payments')} />
-            <PageHeader title={t('Payments')} description={t('What customers paid. First what you have to look at, the oldest on top.')} />
+            <PageHeader title={t('Payments')} />
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
                 <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
@@ -41,7 +41,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                 </Select>
             </div>
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
-                <List list={payments} empty={query.search || query.status ? t('No payment matches this.') : t('No payments yet.')} columns={[
+                <List list={payments} empty={query.search || query.status ? <NothingMatches onClear={() => visit({ search: '', status: null })} /> : t('No payments yet.')} columns={[
                     {
                         label: t('Invoice'), cell: (row) => (
                             <>
@@ -51,7 +51,7 @@ export default function PaymentsIndex({ query, payments }: Props) {
                         ),
                     },
                     { label: t('Description'), name: true, cell: forWhat },
-                    { label: t('Amount'), cell: (row) => <><span className="saas:tabular-nums">{money(row.amount, row.currency)}</span><div className="saas:text-xs saas:text-muted-foreground">{wayToPay(row.method)}</div></> },
+                    { label: t('Amount'), number: true, cell: (row) => <>{money(row.amount, row.currency)}<div className="saas:text-xs saas:text-muted-foreground">{wayToPay(row.method)}</div></> },
                     { label: t('Changed'), cell: (row) => day(row.day) },
                     { label: t('Status'), cell: (row) => <><PaymentState method={row.method} status={row.status} />{row.refunded > 0 && row.status === 'paid' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('Refunded: :amount', { amount: money(row.refunded, row.currency) })}</div>}</> },
                 ]} />

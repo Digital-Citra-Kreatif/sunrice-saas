@@ -428,7 +428,7 @@ describe('the app', function () {
         $this->actingAs($olga)->get('/customer')->assertStatus(503)->assertHeader('Retry-After')->assertSee('We are still setting this up')->assertDontSee('"A"', false);
         $this->getJson('/customer')->assertStatus(503)->assertJson(['message' => 'We are still setting this up. Please come back later.']);
         $this->get('/public')->assertOk()->assertExactJson(['A']);
-        expect(notice($sari))->toContain('Customers cannot get in yet', 'saas:on');
+        expect(notice($sari))->toContain('Customers can\'t get in yet', 'Ask your developer');
         $this->actingAs($sari);
         Site::query()->create(['name' => 'By staff'])->update(['name' => 'Renamed']);
         expect(inUse())->toBe(['A', 'Renamed']);
@@ -476,7 +476,7 @@ describe('the app', function () {
         Schema::partialMock()->shouldReceive('hasTable', 'hasColumn')->andReturn(false);
 
         $this->get('/customer')->assertStatus(503);
-        expect(notice($sari))->toContain('saas:on')
+        expect(notice($sari))->toContain('Ask your developer')
             ->and(Site::query()->create(['name' => 'By staff'])->exists)->toBeTrue();
     });
 });

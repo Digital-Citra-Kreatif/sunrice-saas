@@ -1,8 +1,8 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Badge, Card, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Badge, Card, NothingMatches, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { List, type Listing } from '../../list';
-import { counted, PlanState, planStatus, type Counts } from '../../state';
+import { count, counted, PlanState, planStatus, type Counts } from '../../state';
 
 interface Customer { id: number; name: string; email: string; workspaces: number; usage: Record<string, Counts>; own: boolean; plan: string | null; status: string | null }
 
@@ -28,7 +28,7 @@ export default function CustomersIndex({ query, holds, entities, customers }: Pr
     return (
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={t('Customers')} />
-            <PageHeader title={t('Customers')} description={t('Everyone with an account who is not staff, what they have, and what they may have.')} />
+            <PageHeader title={t('Customers')} />
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by name or email…')} />
                 <Select value={query.show ?? 'all'} onValueChange={(value: string) => visit({ show: shows.find((show) => show === value) ?? null })}>
@@ -42,7 +42,7 @@ export default function CustomersIndex({ query, holds, entities, customers }: Pr
                 </Select>
             </div>
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
-                <List list={customers} empty={query.search || query.show ? t('No customer matches this.') : t('No customers yet. They appear here once they have an account.')} columns={[
+                <List list={customers} empty={query.search || query.show ? <NothingMatches onClear={() => visit({ search: '', show: null })} /> : t('No customers yet. They appear here once they have an account.')} columns={[
                     {
                         label: t('Customer'), cell: (row) => (
                             <>
@@ -51,10 +51,10 @@ export default function CustomersIndex({ query, holds, entities, customers }: Pr
                             </>
                         ),
                     },
-                    { label: t('Plan'), name: true, cell: (row) => row.plan ?? <span className="saas:text-muted-foreground">{t('None')}</span> },
-                    { label: t('Status of the plan'), cell: (row) => (row.status ? <PlanState status={row.status} /> : <span className="saas:text-muted-foreground">–</span>) },
-                    { label: t('Workspaces they own'), cell: (row) => row.workspaces },
-                    ...entities.map((entity) => ({ label: entity.label, cell: (row: Customer) => counted(row.usage[entity.key] ?? { total: 0, inUse: 0 }) })),
+                    { label: t('Plan'), name: true, cell: (row) => row.plan ?? <span className="saas:text-muted-foreground">—</span> },
+                    { label: t('Status of the plan'), cell: (row) => (row.status ? <PlanState status={row.status} /> : <span className="saas:text-muted-foreground">—</span>) },
+                    { label: t('Workspaces they own'), number: true, cell: (row) => count(row.workspaces) },
+                    ...entities.map((entity) => ({ label: entity.label, number: true, cell: (row: Customer) => counted(row.usage[entity.key] ?? { total: 0, inUse: 0 }) })),
                     { label: t('Limits'), cell: (row) => row.own ? <Badge variant="outline">{t('Set by staff')}</Badge> : <span className="saas:text-muted-foreground">{row.status && row.status !== 'ended' ? t('By their plan') : t('Same as everyone')}</span> },
                 ]} />
             </Card>

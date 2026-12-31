@@ -72,7 +72,7 @@ describe('an old Sunrice Account', function () {
 
         [$said, $ok] = readiness('saas:on');
         expect($ok)->toBeTrue()->and($said)->toContain('composer update sunrice/saas sunrice/account', 'Ready: this app is multi-tenant.')
-            ->and(notice($sari))->toContain('needs 0.3.16 or newer');
+            ->and(notice($sari))->toContain('needs Sunrice Account 0.3.16 or newer', 'Ask your developer');
         $this->actingAs($olga, 'account')->get('/app')->assertOk();
     });
 });

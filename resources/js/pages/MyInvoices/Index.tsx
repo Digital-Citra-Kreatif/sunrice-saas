@@ -13,7 +13,7 @@ export default function MyInvoicesIndex({ url, invoices }: { url: string; invoic
             <Head title={t('Invoices')} />
             <PageHeader title={t('Your invoices')} description={t('Nobody else in your workspaces sees them.')} />
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
-                <List list={invoices} empty={t('No invoices yet.')} columns={[{ label: t('Number'), cell: (row) => <Link href={`${url}/${row.id}`} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link> }, ...columns<Invoice>((row) => `${url}/${row.id}/print`)]} />
+                <List list={invoices} empty={t('No invoices yet.')} columns={[{ label: t('Number'), cell: (row) => <Link href={`${url}/${row.id}`} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link> }, ...columns<Invoice>((row) => `${url}/${row.id}`)]} />
             </Card>
         </div>
     );

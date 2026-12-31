@@ -339,7 +339,7 @@ it('tells staff when it has not run for an hour, and only when that matters', fu
     ($this->at)('2027-02-11 02:00');
     expect($notices())->toContain('saas.tick');
     Subscription::query()->update(['paused_at' => '2027-01-20 00:00:00']);
-    expect($notices())->toContain('saas.tick', 'saas:on')->not->toContain('saas:tick');
+    expect($notices())->toContain('saas.tick', 'finish turning it on')->not->toContain('more than an hour ago');
     Subscription::query()->update(['paused_at' => null]);
     $this->actingAs(staff('Tom', 'saas.workspaces.view'));
     expect($notices())->not->toContain('saas.tick');

@@ -85,7 +85,7 @@ export default function Plan({ url, version, plan, renews, has, lost, products, 
             {products.length > 0 && (
                 <section className="saas:grid saas:gap-4" aria-labelledby="plans">
                     <div className="saas:grid saas:gap-1">
-                        <h2 id="plans" className="saas:text-lg saas:font-medium">{t('All plans')}</h2>
+                        <h2 id="plans" className="saas:text-base saas:font-medium">{t('All plans')}</h2>
                         {ask && <p className="saas:text-sm saas:text-muted-foreground"><Ask contact={contact} /></p>}
                     </div>
                     <div className="saas:grid saas:gap-4 saas:sm:grid-cols-2 saas:xl:grid-cols-3">
@@ -123,9 +123,13 @@ const cost = (price: number, interval: string, currency: string) => (price === 0
 function Offer({ product, mine, readOnly, onChoose }: { product: Product; mine: boolean; readOnly: boolean; onChoose: (what: What, interval: string) => void }) {
     const { options, prices, currency } = product;
     const label = (what: What, interval: string) => {
-        const said = what === 'trial' ? t('Try it for :count days', { count: product.trialDays }) : what === 'start' ? t('Take this plan') : what === 'buy' ? t('Buy') : t('Take it after this period');
+        if (what === 'trial') return t('Try it for :count days', { count: product.trialDays });
+        if (what === 'start') return t('Take this plan');
+        const yearly = interval === 'year';
+        if (new Set(prices.map((one) => cost(one.price, one.interval, currency))).size === 1) return what === 'buy' ? t('Buy') : t('Take it after this period');
+        if (what === 'buy') return yearly ? t('Buy by the year') : t('Buy by the month');
 
-        return (what === 'buy' || what === 'next') && new Set(prices.map((one) => cost(one.price, one.interval, currency))).size > 1 ? `${said} (${interval === 'year' ? t('By the year') : t('By the month')})` : said;
+        return yearly ? t('Take it by the year after this period') : t('Take it by the month after this period');
     };
 
     return (
@@ -156,7 +160,7 @@ function Lost({ lost, labels, features, amounts, when }: { lost: Impact; labels:
     const later = when !== 'now';
     const gone = Object.entries(lost).filter(([key]) => !amounts.includes(key));
     const monthly = less(lost, labels, amounts);
-    const things = gone.map(([key, many]) => (features.includes(key) ? labels[key] : t(':things: :count', { things: labels[key]?.toLowerCase() ?? key, count: count(many) }))).join(', ');
+    const things = gone.map(([key, many]) => (features.includes(key) ? labels[key] : `${labels[key] ?? key}: ${count(many)}`)).join(', ');
     const items = gone.some(([key]) => !features.includes(key));
 
     return (
@@ -182,10 +186,10 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
     const price = product?.prices.find((one) => one.interval === interval);
     const replaced = open ? t('Invoice :number is no longer valid then. Did you transfer the money for it already? Then go back and send the proof of that one.', { number: open }) : '';
     const said = {
-        trial: { title: t('Try :plan?', { plan: name }), action: t('Start the trial'), text: [t('You get it now, for :count days. It costs nothing and stops by itself.', { count: product?.trialDays ?? 0 }), t('You can try one plan, once.')] },
-        start: { title: t('Take :plan?', { plan: name }), action: t('Take this plan'), text: [t('It starts now, goes on by itself, and costs nothing.')] },
+        trial: { question: t('Try :plan?', { plan: name }), action: t('Start the trial'), text: [t('You get it now, for :count days. It costs nothing and stops by itself.', { count: product?.trialDays ?? 0 }), t('You can try one plan, once.')] },
+        start: { question: t('Take :plan?', { plan: name }), action: t('Take this plan'), text: [t('It starts now, goes on by itself, and costs nothing.')] },
         buy: {
-            title: t('Buy :plan?', { plan: name }), action: t('Make the invoice'), text: [
+            question: t('Buy :plan?', { plan: name }), action: t('Create invoice'), text: [
                 price ? t('You get an invoice of :total, for :period.', { total: money(price.total, product?.currency ?? ''), period: interval === 'year' ? t('a year') : t('a month') }) : '',
                 price && price.credit > 0 ? t('The price is :price. :credit comes off, for days you paid and will not use. If you pay later than today, the new period is shorter by the days you used until then.', { price: money(price.price, product?.currency ?? ''), credit: money(price.credit, product?.currency ?? '') }) : '',
                 plan?.status === 'grace' ? t('It follows on your period that ended on :day, so that is the day it counts from.', { day: end }) : plan === null ? t('The plan starts when we have your payment.') : t('The plan starts when we have your payment, in place of what you have.'),
@@ -194,13 +198,13 @@ function ChoiceDialog({ choice: { what, product, interval }, url, version, plan,
                 replaced,
             ],
         },
-        next: { title: t('Take :plan after this period?', { plan: name }), action: t('Take it after this period'), text: [t('You keep what you have until :day. Then you get :plan.', { day: end, plan: name }), price && price.price > 0 ? (renews ? t('It costs :price. You get an invoice before that day.', { price: cost(price.price, price.interval, product?.currency ?? '') }) : t('It costs :price. Ask us before that day how to pay for it.', { price: cost(price.price, price.interval, product?.currency ?? '') })) : t('It costs nothing.'), replaced, t('You can undo this until then.')] },
-        cancel: { title: t('Cancel :plan?', { plan: name }), action: t('Cancel plan'), text: [t('You keep it until :day.', { day: plan?.paidUntil ? day(plan.paidUntil) : end }), WITHOUT(), open ? t('Invoice :number is no longer valid then, unless you sent a proof for it.', { number: open }) : '', t('You can undo this until then.')] },
-        keep: { title: t('Keep :plan?', { plan: name }), action: t('Yes, undo it'), text: [t('What you chose for after this period is undone.')] },
+        next: { question: t('Take :plan after this period?', { plan: name }), action: t('Take it after this period'), text: [t('You keep what you have until :day. Then you get :plan.', { day: end, plan: name }), price && price.price > 0 ? (renews ? t('It costs :price. You get an invoice before that day.', { price: cost(price.price, price.interval, product?.currency ?? '') }) : t('It costs :price. Ask us before that day how to pay for it.', { price: cost(price.price, price.interval, product?.currency ?? '') })) : t('It costs nothing.'), replaced, t('You can undo this until then.')] },
+        cancel: { question: t('Cancel :plan?', { plan: name }), action: t('Cancel plan'), text: [t('You keep it until :day.', { day: plan?.paidUntil ? day(plan.paidUntil) : end }), WITHOUT(), open ? t('Invoice :number is no longer valid then, unless you sent a proof for it.', { number: open }) : '', t('You can undo this until then.')] },
+        keep: { question: t('Keep :plan?', { plan: name }), action: t('Keep plan'), text: [t('What you chose for after this period is undone.')] },
     }[what];
 
     return (
-        <Confirm title={said.title} action={said.action} back={t('Back')} destructive={what === 'cancel'} ready={impact !== null} onClose={onClose}
+        <Confirm question={said.question} action={said.action} back={what === 'cancel' ? t('Back') : undefined} ready={impact !== null} onClose={onClose}
             fields={what === 'buy' ? RECIPIENT : []}
             more={(errors) => (
                 <>
