@@ -398,3 +398,13 @@ it('has none of it in single tenant', function () {
     expect(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql): bool => str_contains($sql, 'saas_'))->all())->toBe([])
         ->and(app(Panel::class)->settingsNavigation($sari))->not->toContain(['key' => 'access', 'label' => 'Access', 'url' => 'settings/access']);
 });
+
+it('takes an old plan bookmark to the edit form only for staff who can edit', function () {
+    $url = SAAS.'products/'.product()->id;
+    $this->actingAs($this->olga, 'account')->get($url)->assertRedirect('/admin/login');
+    $this->get('/app/saas/products/1')->assertNotFound();
+    $this->actingAs(staff('Reader', 'saas.products.view'), 'web')->get($url)->assertForbidden();
+    $this->get(SAAS.'products/9999')->assertForbidden();
+    $this->actingAs(staff('Editor', 'saas.products.update'))->get($url)->assertRedirect($url.'/edit');
+    $this->get($url.'/edit')->assertOk();
+});

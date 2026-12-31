@@ -55,6 +55,13 @@ final class ProductsController
         return $this->done($request, __('Saved. The plan is there now.'));
     }
 
+    public function bookmark(Request $request, int $product): RedirectResponse
+    {
+        StaffPermission::UpdateProducts->require($request->user());
+
+        return redirect()->route('sunrice.admin.saas.products.edit', ['product' => $product]);
+    }
+
     public function edit(Request $request, int $product): Response
     {
         StaffPermission::UpdateProducts->require($request->user());
