@@ -209,3 +209,13 @@ it('says in the mail what came of it, in the language of the panel and as text',
     ['en', 'approve', ['We received', 'INV/2027/0001', '10 February 2027']], ['en', 'reject', ['We could not accept your payment', 'Open the invoice to send another proof.']],
     ['id', 'approve', ['sudah kami terima. Terima kasih', '10 Februari 2027']], ['id', 'reject', ['belum bisa kami terima', 'Buka invoice untuk mengirim bukti baru.']],
 ]);
+
+it('counts the search across payment tabs before paging and only for payment readers', function () {
+    payment(user('Ben'));
+    $url = '/admin/saas/payments?search=Ana&status=pending&page=2';
+    $this->get($url)->assertInertia(fn (Page $page) => $page
+        ->where('counts.review', 1)->where('counts.all', 1)->where('counts.pending', 0)
+        ->where('counts.paid', 0)->where('counts.back', 0)->where('counts.refunded', 0)->where('counts.failed', 0)
+        ->where('payments.total', 0));
+    $this->actingAs(staff('Ada', 'saas.invoices.view'))->get($url)->assertForbidden();
+});

@@ -6,8 +6,10 @@ namespace Sunrice\Saas\Http\Staff;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Saas\Http\Listing;
 use Sunrice\Saas\Plans\Product;
 use Sunrice\Saas\Plans\Subscription;
 use Sunrice\Saas\Staff\Products;
@@ -27,9 +29,14 @@ final class ProductsController
         $staff = $request->user();
         StaffPermission::ViewProducts->require($staff);
 
+        $products = Product::query()->orderBy('sort')->orderBy('id');
+        $update = StaffPermission::UpdateProducts->isFor($staff);
+
         return Inertia::render('Saas/Products/Index', [
-            'products' => Products::rows(),
-            'may' => ['create' => StaffPermission::CreateProducts->isFor($staff), 'update' => StaffPermission::UpdateProducts->isFor($staff), 'delete' => StaffPermission::DeleteProducts->isFor($staff)],
+            'products' => Listing::of(clone $products, fn (Collection $page): array => Products::rows(array_values($page->all()))),
+            // A move can cross a page boundary. Staff submit the complete order.
+            'order' => $update ? $products->pluck('id')->all() : [],
+            'may' => ['create' => StaffPermission::CreateProducts->isFor($staff), 'update' => $update, 'delete' => StaffPermission::DeleteProducts->isFor($staff)],
         ]);
     }
 

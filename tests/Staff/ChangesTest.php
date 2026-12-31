@@ -256,3 +256,10 @@ describe('a new owner', function () {
         expect($this->bakery->refresh()->owner_id)->toBe($this->olga->id);
     });
 });
+
+it('gives the bounds of an end date in words', function () {
+    $this->travelTo('2027-01-10 10:00');
+    foreach (['2027-01-09' => 'Choose today or a later date.', '2037-01-10' => 'Choose a date before 10 Jan 2037.', 'soon' => 'Choose a valid date.'] as $until => $message) {
+        $this->post($this->limits, [...$this->form, 'until' => $until])->assertSessionHasErrors(['until' => $message]);
+    }
+});

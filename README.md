@@ -13,7 +13,7 @@ Single tenant is the default: installed, it changes nothing until multi-tenant i
 
 ## Requirements
 
-PHP 8.4, Laravel 13 and [`sunrice/admin`](https://packagist.org/packages/sunrice/admin). The customer panel also needs [`sunrice/account`](https://packagist.org/packages/sunrice/account) 0.3.16 or newer, for registration and sign-in. MySQL or MariaDB for an app with customers.
+PHP 8.4, Laravel 13 and [`sunrice/admin`](https://packagist.org/packages/sunrice/admin) 0.8.33 or newer in the 0.8 series. The customer panel also needs [`sunrice/account`](https://packagist.org/packages/sunrice/account) 0.3.16 or newer, for registration and sign-in. MySQL or MariaDB for an app with customers.
 
 ## Installing
 

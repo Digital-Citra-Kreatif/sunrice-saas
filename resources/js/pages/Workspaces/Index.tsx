@@ -26,9 +26,9 @@ export default function WorkspacesIndex({ query, entities, workspaces }: Props) 
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by name or owner…')} />
                 <Select value={query.state ?? 'all'} onValueChange={(value: string) => visit({ state: value === 'all' ? null : value as 'on' | 'off' })}>
-                    <SelectTrigger className="saas:w-56" aria-label={t('State')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="saas:w-auto saas:min-w-40 saas:max-w-full" aria-label={t('Status')}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="all">{t('All workspaces')}</SelectItem>
+                        <SelectItem value="all">{t('Status: all')}</SelectItem>
                         <SelectItem value="on">{t('In use')}</SelectItem>
                         <SelectItem value="off">{t('Not in use')}</SelectItem>
                     </SelectContent>

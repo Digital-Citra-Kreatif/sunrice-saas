@@ -32,9 +32,9 @@ export default function CustomersIndex({ query, holds, entities, customers }: Pr
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by name or email…')} />
                 <Select value={query.show ?? 'all'} onValueChange={(value: string) => visit({ show: shows.find((show) => show === value) ?? null })}>
-                    <SelectTrigger className="saas:w-56" aria-label={t('Who to show')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="saas:w-auto saas:min-w-40 saas:max-w-full" aria-label={t('Plan')}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="all">{t('All customers')}</SelectItem>
+                        <SelectItem value="all">{t('Plan: all')}</SelectItem>
                         {(['active', 'trialing', 'grace', 'ended'] as const).map((status) => <SelectItem key={status} value={status}>{t('Plan: :status', { status: planStatus(status) })}</SelectItem>)}
                         <SelectItem value="own">{t('With limits set by staff')}</SelectItem>
                         {(holds || query.show === 'held') && <SelectItem value="held">{t('Paid plan is over, but stays')}</SelectItem>}

@@ -27,19 +27,18 @@ final class Products
     public function __construct(private ChangeLog $log) {}
 
     /**
-     * All of them in their order, for the list.
-     *
+     * @param  list<Product>  $products
      * @return list<array<string, mixed>>
      */
-    public static function rows(): array
+    public static function rows(array $products): array
     {
-        $has = Subscription::query()->running()->toBase()->groupBy('product_id')->selectRaw('product_id, count(*) as people')->pluck('people', 'product_id');
+        $has = Subscription::query()->running()->whereIn('product_id', array_column($products, 'id'))->toBase()->groupBy('product_id')->selectRaw('product_id, count(*) as people')->pluck('people', 'product_id');
 
         return array_map(fn (Product $product): array => [
             ...self::choice($product), 'description' => $product->description, 'currency' => $product->currency,
             'monthly' => $product->monthly_price, 'yearly' => $product->yearly_price, 'trial' => $product->trial_days,
             'active' => $product->active, 'used' => $product->used_at !== null, 'customers' => $has[$product->id] ?? 0,
-        ], self::ordered());
+        ], $products);
     }
 
     /**

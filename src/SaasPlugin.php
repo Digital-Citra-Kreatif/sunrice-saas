@@ -103,7 +103,7 @@ final class SaasPlugin extends BasePlugin
             Route::post('products', [ProductsController::class, 'store'])->name('products.store');
             Route::get('products/create', [ProductsController::class, 'create'])->name('products.create');
             Route::put('products/order', [ProductsController::class, 'order'])->name('products.order');
-            Route::get('products/{product}', [ProductsController::class, 'edit'])->where('product', self::ID)->name('products.edit');
+            Route::get('products/{product}/edit', [ProductsController::class, 'edit'])->where('product', self::ID)->name('products.edit');
             Route::put('products/{product}', [ProductsController::class, 'update'])->where('product', self::ID)->name('products.update');
             Route::delete('products/{product}', [ProductsController::class, 'destroy'])->where('product', self::ID)->name('products.destroy');
             Route::get('workspaces', [WorkspacesController::class, 'index'])->name('workspaces.index');

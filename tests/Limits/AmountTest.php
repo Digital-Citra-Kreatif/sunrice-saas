@@ -155,7 +155,7 @@ describe('staff', function () {
 
         expect(Product::query()->sole()->includes)->toEqual(['sites' => 9, 'custom_domain' => 1, 'exports' => 800])
             ->and(($this->values)()['includes']['to'])->toBe('custom_domain: on, exports: 800 per month, sites: 9');
-        $this->get('/admin/saas/products')->assertInertia(fn (Page $page) => $page->where('products.0.includes', fn ($includes) => $includes->contains(['label' => 'Exports', 'feature' => false, 'value' => 800, 'monthly' => true])
+        $this->get('/admin/saas/products')->assertInertia(fn (Page $page) => $page->where('products.rows.0.includes', fn ($includes) => $includes->contains(['label' => 'Exports', 'feature' => false, 'value' => 800, 'monthly' => true])
             && $includes->contains(['label' => 'Sites', 'feature' => false, 'value' => 9])));
     });
 

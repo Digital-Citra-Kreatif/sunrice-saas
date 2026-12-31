@@ -26,9 +26,9 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
             <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
                 <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
-                    <SelectTrigger className="saas:w-48" aria-label={t('Status')}><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="saas:w-auto saas:min-w-40 saas:max-w-full" aria-label={t('Status')}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="all">{t('All invoices')}</SelectItem>
+                        <SelectItem value="all">{t('Status: all')}</SelectItem>
                         <SelectItem value="open">{t('Unpaid')}</SelectItem>
                         <SelectItem value="paid">{t('Paid')}</SelectItem>
                         <SelectItem value="void">{t('Void')}</SelectItem>

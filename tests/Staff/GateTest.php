@@ -304,7 +304,7 @@ it('shows a page only with its own permission', function (string $permission, st
     ['saas.customers.view', SAAS.'customers/{olga}', 'Saas/Customers/Show'],
     ['saas.products.view', SAAS.'products', 'Saas/Products/Index'],
     ['saas.products.create', SAAS.'products/create', 'Saas/Products/Edit'],
-    ['saas.products.update', SAAS.'products/{product}', 'Saas/Products/Edit'],
+    ['saas.products.update', SAAS.'products/{product}/edit', 'Saas/Products/Edit'],
     ['saas.workspaces.view', SAAS.'workspaces', 'Saas/Workspaces/Index'],
     ['saas.workspaces.view', SAAS.'workspaces/{bakery}', 'Saas/Workspaces/Show'],
     ['saas.invoices.view', SAAS.'invoices', 'Saas/Invoices/Index'],

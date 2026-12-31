@@ -24,13 +24,14 @@ final class Listing
      * @param  Builder<covariant TModel>  $query
      * @param  callable(Collection<int, covariant TModel>): array<mixed>  $rows
      * @param  Builder<covariant TModel>|null  $first  those that come before the others, in an order of their own: one order for both would sort the whole table
-     * @return array{rows: array<mixed>, total: int, page: int, pages: int, previous: string|null, next: string|null}
+     * @return array{rows: array<mixed>, from: int|null, to: int|null, total: int, page: int, pages: int, previous: string|null, next: string|null}
      */
     public static function of(Builder $query, callable $rows, string $name = 'page', ?Builder $first = null): array
     {
         $page = ($first === null ? $query->paginate(self::ROWS, pageName: $name) : self::after($first, $query, $name))->withQueryString();
 
         return [
+            'from' => $page->firstItem(), 'to' => $page->lastItem(),
             'rows' => $rows($page->getCollection()), 'total' => $page->total(), 'page' => $page->currentPage(), 'pages' => $page->lastPage(),
             'previous' => $page->previousPageUrl(), 'next' => $page->nextPageUrl(),
         ];

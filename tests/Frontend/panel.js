@@ -18,11 +18,11 @@ export const formatDate = (date) => `the panel's ${date}`;
 export const PageHeader = ({ title, back, primary, actions, menu = [], children }) => createElement('x-page-header', null, createElement('h1', null, title), back && createElement('x-link', { href: back.href }, back.label), children, primary, actions,
     menu.map(({ label, destructive, onSelect }) => createElement('x-menu-item', { key: label, variant: destructive ? 'destructive' : 'default', onSelect }, label)));
 export const SearchInput = plain('x-search-input');
-/** As the panel has it: it takes nothing that ties it to an error, and is there a moment later. */
-export const DatePicker = ({ id, invalid }) => {
+export const [Tabs, TabsList, TabsTrigger, ListFooter] = ['x-tabs', 'x-tab-list', 'x-tab', 'x-footer'].map(plain);
+export const DatePicker = ({ id, invalid, ...props }) => {
     const [loaded, setLoaded] = useState(false);
     useEffect(() => { Promise.resolve().then(() => setLoaded(true)); }, []);
-    return loaded ? createElement('button', { id, 'aria-invalid': String(Boolean(invalid)) }) : createElement('x-skeleton');
+    return loaded ? createElement('button', { id, 'aria-describedby': props['aria-describedby'], 'aria-invalid': String(Boolean(invalid)) }) : createElement('x-skeleton');
 };
 export const useBreadcrumbs = () => {};
 export const useUnsavedChanges = () => {};

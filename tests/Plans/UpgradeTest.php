@@ -129,7 +129,7 @@ it('answers as 0.2 did until it has migrated, and then too', function () {
         }
         $this->post('/app/plan/trial', ['version' => $version(), 'product' => $studio->id, 'interval' => 'month'])->assertSessionHasNoErrors();
         $this->actingAs($rina, 'web');
-        foreach (['', '/saas/customers', "/saas/customers/{$olga->id}", '/saas/workspaces', "/saas/workspaces/{$bakery->id}", '/saas/products', "/saas/products/{$studio->id}", '/settings/access', '/settings/plans'] as $page) {
+        foreach (['', '/saas/customers', "/saas/customers/{$olga->id}", '/saas/workspaces', "/saas/workspaces/{$bakery->id}", '/saas/products', "/saas/products/{$studio->id}/edit", '/settings/access', '/settings/plans'] as $page) {
             $this->get("/admin{$page}")->assertOk();
         }
         $this->put('/admin/settings/plans', rulesForm(['graceDays' => (new PlanSettings)->graceDays + 1]))->assertSessionHasNoErrors();

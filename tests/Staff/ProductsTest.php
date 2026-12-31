@@ -16,7 +16,7 @@ beforeEach(function () {
     $this->url = '/admin/saas/products';
     $this->save = fn (Product $product, array $form) => $this->put("{$this->url}/{$product->id}", productForm(['version' => Products::form($product->refresh())['version'], ...$form]));
     $this->values = fn (): array => Activity::query()->where('subject_type', 'plan')->latest('id')->firstOrFail()->properties['values'];
-    $this->names = fn (): array => array_column($this->get($this->url)->inertiaProps('products'), 'name');
+    $this->names = fn (): array => array_column($this->get($this->url)->inertiaProps('products.rows'), 'name');
 });
 
 it('makes one, last in the order, and writes down what it is', function () {
@@ -46,7 +46,7 @@ it('has days to try it, which count for who starts from now on', function () {
     $this->post($this->url, productForm(['trial' => 14]))->assertSessionHasNoErrors();
     $studio = Product::query()->sole();
     expect($studio->trial_days)->toBe(14)->and(($this->values)()['days of trial'])->toEqual(['from' => 'none', 'to' => '14']);
-    $this->get("{$this->url}/{$studio->id}")->assertInertia(fn ($page) => $page->where('product.trial', 14));
+    $this->get("{$this->url}/{$studio->id}/edit")->assertInertia(fn ($page) => $page->where('product.trial', 14));
 
     $trial = Subscriptions::trial(user('Olga')->id, $studio, Interval::Month);
     ($this->save)($studio, ['trial' => 3])->assertSessionHasNoErrors();
@@ -67,7 +67,7 @@ it('changes nobody\'s limits before their next period, and says so', function ()
     $olga = user('Olga');
     $plan = plan($olga, ['sites' => 5, 'castles' => 2]);
     $studio = Product::query()->sole();
-    $this->get("{$this->url}/{$studio->id}")->assertInertia(fn ($page) => $page->where('customers', 1)->where('product.includes.1.to', 'number')->where('product.includes.1.value', 5));
+    $this->get("{$this->url}/{$studio->id}/edit")->assertInertia(fn ($page) => $page->where('customers', 1)->where('product.includes.1.to', 'number')->where('product.includes.1.value', 5));
 
     ($this->save)($studio, ['includes' => ['sites' => ['to' => 'unlimited']]])->assertSessionHas('success', 'Saved. Customers who have this plan get it with their next period.');
     expect(Saas::for($olga)->limit('sites'))->toBe(5)
@@ -102,7 +102,7 @@ it('saves over nothing that was not seen, and nothing twice', function () {
 it('gives who comes second what the first one saved, to save over it only after they saw that', function () {
     $this->studio = product(['sites' => 5]);
     $url = "{$this->url}/{$this->studio->id}";
-    $version = fn (): string => $this->get($url)->inertiaProps('product')['version'];
+    $version = fn (): string => $this->get($url.'/edit')->inertiaProps('product')['version'];
     $mine = fn (string $seen) => $this->from($url)->put($url, productForm(['version' => $seen, 'name' => 'Mine']))->assertRedirect();
     $seen = $version();
     ($this->save)($this->studio, ['name' => 'Theirs']);
@@ -133,7 +133,7 @@ it('keeps a price that customers go on with, and says how many they are', functi
     $give('Ana', $studio, Interval::Month);
     $give('Ben', $other, Interval::Month, ['next_product_id' => $studio->id, 'next_interval' => Interval::Month]); // Chose it for the next period.
     $none = ['yearly' => null, 'monthly' => 100];
-    $seen = fn (): array => $this->get("{$this->url}/{$studio->id}")->inertiaProps('renewing');
+    $seen = fn (): array => $this->get("{$this->url}/{$studio->id}/edit")->inertiaProps('renewing');
     expect($seen())->toBe(['monthly' => 2, 'yearly' => 0]);
 
     ($this->save)($studio, [...$none, 'monthly' => null])->assertSessionHasErrors(['monthly' => 'Customers on this price: 2. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "Sold". They keep it then.']);
@@ -180,7 +180,19 @@ it('deletes only one that nobody ever had or chose', function () {
 
 it('lists who has what, and leaves someone who may not see the list where they are', function () {
     plan(user('Olga'), ['sites' => null, 'custom_domain' => 1]);
-    $this->get($this->url)->assertInertia(fn ($page) => $page->where('products.0.customers', 1)->where('products.0.used', true)
-        ->where('products.0.includes', [['label' => 'Sites', 'feature' => false, 'value' => null], ['label' => 'Custom domain', 'feature' => true, 'value' => 1]]));
+    $this->get($this->url)->assertInertia(fn ($page) => $page->where('products.rows.0.customers', 1)->where('products.rows.0.used', true)
+        ->where('products.rows.0.includes', [['label' => 'Sites', 'feature' => false, 'value' => null], ['label' => 'Custom domain', 'feature' => true, 'value' => 1]]));
     $this->actingAs(staff('Nina', 'saas.products.create'))->from("{$this->url}/create")->post($this->url, productForm())->assertRedirect("{$this->url}/create");
+});
+
+it('pages the catalogue but keeps the whole order for moves across pages', function () {
+    foreach (range(1, 26) as $i) {
+        product([], ['name' => "Plan {$i}"]);
+    }
+    $url = $this->url.'?page=2';
+    $page = $this->get($url)->assertOk();
+    expect($page->inertiaProps('products.from'))->toBe(26)
+        ->and($page->inertiaProps('products.to'))->toBe(count($page->inertiaProps('order')));
+    $this->actingAs(staff('View', 'saas.products.view'))->get($url)->assertInertia(fn ($page) => $page->where('order', []));
+    $this->actingAs(staff('Other', 'saas.products.update'))->get($url)->assertForbidden();
 });

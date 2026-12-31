@@ -181,35 +181,41 @@ test('an invoice is only made while its total is on the screen, and what is miss
 test('a plan is moved from its menu without losing the place, and it is said where it is', async () => {
     const row = (id, name, used = true) => ({ id, name, description: null, currency: 'IDR', monthly: 1, yearly: null, trial: 0, active: true, used, customers: 1200, includes: [] });
     const [a, b, c] = [row(1, 'A'), row(2, 'B', false), row(3, 'C')];
-    const props = { products: [a, b, c], may: { create: false, update: true, delete: true } };
+    const props = { order: [1, 2, 3], products: { rows: [a, b, c], total: 3, from: 1, to: 3, page: 1, pages: 1 }, may: { create: false, update: true, delete: true } };
     page = await show((await load('/resources/js/pages/Products/Index.tsx')).default, props);
+    assert.equal(page.menu('B')[0].attributes.href, '/admin/saas/products/2/edit');
     assert.deepEqual(page.menu('B').map((one) => one.textContent), ['Edit', 'Move up', 'Move down', '', 'Delete']);
     assert.deepEqual(page.menu('C').map((one) => one.textContent), ['Edit', 'Move up', 'Move down']); // Somebody has it.
     await page.pick('C', 'Move up');
     assert.deepEqual(sent.at(-1).data.ids, [1, 3, 2]);
     await page.pick('C', 'Move up'); // Too soon: the order of before is not there yet.
     assert.equal(sent.length, 1);
-    await page.answer({ ...props, products: [a, c, b] });
+    await page.answer({ ...props, order: [1, 3, 2], products: { ...props.products, rows: [a, c, b] } });
     assert.equal(page.focused(), 'Actions for C');
     assert.ok(page.has('C is now number 2 of 3.'));
 
     await page.pick('C', 'Move up');
-    await page.answer({ ...props, products: [c, a, b] }, { ids: 'Move it again.' });
+    await page.answer({ ...props, order: [3, 1, 2], products: { ...props.products, rows: [c, a, b] } }, { ids: 'Move it again.' });
     assert.ok(!page.has('C is now number 1 of 3.'));
     const off = (name, label) => page.isOff(page.menu(name).find((one) => one.textContent === label));
     assert.deepEqual([off('C', 'Move up'), off('C', 'Move down'), off('B', 'Move down'), off('B', 'Move up')], [true, false, true, false]);
+    await page.render({ ...props, products: { rows: [c], from: 3, to: 3, page: 2, pages: 2, total: 3 } });
+    await page.pick('C', 'Move up');
+    assert.deepEqual(sent.at(-1).data.ids, [1, 3, 2]);
 });
 
 const LISTS = {
     Customers: { query: { search: 'zzz', show: 'own' }, holds: false, entities: [], customers: null },
     Workspaces: { query: { search: 'zzz', state: 'off' }, entities: [], workspaces: null },
     Invoices: { query: { search: 'zzz', status: 'paid' }, invoices: null, may: { customers: true } },
-    Payments: { query: { search: 'zzz', status: 'paid' }, payments: null },
+    Payments: { counts: { all: 7, review: 3, paid: 4, pending: 0, failed: 0, refunded: 0, back: 0 }, query: { search: 'zzz', status: 'paid' }, payments: null },
 };
 for (const [name, props] of Object.entries(LISTS)) {
     test(`${name}: when nothing matches, the search and the filter are cleared in one go`, async () => {
         const none = { rows: [], total: 0, page: 1, pages: 1, previous: null, next: null };
         page = await show((await load(`/resources/js/pages/${name}/Index.tsx`)).default, Object.fromEntries(Object.entries(props).map(([key, value]) => [key, value ?? none])));
+        assert.equal(document.body.all.find((node) => node.nodeName === 'x-table')?.attributes.role, 'table');
+        if (name === 'Payments') assert.ok(page.has('To review3'));
         await page.click('Clear filters');
         assert.deepEqual([sent.at(-1).url, sent.at(-1).data], [`/admin/saas/${name.toLowerCase()}`, {}]);
     });
