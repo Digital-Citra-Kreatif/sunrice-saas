@@ -136,7 +136,7 @@ it('keeps a price that customers go on with, and says how many they are', functi
     $seen = fn (): array => $this->get("{$this->url}/{$studio->id}/edit")->inertiaProps('renewing');
     expect($seen())->toBe(['monthly' => 2, 'yearly' => 0]);
 
-    ($this->save)($studio, [...$none, 'monthly' => null])->assertSessionHasErrors(['monthly' => 'Customers on this price: 2. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "Sold". They keep it then.']);
+    ($this->save)($studio, [...$none, 'monthly' => null])->assertSessionHasErrors(['monthly' => 'Customers on this price: 2. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "For sale". They keep it then.']);
     expect($studio->refresh()->monthly_price)->toBe(100);
     ($this->save)($studio, $none)->assertSessionHasNoErrors(); // Nobody pays by the year.
     ($this->save)($studio, ['monthly' => 0])->assertSessionHasNoErrors();

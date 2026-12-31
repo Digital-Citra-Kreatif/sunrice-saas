@@ -38,7 +38,7 @@ export default function WorkspacesIndex({ query, entities, workspaces }: Props) 
                 <List list={workspaces} empty={query.search || query.state ? <NothingMatches onClear={() => visit({ search: '', state: null })} /> : t('No workspaces yet. Customers make them.')} columns={[
                     { label: t('Workspace'), cell: (row) => <Link href={adminUrl(`saas/workspaces/${row.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.name}</Link> },
                     { label: t('Owner'), name: true, cell: (row) => <>{row.owner.name}<div className="saas:text-xs saas:text-muted-foreground">{row.owner.email !== row.owner.name && row.owner.email}</div></> },
-                    { label: t('People'), number: true, cell: (row) => count(row.people) },
+                    { label: t('Members'), number: true, cell: (row) => count(row.people) },
                     ...entities.map((entity) => ({ label: entity.label, number: true, cell: (row: { usage: Record<string, Counts> }) => counted(row.usage[entity.key] ?? { total: 0, inUse: 0 }) })),
                     { label: t('State'), cell: (row) => <State {...row} /> },
                 ]} />

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Run `php artisan sunrice:assets` after updating. There is nothing to migrate.
+
+- Staff and customers see “Invoice number” on invoice lists and “Nominal” for amounts in Indonesian, including on printed invoices.
+- The plan switch and its price warning both say “For sale”. Plan status, payment dates and workspace members use labels that keep their meaning alongside other Sunrice packages.
+
 ## 0.4.11 (2026-12-31)
 
 Requires Sunrice Admin 0.8.33 or later in the 0.8 series. Run `php artisan sunrice:assets` after updating. There is nothing to migrate.

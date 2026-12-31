@@ -68,7 +68,7 @@ it('is a page of its own to print, in the language of who reads it', function (s
     expect(substr_count($page->getContent(), 'nonce="'.($nonce[1] ?? 'none').'"'))->toBe(2);
 })->with([
     'English' => ['en', ['Amount due', 'Unpaid', 'Billed to', '10 May 2027', '17 May 2027', 'Studio', '1 month', 'Subtotal', 'Tax 11%', "IDR\u{A0}99,999", "IDR\u{A0}110,999"]],
-    'Indonesian' => ['id', ['Belum dibayar', '10 Mei 2027', 'Jatuh tempo', '17 Mei 2027', 'Studio', '1 bulan', 'Ditagihkan kepada', 'Subtotal', 'Pajak 11%', "Rp\u{A0}99.999", "Rp\u{A0}110.999"]],
+    'Indonesian' => ['id', ['Belum dibayar', '10 Mei 2027', 'Jatuh tempo', '17 Mei 2027', 'Studio', '1 bulan', 'Ditagihkan kepada', 'Nominal', 'Subtotal', 'Pajak 11%', "Rp\u{A0}99.999", "Rp\u{A0}110.999"]],
 ]);
 
 it('shows what is in the copies, as text', function () {

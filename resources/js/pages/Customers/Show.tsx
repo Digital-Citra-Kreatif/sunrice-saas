@@ -177,7 +177,7 @@ function Change({ customer, item, suggested, labels, amounts, onClose }: { custo
                                     <SelectItem value="number">{t('A number')}</SelectItem>
                                     {limit && <SelectItem value="unlimited">{t('Unlimited')}</SelectItem>}
                                 </> : <>
-                                    <SelectItem value="on">{t('On')}</SelectItem>
+                                    <SelectItem value="on">{t('Enabled')}</SelectItem>
                                     <SelectItem value="off">{t('Off')}</SelectItem>
                                 </>}
                                 {item.own && <SelectItem value="default">{plan === null ? t('Same as everyone (:default)', { default: free }) : t('As in their plan, :plan (:default)', { plan, default: free })}</SelectItem>}
