@@ -142,3 +142,21 @@ it('names no command on the dashboard of staff, who can\'t run one', function ()
     expect(count($notices[1]))->toBeGreaterThan(10)
         ->and(array_values(array_filter($notices[1], fn (string $text): bool => (bool) preg_match('/artisan|composer|saas:|scheduler|log\b/', $text))))->toBe([]);
 });
+
+it('keeps invoice, plan and workspace labels distinct in the shared dictionary', function () {
+    $words = indonesian(__DIR__.'/../..');
+    expect($words)->toMatchArray([
+        'Invoice number' => 'Nomor invoice',
+        'Enabled' => 'Aktif',
+        'For sale' => 'Dijual',
+        'Updated' => 'Diperbarui',
+        'Members' => 'Anggota',
+        'Active' => 'Aktif',
+        'Copied' => 'Disalin',
+        'Deleted.' => 'Dihapus.',
+        'Nothing was changed.' => 'Tidak ada yang diubah.',
+        'Payment recorded.' => 'Pembayaran dicatat.',
+        'Switch off' => 'Matikan',
+    ]);
+    expect(array_intersect(['Number', 'On', 'Sold', 'Changed', 'People', 'Running'], array_keys($words)))->toBe([]);
+});

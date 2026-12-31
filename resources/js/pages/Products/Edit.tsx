@@ -98,7 +98,7 @@ function ProductForm({ id, product, customers, renewing, list, renew }: Props & 
                     <Field id="trial" required label={t('Days of trial')} error={errors.trial} help={t('0: no trial. A customer can try one plan, once per account, and starts it themselves. Then they pay, or have what everyone has.')}>
                         {(control) => <Input {...control} type="number" min={0} max={365} step={1} inputMode="numeric" className="saas:w-28" value={data.trial} onChange={(e: ChangeEvent<HTMLInputElement>) => form.setData('trial', e.target.value)} />}
                     </Field>
-                    <Choice id="active" label={t('Sold')} help={t('Off: nobody gets it any more. Who has it keeps it, also for the next periods.')} error={errors.active}
+                    <Choice id="active" label={t('For sale')} help={t('Off: nobody gets it any more. Who has it keeps it, also for the next periods.')} error={errors.active}
                         checked={data.active} onChange={(active) => form.setData('active', active)} />
                 </CardContent>
             </Card>
@@ -118,7 +118,7 @@ function ProductForm({ id, product, customers, renewing, list, renew }: Props & 
                                     <SelectContent>
                                         <SelectItem value="default">{t('Same as everyone (:default)', { default: feature ? onOff(everyone === 1) : amount(everyone, monthly) })}</SelectItem>
                                         {feature ? <>
-                                            <SelectItem value="on">{t('On')}</SelectItem>
+                                            <SelectItem value="on">{t('Enabled')}</SelectItem>
                                             <SelectItem value="off">{t('Off')}</SelectItem>
                                         </> : <>
                                             <SelectItem value="number">{t('A number')}</SelectItem>

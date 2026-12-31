@@ -1085,7 +1085,7 @@ Everything is done from one **Customers** screen: plan, dates, limits with where
 | Change the grace period of one user | `saas.customers.grace` |
 
 - **A plan by hand** is one that is sold, for a period it has a price for, or without an end date. It starts now, in place of what they have, and days that were left are not kept. The page shows what it includes. When there are days that they paid for, the form says until when, that they are lost, and that a later end date gives more time.
-- **The status by hand** is one of two things. "Ended" is at once. "Running" starts the next period: after grace it follows on the last period, after a trial or an ended plan it starts now. Nobody is put into grace or a trial by hand: for more time, staff change the date. The form has neither chosen beforehand, and says the same about days that were paid.
+- **The status by hand** is one of two things. "Ended" is at once. "Active" starts the next period: after grace it follows on the last period, after a trial or an ended plan it starts now. Nobody is put into grace or a trial by hand: for more time, staff change the date. The form has neither chosen beforehand, and says the same about days that were paid.
 - **The dates by hand** are the last day of the period or trial, or of the grace that is running. Only a period can be without one.
 - **The days of grace** of one person are kept with their overrides, under the key `grace_days`, from 0 to 365. They count for grace that begins later.
 - **Whoever makes or changes plans decides what customers can take, and for what price.** With `saas.products.create` or `.update` alone, a plan at price 0 is there for every customer, with whatever it includes. The names of the permissions say so. It is not refused: a price of 1 would do nearly the same once customers can pay.
@@ -1301,7 +1301,7 @@ Added by the package's customer panel provider. The app adds its entity resource
 | Screen | Who | Contents |
 |---|---|---|
 | Workspaces | everyone | List, create, and by role: rename, switch active, transfer, delete |
-| Members | everyone, by role | People, leave. For admins and the owner: open invitations, invite, remove |
+| Members | everyone, by role | Member list, leave. For admins and the owner: open invitations, invite, remove |
 | Plan | own, while plans are on | Plan, status, until when and what that end means, what would go out of use, and what they can do (section 6.4) |
 | Usage | own | Used of each limit, and of each amount this month |
 | Invoices | own, while billing is on or they have one | List, printable page, pay, proof, payment history |
@@ -1350,7 +1350,7 @@ The lists in both panels use the panel table and show the range and total for th
 
 **Customers** are everyone who owns a workspace, is in one, or has an override or a subscription, and every other account that cannot open the staff panel. A colleague without any of these is not listed. The list shows the status of each plan, also of one that ended, and can be narrowed to one status.
 
-**The Plans page** is about products. Staff read "plan" everywhere, and "product" is the word of the code: an app that sells things has products of its own. It says that an edit reaches customers with their next period, and how many have the plan now. An edit needs no reason, because it changes nobody's limits at that moment, and is in the activity log with the old and new values. Somebody whose plan has no end date has no next period: staff give them the plan again. **A price that customers go on with can't be emptied**, since their plan would end with the period they have. The answer says how many they are, and to stop selling the plan instead. Who cancelled or has no end date doesn't count. The form shows a price as customers read it. It asks once more, with the old and the new price and how many it concerns, before a price changes that customers go on with, or becomes 0 on a plan that is sold. The days of trial belong to a plan and are in its form.
+**The Plans page** is about products. Staff read "plan" everywhere, and "product" is the word of the code: an app that sells things has products of its own. It says that an edit reaches customers with their next period, and how many have the plan now. An edit needs no reason, because it changes nobody's limits at that moment, and is in the activity log with the old and new values. Somebody whose plan has no end date has no next period: staff give them the plan again. **A price that customers go on with can't be emptied**, since their plan would end with the period they have. The answer says how many they are, and to turn off "For sale" instead. Who cancelled or has no end date doesn't count. The form shows a price as customers read it. It asks once more, with the old and the new price and how many it concerns, before a price changes that customers go on with, or becomes 0 on a plan that is sold. The days of trial belong to a plan and are in its form.
 
 **Plan rules** (Settings) has the switches and numbers of section 10 that have an effect now. It says how many people a change is about: who has a plan, is on trial or in grace, and for how many the end has passed when plans are turned on. A change needs a reason and is in the activity log.
 

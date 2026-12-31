@@ -38,7 +38,7 @@ export default function InvoicesIndex({ query, invoices, may }: Props) {
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
                 <List list={invoices} empty={query.search || query.status ? <NothingMatches onClear={() => visit({ search: '', status: null })} /> : t('No invoices yet.')} columns={[
                     {
-                        label: t('Number'), cell: (row) => (
+                        label: t('Invoice number'), cell: (row) => (
                             <>
                                 <Link href={adminUrl(`saas/invoices/${row.id}`)} className="saas:font-medium saas:underline-offset-4 saas:hover:underline">{row.number}</Link>
                                 <div className="saas:text-xs saas:whitespace-normal saas:lg:min-w-40 saas:text-muted-foreground"><Whose customer={row.customer} link={may.customers} /></div>

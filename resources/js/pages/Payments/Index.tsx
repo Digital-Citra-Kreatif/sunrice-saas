@@ -52,7 +52,7 @@ export default function PaymentsIndex({ query, payments, counts }: Props) {
                     },
                     { label: t('Description'), name: true, cell: forWhat },
                     { label: t('Amount'), number: true, cell: (row) => <>{money(row.amount, row.currency)}<div className="saas:text-xs saas:text-muted-foreground">{wayToPay(row.method)}</div></> },
-                    { label: t('Changed'), cell: (row) => day(row.day) },
+                    { label: t('Updated'), cell: (row) => day(row.day) },
                     { label: t('Status'), cell: (row) => <><PaymentState method={row.method} status={row.status} />{row.refunded > 0 && row.status === 'paid' && <div className="saas:mt-1 saas:text-xs saas:text-muted-foreground">{t('Refunded: :amount', { amount: money(row.refunded, row.currency) })}</div>}</> },
                 ]} />
             </Card>

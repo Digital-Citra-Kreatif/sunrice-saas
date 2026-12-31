@@ -7,7 +7,7 @@ export function State({ active, state }: { active: boolean; state: string }) {
 
 export function planStatus(status: string): string {
     switch (status) {
-        case 'active': return t('Running');
+        case 'active': return t('Active');
         case 'trialing': return t('On trial');
         case 'grace': return t('In grace');
         default: return t('Ended');
@@ -36,7 +36,7 @@ export const money = (price: number, currency: string) => new Intl.NumberFormat(
 /** "5.000" in Indonesian, as money and the assistant write it. */
 export const count = (number: number) => new Intl.NumberFormat(document.documentElement.lang || undefined).format(number);
 export const amount = (limit: number | null, monthly = false) => (limit === null ? t('Unlimited') : monthly ? t(':count per month', { count: count(limit) }) : count(limit));
-export const onOff = (on: boolean) => (on ? t('On') : t('Off'));
+export const onOff = (on: boolean) => (on ? t('Enabled') : t('Off'));
 
 export interface Counts { total: number; inUse: number }
 

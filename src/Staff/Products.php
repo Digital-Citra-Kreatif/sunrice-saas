@@ -130,7 +130,7 @@ final class Products
             $had = ['monthly' => $now?->monthly_price, 'yearly' => $now?->yearly_price];
             foreach ($now === null ? [] : self::renewing($now) as $field => $people) {
                 if ($people > 0 && $valid[$field] === null && $had[$field] !== null) {
-                    throw ValidationException::withMessages([$field => __('Customers on this price: :count. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "Sold". They keep it then.', ['count' => $people])]);
+                    throw ValidationException::withMessages([$field => __('Customers on this price: :count. It can\'t be emptied: without it their plan ends. To stop selling the plan, turn off "For sale". They keep it then.', ['count' => $people])]);
                 }
             }
             $before = $now === null ? null : self::said($now);

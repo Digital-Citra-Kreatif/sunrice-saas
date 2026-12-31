@@ -1,0 +1,4 @@
+import{u as s,j as e,r as a}from"./state-ChHsHMRu.js";import{t as i}from"./admin-npK9q0l5.js";import{c as o}from"./invoices-Bc4ghhlp.js";import{L as r}from"./list-7YXNGY3U.js";function l({url:l,invoices:n}){return s.useBreadcrumbs([{label:i("Invoices")}]),/* @__PURE__ */e.jsxs("div",{className:"saas:flex saas:flex-col saas:gap-6",children:[
+/* @__PURE__ */e.jsx(a.Head,{title:i("Invoices")}),
+/* @__PURE__ */e.jsx(s.PageHeader,{title:i("Your invoices"),description:i("Nobody else in your workspaces sees them.")}),
+/* @__PURE__ */e.jsx(s.Card,{className:"saas:gap-0 saas:overflow-hidden saas:py-0",children:/* @__PURE__ */e.jsx(r,{list:n,empty:i("No invoices yet."),columns:[{label:i("Invoice number"),cell:s=>/* @__PURE__ */e.jsx(a.Link,{href:`${l}/${s.id}`,className:"saas:font-medium saas:underline-offset-4 saas:hover:underline",children:s.number})},...o(s=>`${l}/${s.id}`)]})})]})}export{l as default};

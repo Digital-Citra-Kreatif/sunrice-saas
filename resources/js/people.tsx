@@ -43,7 +43,7 @@ export function People({ url, workspace, owner, people, invitations, may }: Prop
         <>
             <Card className="saas:gap-0 saas:overflow-hidden saas:pb-0">
                 <CardHeader className="saas:flex saas:items-center saas:justify-between saas:gap-3 saas:pb-5">
-                    <CardTitle>{t('People')}</CardTitle>
+                    <CardTitle>{t('Members')}</CardTitle>
                     {may.invite && <Button size="sm" onClick={() => setAsking({ what: 'invite' })}><UserPlus aria-hidden="true" />{t('Invite someone')}</Button>}
                 </CardHeader>
                 <List list={all} empty={null} columns={[

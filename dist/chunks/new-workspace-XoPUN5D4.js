@@ -1,0 +1,4 @@
+import{r as a,j as e,u as r}from"./state-ChHsHMRu.js";import{t as s,a as t}from"./admin-npK9q0l5.js";import{u as o,F as n}from"./form-Dr7lbTVL.js";function i({onCancel:i}){const m=a.useForm({name:""});o(m.errors);const l=/* @__PURE__ */e.jsx(r.Button,{type:"submit",disabled:m.processing,children:s("Create workspace")});/* @__PURE__ */
+return e.jsxs("form",{noValidate:!0,onSubmit:a=>{a.preventDefault(),m.post(t("workspaces"))},className:"saas:grid saas:gap-4",children:[
+/* @__PURE__ */e.jsx(n,{id:"name",required:!0,label:s("Name"),error:m.errors.name,children:a=>/* @__PURE__ */e.jsx(r.Input,{...a,maxLength:255,autoComplete:"organization",value:m.data.name,onChange:a=>m.setData("name",a.target.value)})}),i?/* @__PURE__ */e.jsxs(r.DialogFooter,{children:[
+/* @__PURE__ */e.jsx(r.Button,{type:"button",variant:"outline",onClick:i,children:s("Cancel")}),l]}):/* @__PURE__ */e.jsx("div",{children:l})]})}export{i as N};
