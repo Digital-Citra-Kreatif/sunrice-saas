@@ -1,20 +1,21 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Card, NothingMatches, PageHeader, SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Card, NothingMatches, PageHeader, SearchInput, Tabs, TabsList, TabsTrigger, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { day } from '../../form';
 import { forWhat, PaymentState, wayToPay, Whose, type Customer } from '../../invoices';
 import { List, type Listing } from '../../list';
-import { money } from '../../state';
+import { count, money } from '../../state';
 
 /** One line (PHP: PaymentsController). `day` is when it last changed. */
 export interface Payment { id: number; method: string; invoice: string; plan: string; interval: string; amount: number; currency: string; status: string; refunded: number; day: string }
 
 interface Props {
     query: { search: string; status: string | null };
+    counts: Record<string, number>;
     payments: Listing<Payment & { customer: Customer }>;
 }
 
-export default function PaymentsIndex({ query, payments }: Props) {
+export default function PaymentsIndex({ query, payments, counts }: Props) {
     useBreadcrumbs([{ label: t('Payments') }]);
     const visit = (change: Partial<Props['query']>) => {
         const next = { ...query, ...change };
@@ -25,20 +26,19 @@ export default function PaymentsIndex({ query, payments }: Props) {
         <div className="saas:flex saas:flex-col saas:gap-6">
             <Head title={t('Payments')} />
             <PageHeader title={t('Payments')} />
-            <div className="saas:flex saas:flex-wrap saas:items-center saas:gap-2">
+            <Tabs value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
+                <TabsList className="saas:h-auto saas:max-w-full saas:flex-wrap saas:justify-start" aria-label={t('Status')}>
+                    {Object.entries({
+                        all: t('Payment activity'), review: t('To review'), pending: t('Not paid yet'), paid: t('Paid'),
+                        refunded: t('Refunds'), failed: t('Failed'),
+                        ...(counts.back || query.status === 'back' ? { back: t('Went back at Midtrans') } : {}),
+                    }).map(([value, label]) => (
+                        <TabsTrigger key={value} value={value}>{label}<span className="saas:tabular-nums saas:text-muted-foreground">{count(counts[value] ?? 0)}</span></TabsTrigger>
+                    ))}
+                </TabsList>
+            </Tabs>
+            <div>
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} placeholder={t('Search by number, name or email…')} />
-                <Select value={query.status ?? 'all'} onValueChange={(value: string) => visit({ status: value === 'all' ? null : value })}>
-                    <SelectTrigger className="saas:w-60" aria-label={t('Status')}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">{t('All payments')}</SelectItem>
-                        <SelectItem value="review">{t('To review')}</SelectItem>
-                        <SelectItem value="pending">{t('Not paid yet')}</SelectItem>
-                        <SelectItem value="paid">{t('Paid')}</SelectItem>
-                        {query.status === 'back' && <SelectItem value="back">{t('Went back at Midtrans')}</SelectItem>}
-                        <SelectItem value="refunded">{t('Refunded, all or a part')}</SelectItem>
-                        <SelectItem value="failed">{t('Rejected, replaced or not paid')}</SelectItem>
-                    </SelectContent>
-                </Select>
             </div>
             <Card className="saas:gap-0 saas:overflow-hidden saas:py-0">
                 <List list={payments} empty={query.search || query.status ? <NothingMatches onClear={() => visit({ search: '', status: null })} /> : t('No payments yet.')} columns={[

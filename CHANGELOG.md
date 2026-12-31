@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Requires Sunrice Admin 0.8.33 or later in the 0.8 series. Run `php artisan sunrice:assets` after updating. There is nothing to migrate.
+
+- Staff can see how many payments need review and how many match each tab as they search.
+- Staff and customer lists show the range and total and keep their table structure on phones. Plans are paginated. Old plan bookmarks redirect to `saas/products/{product}/edit`.
+- End date errors use the panel language and the date picker links to the error and help text.
+
 ## 0.4.10 (2026-12-31)
 
 **After you update**, run `php artisan sunrice:assets`. There is nothing to migrate. This needs Sunrice Admin 0.8.31 or later.

@@ -304,7 +304,7 @@ it('shows a page only with its own permission', function (string $permission, st
     ['saas.customers.view', SAAS.'customers/{olga}', 'Saas/Customers/Show'],
     ['saas.products.view', SAAS.'products', 'Saas/Products/Index'],
     ['saas.products.create', SAAS.'products/create', 'Saas/Products/Edit'],
-    ['saas.products.update', SAAS.'products/{product}', 'Saas/Products/Edit'],
+    ['saas.products.update', SAAS.'products/{product}/edit', 'Saas/Products/Edit'],
     ['saas.workspaces.view', SAAS.'workspaces', 'Saas/Workspaces/Index'],
     ['saas.workspaces.view', SAAS.'workspaces/{bakery}', 'Saas/Workspaces/Show'],
     ['saas.invoices.view', SAAS.'invoices', 'Saas/Invoices/Index'],
@@ -397,4 +397,14 @@ it('has none of it in single tenant', function () {
     $this->get('/admin');
     expect(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql): bool => str_contains($sql, 'saas_'))->all())->toBe([])
         ->and(app(Panel::class)->settingsNavigation($sari))->not->toContain(['key' => 'access', 'label' => 'Access', 'url' => 'settings/access']);
+});
+
+it('takes an old plan bookmark to the edit form only for staff who can edit', function () {
+    $url = SAAS.'products/'.product()->id;
+    $this->actingAs($this->olga, 'account')->get($url)->assertRedirect('/admin/login');
+    $this->get('/app/saas/products/1')->assertNotFound();
+    $this->actingAs(staff('Reader', 'saas.products.view'), 'web')->get($url)->assertForbidden();
+    $this->get(SAAS.'products/9999')->assertForbidden();
+    $this->actingAs(staff('Editor', 'saas.products.update'))->get($url)->assertRedirect($url.'/edit');
+    $this->get($url.'/edit')->assertOk();
 });

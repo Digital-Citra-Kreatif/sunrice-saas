@@ -192,3 +192,20 @@ it('says on their page what it is made of', function () {
         ->where('invoice.tax', 11_000)->where('invoice.percent', '11%')->where('invoice.taxIncluded', false)->where('invoice.total', 111_000)
         ->missing('invoice.credited')->missing('invoice.voided'));
 });
+
+it('counts only accessible workspaces and own invoices even on a later page', function () {
+    settings(['freeLimits' => ['workspaces' => null]]);
+    $ben = user('Ben');
+    admit($this->olga, workspaces()->create($ben, 'Shared'));
+    workspaces()->create($ben, 'Private');
+    invoice($ben);
+    foreach (range(1, 26) as $i) {
+        workspaces()->create($this->olga, "Studio {$i}");
+        invoice($this->olga);
+    }
+    foreach (['invoices' => 26, 'workspaces' => 28] as $name => $total) {
+        $list = ($this->as)($this->olga)->get("/app/{$name}?user_id={$ben->id}&page=2")->assertOk()->inertiaProps($name);
+        expect([$list['from'], $list['to'], $list['total']])->toBe([26, $total, $total])
+            ->and($list['rows'])->toHaveCount($total - 25);
+    }
+});

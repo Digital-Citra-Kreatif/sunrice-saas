@@ -296,7 +296,7 @@ it('lists what went back, and shows the customer their history', function () {
     $payment = ($this->buy)($this->studio);
     payment(user('Ben'));
     ($this->refund)($payment, ['amount' => 30_000, 'end' => false]);
-    $this->get('/admin/saas/payments?status=refunded')->assertInertia(fn (Page $page) => $page->where('payments.total', 1)->where('payments.rows.0.refunded', 30_000)->where('payments.rows.0.status', 'paid'));
+    $this->get('/admin/saas/payments?status=refunded')->assertInertia(fn (Page $page) => $page->where('counts.paid', 1)->where('counts.refunded', 1)->where('counts.pending', 1)->where('payments.total', 1)->where('payments.rows.0.refunded', 30_000)->where('payments.rows.0.status', 'paid'));
     $this->actingAs($this->ana, 'account')->get("/app/invoices/{$payment->invoice_id}")->assertInertia(fn (Page $page) => $page->where('history.0.refunded', 30_000)->where('history.0.status', 'paid'));
 });
 

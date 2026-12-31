@@ -201,7 +201,7 @@ final class StaffChanges
         if ($what === 'dates') {
             $mustEnd = $now->status !== SubscriptionStatus::Active;
             /** @var array{until: string|null} $wanted */
-            $wanted = Form::validate($input, ['until' => ['present', $mustEnd ? 'required' : 'nullable', ...self::day()]], ['until.present' => __('Choose until when, or that it has no end.')], ['until' => __('end date')]);
+            $wanted = Form::validate($input, ['until' => ['present', $mustEnd ? 'required' : 'nullable', ...self::day()]], self::dayMessages(), ['until' => __('end date')]);
 
             return [$now->includes, fn (Closure $changed) => Subscriptions::until($id, $wanted['until'] === null ? null : Calendar::endOf($wanted['until']), $changed)];
         }
@@ -241,6 +241,17 @@ final class StaffChanges
     private static function isLimit(string $key): bool
     {
         return (new Override)->forceFill(['key' => $key])->isLimit();
+    }
+
+    /** @return array<string, string> */
+    private static function dayMessages(): array
+    {
+        return [
+            'until.present' => __('Choose until when, or that it has no end.'),
+            'until.date_format' => __('Choose a valid date.'),
+            'until.after_or_equal' => __('Choose today or a later date.'),
+            'until.before' => __('Choose a date before :day.', ['day' => now(Calendar::zone())->addYears(10)->settings(['locale' => app()->getLocale()])->translatedFormat('j M Y')]),
+        ];
     }
 
     /** @return list<string> the rules for the last day of something: it counts in full */
@@ -716,7 +727,7 @@ final class StaffChanges
             })],
             'value' => ['exclude_unless:to,number', 'required', 'integer:strict', 'min:0', $isGrace ? 'max:365' : 'max:1000000'],
             'until' => ['exclude_if:to,default', 'present', 'nullable', ...self::day()],
-        ], ['until.present' => __('Choose until when, or that it has no end.')], ['to' => __('choice'), 'value' => __('number'), 'until' => __('end date')]);
+        ], self::dayMessages(), ['to' => __('choice'), 'value' => __('number'), 'until' => __('end date')]);
 
         $value = match ($wanted['to']) {
             'number' => $wanted['value'] ?? 0,

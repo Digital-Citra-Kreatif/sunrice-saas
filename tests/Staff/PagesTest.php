@@ -234,3 +234,26 @@ describe('deleting a user who owns a workspace', function () {
             ->and(DB::table('saas_members')->count())->toBe(0);
     });
 });
+
+it('only counts and pages matching records for the staff who can see each list', function () {
+    billing();
+    $reader = staff('Reader', 'saas.invoices.view');
+    $other = user('Other');
+    workspaces()->create($other, 'Other');
+    invoice($other);
+    foreach (range(1, 26) as $i) {
+        $owner = user("Studio {$i}");
+        workspaces()->create($owner, "Studio {$i}");
+        invoice($owner);
+    }
+
+    foreach (['customers' => '', 'workspaces' => '&state=on', 'invoices' => '&status=open'] as $name => $filter) {
+        [$yes, $no] = $name === 'invoices' ? [$reader, $this->rina] : [$this->rina, $reader];
+        $url = "/admin/saas/{$name}?search=Studio{$filter}&page=2";
+        $this->actingAs($no)->get($url)->assertForbidden();
+        $list = $this->actingAs($yes)->get($url)->assertOk()->inertiaProps($name);
+        expect([$list['from'], $list['to'], $list['total']])->toBe([26, 26, 26])
+            ->and($list['rows'])->toHaveCount(1)
+            ->and($list['previous'])->toContain("search=Studio{$filter}");
+    }
+});

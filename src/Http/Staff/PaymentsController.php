@@ -49,21 +49,32 @@ final class PaymentsController
         $search = trim($query['search'] ?? '');
         $status = $query['status'] ?? null;
 
-        $found = fn (): Builder => Payment::query()->with('invoice')
+        $found = Payment::query()->with('invoice')
             ->when($search !== '', fn (Builder $found) => $found->whereIn('invoice_id', Customers::searchInvoices(Invoice::query(), $search)->select('id')));
-        // Who waits longest comes first, and of the others what is newest.
-        $waits = $found()->where('status', PaymentStatus::Review)->orderBy('updated_at')->orderBy('id');
-        $others = $found()->orderByDesc('id');
-        match ($status) {
-            null => $others->happened()->where('status', '!=', PaymentStatus::Review), // The ways that they didn't take are under their own status.
-            'refunded' => $others->where('refunded_amount', '>', 0),
-            'back' => $others->unrecorded(),
-            default => $others->where('status', $status),
+        // The tabs overlap. A partial refund still belongs under Paid.
+        $totals = (clone $found)->toBase()->selectRaw('status, count(*) as payments')->groupBy('status')->pluck('payments', 'status');
+        $activity = (clone $found)->happened();
+        $refunded = (clone $found)->where('refunded_amount', '>', 0);
+        $back = (clone $found)->unrecorded();
+        $counts = [
+            'all' => $activity->count(), 'refunded' => $refunded->count(), 'back' => $back->count(),
+            'review' => $totals['review'] ?? 0, 'pending' => $totals['pending'] ?? 0,
+            'paid' => $totals['paid'] ?? 0, 'failed' => $totals['failed'] ?? 0,
+        ];
+
+        // Oldest first in the queue, newest first for everything else.
+        $waits = (clone $found)->where('status', PaymentStatus::Review)->orderBy('updated_at')->orderBy('id');
+        $others = match ($status) {
+            null => $activity->where('status', '!=', PaymentStatus::Review),
+            'refunded' => $refunded,
+            'back' => $back,
+            default => $found->where('status', $status),
         };
 
         return Inertia::render('Saas/Payments/Index', [
             'query' => ['search' => $search, 'status' => $status],
-            'payments' => Listing::of($status === 'review' ? $waits : $others, function (Collection $page): array {
+            'counts' => $counts,
+            'payments' => Listing::of($status === 'review' ? $waits : $others->orderByDesc('id'), function (Collection $page): array {
                 $customers = Words::customers($page->map(fn (Payment $payment): Invoice => $payment->invoice)->toBase());
 
                 return $page->map(fn (Payment $payment): array => [...self::row($payment), 'customer' => $customers[$payment->invoice_id]])->values()->all();

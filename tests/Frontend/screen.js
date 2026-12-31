@@ -15,7 +15,6 @@ class Node {
         node.parentNode?.removeChild(node);
         node.parentNode = this;
         this.childNodes.splice(before === null ? this.childNodes.length : this.childNodes.indexOf(before), 0, node);
-        this.watchers?.forEach((tell) => tell());
         return node;
     }
     removeChild(node) { this.childNodes.splice(this.childNodes.indexOf(node), 1); node.parentNode = null; return node; }
@@ -45,13 +44,7 @@ const document = Object.assign(new Node('#document', 9), {
     documentElement: new Node('html'), body: new Node('body'), activeElement: null, cookie: '', defaultView: globalThis,
     querySelector: (wanted) => document.body.querySelector(wanted),
 });
-class MutationObserver {
-    constructor(tell) { this.tell = tell; }
-    observe(node) { this.node = node; (node.watchers ??= new Set()).add(this.tell); }
-    disconnect() { this.node.watchers.delete(this.tell); }
-}
 Object.assign(globalThis, {
-    MutationObserver,
     document, window: globalThis, Node, HTMLElement: Node, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true, addEventListener() {}, removeEventListener() {},
     getSelection: () => null, fetch: async () => ({ ok: true, json: async () => ({}) }),
 });

@@ -1,7 +1,7 @@
 import { t } from '@imajiner/admin-sdk';
 import { DatePicker, formatDate, Label, Switch, Textarea } from '@imajiner/admin-sdk/ui';
 import { TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import { count } from './state';
 
 /** How many of each thing a change takes away, by key. */
@@ -38,24 +38,8 @@ export function useFirstWrong(errors: unknown) {
     useEffect(() => (document.querySelector('[role="dialog"]') ?? document).querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
 }
 
-/** The panel's date picker, tied to its help and error like every other field. It has no prop for that, and the panel loads it once it is asked for. */
 export function Day({ id, value, onChange, ...said }: Control & { value: string; onChange: (value: string | null) => void }) {
-    const box = useRef<HTMLDivElement>(null);
-    const described = said['aria-describedby'];
-    useEffect(() => {
-        if (!box.current) return undefined;
-        const tie = () => {
-            const button = box.current?.querySelector('button');
-            if (described) button?.setAttribute('aria-describedby', described);
-            else button?.removeAttribute('aria-describedby');
-        };
-        tie();
-        const loaded = new MutationObserver(tie);
-        loaded.observe(box.current, { childList: true });
-        return () => loaded.disconnect();
-    }, [described]);
-
-    return <div ref={box}><DatePicker id={id} value={value} invalid={said['aria-invalid']} onChange={onChange} /></div>;
+    return <DatePicker id={id} value={value} invalid={said['aria-invalid']} required={said['aria-required']} aria-describedby={said['aria-describedby']} onChange={onChange} />;
 }
 
 /** A switch with its meaning. */
